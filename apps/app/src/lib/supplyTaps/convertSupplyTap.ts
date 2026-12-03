@@ -50,7 +50,7 @@ const SHARED_PROTECTION_KEYS = [
   'sensitivityMa',
   'residualCurrentType',
   'selective',
-  'superImmunized',
+  'superImmunized', 'arcFaultDetection',
   'breakingCapacityKa',
   'breakingCapacityOption',
   'surgeProtectionKind',
@@ -135,6 +135,8 @@ export function findConvertibleSupplyTap(project: ProjectV2, itemId: string): Ta
       const symbol = PROTECTION_TYPE_TO_SYMBOL_ID[protection.type]
       const circuits = protection.circuits ?? []
       return protection.supplyTap &&
+        // The backup line belongs to its circuit, so a tap there cannot move in line.
+        protection.supplyTap.leg !== 'converter-backup' &&
         symbol &&
         TAP_PROTECTION_SYMBOLS.includes(symbol) &&
         circuits.length <= 1 &&
@@ -149,6 +151,7 @@ export function findConvertibleSupplyTap(project: ProjectV2, itemId: string): Ta
     const circuit = board.circuits.find((entry) => entry.id === itemId)
     if (circuit) {
       return circuit.supplyTap &&
+        circuit.supplyTap.leg !== 'converter-backup' &&
         circuit.trunkDevices?.length === 1 &&
         circuit.trunkDevices[0]!.symbol === 'energy_meter' &&
         circuit.endpoints.length === 0 &&

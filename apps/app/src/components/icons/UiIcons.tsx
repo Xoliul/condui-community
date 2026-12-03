@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { scopeSvgMarkupClasses } from '../../lib/ui/scopedSvgMarkup'
+import { resolvePublicAssetUrl } from '@/lib/publicAssetUrl'
 import drawModeSvg from '../../../public/icons/ui-draw-mode.svg?raw'
 import drawRectSvg from '../../../public/icons/ui-draw-rect.svg?raw'
 import movePointSvg from '../../../public/icons/ui-move-point.svg?raw'
@@ -39,13 +40,14 @@ function SvgIcon({ svg, className = 'w-6 h-6' }: { svg: string; className?: stri
 }
 
 function MaskIcon({ src, className = 'w-6 h-6' }: { src: string; className?: string }) {
+  const url = resolvePublicAssetUrl(src)
   return (
     <span
       aria-hidden="true"
       className={`block shrink-0 bg-current ${className}`}
       style={{
-        WebkitMask: `url("${src}") center / contain no-repeat`,
-        mask: `url("${src}") center / contain no-repeat`,
+        WebkitMask: `url("${url}") center / contain no-repeat`,
+        mask: `url("${url}") center / contain no-repeat`,
       }}
     />
   )

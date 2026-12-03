@@ -16,7 +16,8 @@ export function wallAffectedLabelIds(
   placements: LabelPlacement[],
   getEndpointById: (id: string) => Endpoint | null | undefined,
   baseSymbolSizePx: number,
-  fontFamily: string
+  fontFamily: string,
+  labelFontSizePx?: number,
 ): Set<string> | null {
   if (previous.masterWallThickness !== next.masterWallThickness || previous.pxPerMeter !== next.pxPerMeter)
     return null
@@ -39,7 +40,8 @@ export function wallAffectedLabelIds(
   ]
   const affected = new Set<string>()
   if (!changedRects.length) return affected
-  const fontSize = PLAN_LABEL_FONT_SIZE_AT_FALLBACK * (baseSymbolSizePx / PLAN_SYMBOL_FALLBACK_PX)
+  const fontSize = labelFontSizePx ??
+    PLAN_LABEL_FONT_SIZE_AT_FALLBACK * (baseSymbolSizePx / PLAN_SYMBOL_FALLBACK_PX)
   const labelGap = getPlanLabelClearance(fontSize)
   for (let index = 0; index < placements.length; index++) {
     const placement = placements[index]!
@@ -70,9 +72,11 @@ export function wallAffectedLabelIds(
 export function firstWallAffectedLabelIndex(
   previous: LabelWallSnapshot, next: LabelWallSnapshot, placements: LabelPlacement[],
   getEndpointById: (id: string) => Endpoint | null | undefined,
-  baseSymbolSizePx: number, fontFamily: string
+  baseSymbolSizePx: number, fontFamily: string, labelFontSizePx?: number
 ): number {
-  const ids = wallAffectedLabelIds(previous, next, placements, getEndpointById, baseSymbolSizePx, fontFamily)
+  const ids = wallAffectedLabelIds(
+    previous, next, placements, getEndpointById, baseSymbolSizePx, fontFamily, labelFontSizePx
+  )
   if (!ids) return 0
   const index = placements.findIndex((placement) => ids.has(placement.id))
   return index < 0 ? placements.length : index

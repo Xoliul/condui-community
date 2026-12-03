@@ -30,6 +30,12 @@ import { normalizeStoredProjectToV2 } from '@/lib/projectV2/migration'
 import { endpointSupportsMultiplier } from '@/utils/endpointMultipliers'
 import { numberBranchesForForks, selectTrikForkVariant } from '@/lib/import/trik/forkImport'
 import { applyTrikRiserCables } from '@/lib/import/trik/riserCableOverrides'
+import {
+  assignTrikDomoticaOutputs,
+  settleTrikHorizontalDomotica,
+  trikDomoticaLineKey,
+  trikDomoticaOutputsWithLegs,
+} from '@/lib/import/trik/domoticaOutputs'
 import { generateId } from '@/utils/project'
 import { normalizeNominalVoltageSystem } from '@/constants/nominalVoltage'
 import {
@@ -447,6 +453,8 @@ export function mergeBranchMultiplierEndpoints(
   endpointBranchKeys: string[],
   /** Endpoints a fork attaches after: nothing may be merged in behind them. */
   keepSeparateAfter: ReadonlySet<string> = new Set(),
+  /** Per endpoint: symbols on different lines (domotica outputs, legs) never merge. */
+  lineKeys: readonly string[] = [],
 ): {
   endpoints: Endpoint[]
   endpointBranchKeys: string[]
@@ -454,6 +462,7 @@ export function mergeBranchMultiplierEndpoints(
 } {
   const mergedEndpoints: Endpoint[] = []
   const mergedBranchKeys: string[] = []
+  const mergedLineKeys: string[] = []
   const absorbedToKeep = new Map<string, string>()
 
   for (let index = 0; index < endpoints.length; index += 1) {
@@ -465,6 +474,7 @@ export function mergeBranchMultiplierEndpoints(
     const canMerge =
       !!previousEndpoint
       && previousBranchKey === branchKey
+      && mergedLineKeys[mergedLineKeys.length - 1] === (lineKeys[index] ?? '')
       && !keepSeparateAfter.has(endpoints[index - 1]?.id ?? '')
       && endpointSupportsMultiplier(previousEndpoint)
       && endpointSupportsMultiplier(endpoint)
@@ -477,6 +487,7 @@ export function mergeBranchMultiplierEndpoints(
     }
     mergedEndpoints.push(endpoint)
     mergedBranchKeys.push(branchKey)
+    mergedLineKeys.push(lineKeys[index] ?? '')
   }
 
   return {
@@ -556,6 +567,7 @@ export function addTrikCircuits(
             node.domoticaMainDeviceType === 'switch'
               ? { verklikkerlamp: !!node.switchVerklikkerlamp }
               : undefined,
+          ...(node.domoticaHorizontal ? { oneWireLayout: 'horizontal' as const } : {}),
         }
       }
       if (node.fixedApplianceProps) endpoint.fixedApplianceProps = node.fixedApplianceProps
@@ -656,10 +668,16 @@ export function addTrikCircuits(
       sourceEndpoint.controlledEndpointIds = [targetEndpoint.id]
     }
 
-    const forkAnchorIds = new Set(
-      (forkVariant?.forkLegs ?? []).flatMap((leg) => endpointIdByNodeId.get(leg.afterNodeId) ?? []),
-    )
-    const merged = mergeBranchMultiplierEndpoints(endpoints, endpointBranchKeys, forkAnchorIds)
+    const forkAnchorIds = new Set([
+      ...(forkVariant?.forkLegs ?? []).map((leg) => leg.afterNodeId),
+      ...circuitNodes.flatMap((node) => node.domoticaFork?.afterNodeId ?? []),
+    ].flatMap((nodeId) => endpointIdByNodeId.get(nodeId) ?? []))
+    const outputsWithLegs = trikDomoticaOutputsWithLegs(circuitNodes)
+    const endpointLineKeys = endpoints.map((endpoint) => {
+      const node = sourceNodeByEndpointId.get(endpoint.id)
+      return node ? trikDomoticaLineKey(node, outputsWithLegs) : ''
+    })
+    const merged = mergeBranchMultiplierEndpoints(endpoints, endpointBranchKeys, forkAnchorIds, endpointLineKeys)
     endpoints.length = 0
     endpoints.push(...merged.endpoints)
     endpointBranchKeys.length = 0
@@ -702,112 +720,7 @@ export function addTrikCircuits(
       }
     }
 
-    // Map endpoints found inside DomoticaModule trees to domotica child outputs.
-    // If one module has >20 children, split over cloned modules in chunks of 20.
-    const domoticaChildIdsByParentNodeId = new Map<string, string[]>()
-    for (const [endpointId, sourceNode] of sourceNodeByEndpointId.entries()) {
-      const parentNodeId = sourceNode.domoticaParentNodeId
-      if (!parentNodeId) continue
-      // Direct children include nested modules (TRiK PLC → expansion module stacks).
-      if (!sourceNode.domoticaDirectChild) continue
-      const remappedChildId = remapEndpointId(endpointId)
-      const list = domoticaChildIdsByParentNodeId.get(parentNodeId) ?? []
-      if (!list.includes(remappedChildId)) list.push(remappedChildId)
-      domoticaChildIdsByParentNodeId.set(parentNodeId, list)
-    }
-    const endpointById = new Map(endpoints.map((ep) => [ep.id, ep]))
-    const branchKeyByEndpointId = new Map(endpoints.map((ep, idx) => [ep.id, endpointBranchKeys[idx] ?? '1']))
-    const DOMOTICA_OUTPUT_LIMIT = 20
-    const endpointIndexById = new Map(endpoints.map((ep, idx) => [ep.id, idx]))
-    for (const [parentNodeId, childIds] of domoticaChildIdsByParentNodeId.entries()) {
-      const parentEndpointId = endpointIdByNodeId.get(parentNodeId)
-      if (!parentEndpointId) continue
-      const remappedParentId = remapEndpointId(parentEndpointId)
-      const parentEndpoint = endpointById.get(remappedParentId)
-      if (!parentEndpoint || parentEndpoint.type !== 'domotica') continue
-
-      const chunkedChildIds: string[][] = []
-      for (let idx = 0; idx < childIds.length; idx += DOMOTICA_OUTPUT_LIMIT) {
-        chunkedChildIds.push(childIds.slice(idx, idx + DOMOTICA_OUTPUT_LIMIT))
-      }
-      const moduleEndpointIds: string[] = [parentEndpoint.id]
-      const parentBranchKey = branchKeyByEndpointId.get(parentEndpoint.id) ?? '1'
-      // Keep all descendants on the same branch as the domotica module (no extra A2/A3… flattening).
-      for (const [endpointId, sourceNode] of sourceNodeByEndpointId.entries()) {
-        if (sourceNode.domoticaParentNodeId !== parentNodeId) continue
-        if (sourceNode.type === 'domotica' && !sourceNode.domoticaDirectChild) continue
-        const remappedId = remapEndpointId(endpointId)
-        const idx = endpointIndexById.get(remappedId)
-        if (idx == null) continue
-        endpointBranchKeys[idx] = parentBranchKey
-        // Parents are visited before nested modules, which then inherit this branch.
-        branchKeyByEndpointId.set(remappedId, parentBranchKey)
-      }
-      for (let idx = 1; idx < chunkedChildIds.length; idx += 1) {
-        const clone: Endpoint = {
-          ...parentEndpoint,
-          id: generateId(),
-          controlledEndpointIds: parentEndpoint.controlledEndpointIds ? [...parentEndpoint.controlledEndpointIds] : undefined,
-          domoticaProps: parentEndpoint.domoticaProps ? { ...parentEndpoint.domoticaProps } : undefined,
-        }
-        endpoints.push(clone)
-        endpointBranchKeys.push(branchKeyByEndpointId.get(parentEndpoint.id) ?? '1')
-        endpointIndexById.set(clone.id, endpoints.length - 1)
-        endpointById.set(clone.id, clone)
-        moduleEndpointIds.push(clone.id)
-      }
-      const outputSlotByRootNodeId = new Map<string, { parentEndpointId: string; outputIndex: number }>()
-      chunkedChildIds.forEach((chunk, chunkIdx) => {
-        const moduleEndpoint = endpointById.get(moduleEndpointIds[chunkIdx] as string)
-        if (!moduleEndpoint) return
-        const chunkNodeByEndpointId = new Map<string, TrikNode>()
-        for (const [epId, sourceNode] of sourceNodeByEndpointId.entries()) {
-          if (!sourceNode.domoticaDirectChild) continue
-          const remappedId = remapEndpointId(epId)
-          if (chunk.includes(remappedId)) chunkNodeByEndpointId.set(remappedId, sourceNode)
-        }
-        moduleEndpoint.domoticaProps = {
-          ...(moduleEndpoint.domoticaProps ?? {}),
-          endpointCount: Math.max(1, chunk.length),
-          endpointChildEndpointIds: chunk,
-        }
-        chunk.forEach((childEndpointId, outputIndex) => {
-          const sourceNode = chunkNodeByEndpointId.get(childEndpointId)
-          if (sourceNode?.domoticaOutputRootNodeId) {
-            outputSlotByRootNodeId.set(sourceNode.domoticaOutputRootNodeId, {
-              parentEndpointId: moduleEndpoint.id,
-              outputIndex,
-            })
-          }
-          const childEndpoint = endpointById.get(childEndpointId)
-          if (!childEndpoint) return
-          childEndpoint.domoticaChildProps = {
-            parentEndpointId: moduleEndpoint.id,
-            outputGroup: 'endpoint',
-            outputIndex,
-            ...(sourceNode?.controlChannel ? { channel: sourceNode.controlChannel } : {}),
-          }
-        })
-      })
-
-      // Include deeper descendants of each direct child on the same domotica output row.
-      for (const [epId, sourceNode] of sourceNodeByEndpointId.entries()) {
-        if (sourceNode.domoticaParentNodeId !== parentNodeId) continue
-        if (sourceNode.domoticaDirectChild || sourceNode.type === 'domotica') continue
-        const outputRootNodeId = sourceNode.domoticaOutputRootNodeId
-        if (!outputRootNodeId) continue
-        const slot = outputSlotByRootNodeId.get(outputRootNodeId)
-        if (!slot) continue
-        const remappedId = remapEndpointId(epId)
-        const childEndpoint = endpointById.get(remappedId)
-        if (!childEndpoint) continue
-        childEndpoint.domoticaChildProps = {
-          parentEndpointId: slot.parentEndpointId,
-          outputGroup: 'endpoint',
-          outputIndex: slot.outputIndex,
-        }
-      }
-    }
+    assignTrikDomoticaOutputs({ endpoints, endpointBranchKeys, sourceNodeByEndpointId, endpointIdByNodeId, remapEndpointId })
     for (let preIdx = 0; preIdx < satelliteMarksPerNode.length; preIdx += 1) {
       const marks = satelliteMarksPerNode[preIdx]
       if (!marks?.length) continue
@@ -1001,6 +914,7 @@ export function addTrikCircuits(
       imported.circuit.subCircuitIds = resolved
     }
   }
+  for (const imported of importsBySourceId.values()) settleTrikHorizontalDomotica(imported.circuit)
   return importsBySourceId
 }
 

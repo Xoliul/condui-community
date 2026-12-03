@@ -29,6 +29,7 @@ export function isBusBarProtectionStubSegment(wireSegment: WireSegment): boolean
 export function isRouteIndicatorVisibleForSegment(wireSegment: WireSegment): boolean {
   // The crossbar and risers of a circuit in columns are the trunk's cable, not another run.
   if (wireSegment.trunkContinuation) return false
+  if (wireSegment.domoticaOutputGroup !== undefined) return wireSegment.domoticaRouteMarkers === true
   const isVertical = wireSegment.startPoint.x === wireSegment.endPoint.x
   if (isSupplyWireSegmentForLabel(wireSegment)) {
     return !isBusBarProtectionStubSegment(wireSegment)
@@ -53,6 +54,8 @@ export function isWireLabelVisibleForSegment(wireSegment: WireSegment): boolean 
       wireSegment.fromElementId === wireSegment.feederProtectionId
   }
 
+  // The wire after a domotica module shows its cable only when that output asks for it.
+  if (wireSegment.domoticaOutputGroup !== undefined) return wireSegment.hideWireLabel === false
   if (wireSegment.type !== 'vertical') return false
   const isBusStub = isBusBarProtectionStubSegment(wireSegment)
   if (isBusStub && !wireSegment.showWireLabelOnBusStub) return false

@@ -4,7 +4,7 @@ import { getControlButtonLabelLayout } from './controlButtonLabels'
 import { getVisibleEndpointNoteText } from '@/lib/conversionLabels'
 import { countSymbolLabelVisualLines } from '@/lib/symbolLabelMetrics'
 import { measureSymbolLabelTextWidth } from '@/lib/symbolLabelTextWidth'
-import { getHorizontalDomoticaNoteOffset, isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
+import { getHorizontalDomoticaNoteOffset, isDrawnHorizontalDomotica, isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { getEndpointNoteMinimumLeftX, getCollisionSafeCenteredLabelLeftX } from './endpointNoteLabelCollision'
 
 export const DOMOTICA_NOTE_FONT_SIZE = 8
@@ -18,14 +18,23 @@ export function getDomoticaNoteOffsetFromSymbol(endpoint: Endpoint): number {
     DOMOTICA_NOTE_GAP + (endpoint.domoticaChildProps ? DOMOTICA_NOTE_ROW_LABEL_RESERVE : 0)
 }
 
-/** Painted note rectangle relative to the module's bottom input row. */
-export function getDomoticaNoteBounds(endpoint: Endpoint, inputX: number, inputY: number, trunkX: number) {
+/**
+ * Painted note rectangle relative to the module's bottom input row. Pass the circuit's `endpoints`
+ * so a module nested under a horizontal module is measured as drawn (horizontal) too.
+ */
+export function getDomoticaNoteBounds(
+  endpoint: Endpoint,
+  inputX: number,
+  inputY: number,
+  trunkX: number,
+  endpoints?: readonly Endpoint[]
+) {
   if (endpoint.symbol !== 'domotica') return undefined
   const text = getVisibleEndpointNoteText(endpoint)
   if (!text) return undefined
   const width = measureSymbolLabelTextWidth(text, 'Figtree', DOMOTICA_NOTE_FONT_SIZE)
   const height = countSymbolLabelVisualLines(text) * DOMOTICA_NOTE_LINE_HEIGHT
-  if (isHorizontalDomotica(endpoint)) {
+  if (endpoints ? isDrawnHorizontalDomotica(endpoint, endpoints) : isHorizontalDomotica(endpoint)) {
     // Horizontal module: right of the feed wire, just below the body (input = the feed anchor).
     const offset = getHorizontalDomoticaNoteOffset()
     const left = inputX + offset.x

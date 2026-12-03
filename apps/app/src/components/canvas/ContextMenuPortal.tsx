@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ContextMenuItem } from '@/components/common/ContextMenu'
 import { createPortal } from 'react-dom'
 import { useCanvasWindow } from '@/components/viewport/ViewportContext'
+import { useHelpContextMenuItems } from '@/components/help/useHelpContextMenuItems'
 
 interface ContextMenuPortalProps {
   position: { x: number; y: number }
@@ -15,6 +16,7 @@ function ContextMenuPortal({ position, items, onClose }: ContextMenuPortalProps)
   const menuRef = useRef<HTMLDivElement>(null)
   const lastPointerActivationRef = useRef(0)
   const [adjustedPosition, setAdjustedPosition] = useState(position)
+  const helpItems = useHelpContextMenuItems(position, document)
 
   const activateItem = (item: ContextMenuItem) => {
     if (item.disabled) return
@@ -65,7 +67,8 @@ function ContextMenuPortal({ position, items, onClose }: ContextMenuPortalProps)
     return () => document.removeEventListener('keydown', handleEscape)
   }, [onClose, document])
 
-  const filteredItems = items.filter((item) => item !== null)
+  const ownItems = items.filter((item) => item !== null)
+  const filteredItems = ownItems.length > 0 ? [...ownItems, ...helpItems] : ownItems
 
   if (filteredItems.length === 0) return null
 

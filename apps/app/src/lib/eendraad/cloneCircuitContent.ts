@@ -159,6 +159,12 @@ export function remapClonedEndpointDependencies(endpoints: Endpoint[], maps: Cir
       if (parentId) endpoint.domoticaChildProps.parentEndpointId = parentId
       else delete endpoint.domoticaChildProps
     }
+    const fork = endpoint.domoticaChildProps?.fork
+    if (fork) {
+      const tapId = maps.endpoint.get(fork.afterEndpointId)
+      if (tapId) endpoint.domoticaChildProps!.fork = { ...fork, afterEndpointId: tapId }
+      else delete endpoint.domoticaChildProps!.fork
+    }
     if (endpoint.controlLink) {
       const clonedDeviceId = maps.endpoint.get(endpoint.controlLink.deviceId)
       if (clonedDeviceId) endpoint.controlLink.deviceId = clonedDeviceId

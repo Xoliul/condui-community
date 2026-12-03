@@ -20,6 +20,13 @@ import type { Placement, Point2, Stair } from '@/types/schema'
 import { getStairBounds } from '@/components/canvas/plan'
 import { calculatePxPerMeter } from '@/hooks/plan/usePlanScale'
 import { PROJECTED_SNAP_GUIDE_AUTO_CLEAR_MS } from '@/constants/canvasConstants'
+import { consumeNextCanvasElementTapSuppression } from '@/lib/canvas/syntheticElementTap'
+import {
+  canvasSelectionFromItems,
+  getCanvasSelectionItems,
+  getCanvasSelectionIdsOfType,
+  toggleCanvasSelectionItem,
+} from '@/lib/ui/mixedCanvasSelection'
 
 interface PlanGeometrySelectionOptions {
   selection: import('@/types/ui').Selection
@@ -112,6 +119,11 @@ export function usePlanGeometrySelection({
 
   const selectedWallIds = useMemo(
     function () {
+      if (selection.items) {
+        const pointIds = getCanvasSelectionIdsOfType(selection, 'wallPoint')
+        const wallPointIds = pointIds.length > 0 ? Array.from(parseWallPointIds(pointIds).keys()) : []
+        return Array.from(new Set([...getCanvasSelectionIdsOfType(selection, 'wall'), ...wallPointIds]))
+      }
       if (selection.type === 'wall') return selection.ids
       if (selection.type === 'wallPoint' && selection.ids.length > 0) {
         const parsed = parseWallPointIds(selection.ids)
@@ -119,21 +131,21 @@ export function usePlanGeometrySelection({
       }
       return EMPTY_WALL_SELECTION_IDS
     },
-    [selection.type, selection.ids]
+    [selection]
   )
   const selectedDoorIds = useMemo(
     () =>
       Array.from(
-        new Set([...(selection.type === 'door' ? selection.ids : []), ...mixedSelectedDoorIds])
+        new Set([...getCanvasSelectionIdsOfType(selection, 'door'), ...mixedSelectedDoorIds])
       ),
-    [selection.type, selection.ids, mixedSelectedDoorIds]
+    [selection, mixedSelectedDoorIds]
   )
   const selectedWindowIds = useMemo(
     () =>
       Array.from(
-        new Set([...(selection.type === 'window' ? selection.ids : []), ...mixedSelectedWindowIds])
+        new Set([...getCanvasSelectionIdsOfType(selection, 'window'), ...mixedSelectedWindowIds])
       ),
-    [selection.type, selection.ids, mixedSelectedWindowIds]
+    [selection, mixedSelectedWindowIds]
   )
   const clearMixedOpeningSelection = useCallback(() => {
     applyMixedSelectedDoorIds([])
@@ -155,15 +167,19 @@ export function usePlanGeometrySelection({
       if (target.has(openingId)) target.delete(openingId)
       else target.add(openingId)
 
-      const hasGeometrySelection =
-        selection.type === 'wall' ||
-        selection.type === 'wallPoint' ||
-        selection.type === 'stair' ||
-        selection.type === 'stairPoint'
+      const otherSelectionItems = getCanvasSelectionItems(selection).filter(
+        (item) => item.type !== 'door' && item.type !== 'window'
+      )
 
-      if (hasGeometrySelection) {
-        applyMixedSelectedDoorIds(Array.from(doors))
-        applyMixedSelectedWindowIds(Array.from(windows))
+      if (otherSelectionItems.length > 0) {
+        applySelection(
+          canvasSelectionFromItems([
+            ...otherSelectionItems,
+            ...Array.from(doors, (id) => ({ id, type: 'door' as const })),
+            ...Array.from(windows, (id) => ({ id, type: 'window' as const })),
+          ])
+        )
+        clearMixedOpeningSelection()
         return
       }
 
@@ -198,7 +214,7 @@ export function usePlanGeometrySelection({
     [
       selectedDoorIds,
       selectedWindowIds,
-      selection.type,
+      selection,
       clearMixedOpeningSelection,
       applySelection,
       applyMixedSelectedDoorIds,
@@ -206,8 +222,8 @@ export function usePlanGeometrySelection({
     ]
   )
   const selectedGraphicElementIds = useMemo(
-    () => (selection.type === 'graphicElement' ? selection.ids : []),
-    [selection.ids, selection.type]
+    () => getCanvasSelectionIdsOfType(selection, 'graphicElement'),
+    [selection]
   )
   useEffect(
     function () {
@@ -221,6 +237,16 @@ export function usePlanGeometrySelection({
   )
   const selectedStairIds = useMemo(
     function () {
+      const selectedItems = getCanvasSelectionIdsOfType(selection, 'stair')
+      const selectedPointIds = getCanvasSelectionIdsOfType(selection, 'stairPoint')
+      const selectedMixedPointIds = getCanvasSelectionIdsOfType(selection, 'wallPoint')
+      if (selection.items) {
+        return Array.from(new Set([
+          ...selectedItems,
+          ...selectedPointIds.slice(0, 1),
+          ...parseStairPointIds([...selectedPointIds, ...selectedMixedPointIds]).keys(),
+        ]))
+      }
       if (selection.type === 'stair') return selection.ids
       if (selection.type === 'stairPoint')
         return selection.ids.length > 0 ? [selection.ids[0]!] : []
@@ -230,7 +256,7 @@ export function usePlanGeometrySelection({
       }
       return []
     },
-    [selection.type, selection.ids]
+    [selection]
   )
   const selectedStairId = useMemo(
     function () {
@@ -391,11 +417,7 @@ export function usePlanGeometrySelection({
       ) {
         return false
       }
-      const appWindow = window as typeof window & { __eendraSuppressNextElementTap?: boolean }
-      if (appWindow.__eendraSuppressNextElementTap) {
-        appWindow.__eendraSuppressNextElementTap = false
-        return true
-      }
+      if (consumeNextCanvasElementTapSuppression(window)) return true
       if (
         activeTool !== 'select' ||
         pointer.shiftKey ||
@@ -423,25 +445,46 @@ export function usePlanGeometrySelection({
     (elementId: string, event?: { shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean }) => {
       if (!isFloorPlanMode || activeTool !== 'select') return
       const isMultiSelect = !!(event && (event.shiftKey || event.ctrlKey || event.metaKey))
-      if (!isMultiSelect || selection.type !== 'graphicElement') {
+      if (!isMultiSelect) {
         applySelection({ type: 'graphicElement', ids: [elementId] })
         return
       }
-      const existing = new Set(selection.ids)
-      if (existing.has(elementId)) existing.delete(elementId)
-      else existing.add(elementId)
-      const ids = Array.from(existing)
-      applySelection(ids.length > 0 ? { type: 'graphicElement', ids } : { type: null, ids: [] })
+      const item = { id: elementId, type: 'graphicElement' as const }
+      applySelection(
+        event?.shiftKey
+          ? canvasSelectionFromItems([...getCanvasSelectionItems(selection), item])
+          : toggleCanvasSelectionItem(selection, item)
+      )
     },
-    [activeTool, isFloorPlanMode, selection.ids, selection.type, applySelection]
+    [activeTool, isFloorPlanMode, selection, applySelection]
   )
 
   const handleGraphicElementMove = useCallback(
     (elementId: string, pos: Point2) => {
       if (!isFloorPlanMode || activeTool !== 'select') return
+      if (selectedGraphicElementIds.includes(elementId) && selectedGraphicElementIds.length > 1) {
+        const anchor = graphicElementsForRender.find((element) => element.id === elementId)
+        if (!anchor) return
+        const delta = { x: pos.x - anchor.pos.x, y: pos.y - anchor.pos.y }
+        const edits = graphicElementsForRender
+          .filter((element) => selectedGraphicElementIds.includes(element.id))
+          .map((element) => ({
+            kind: 'graphicElement' as const,
+            ids: [element.id],
+            set: { pos: { x: element.pos.x + delta.x, y: element.pos.y + delta.y } },
+          }))
+        runProjectCommand('properties.edit', { edits }, { label: 'move plan drawings' })
+        return
+      }
       updatePlanGraphicElement(elementId, { pos })
     },
-    [activeTool, isFloorPlanMode, updatePlanGraphicElement]
+    [
+      activeTool,
+      graphicElementsForRender,
+      isFloorPlanMode,
+      selectedGraphicElementIds,
+      updatePlanGraphicElement,
+    ]
   )
 
   const handleGraphicElementResize = useCallback(

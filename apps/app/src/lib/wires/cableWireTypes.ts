@@ -1,3 +1,4 @@
+import { getValidationJurisdiction } from '@/lib/validation/core/jurisdiction'
 import type { CableSpec, InstallationProfile } from '@/types/schema'
 
 export type WireTypeOption = { value: CableSpec['kind']; label: string }
@@ -47,6 +48,27 @@ export function getWireSectionOptions(
   return isDC ? DC_CABLE_SECTION_OPTIONS : AC_CABLE_SECTION_OPTIONS
 }
 
+const GERMAN_CABLE_KINDS: readonly string[] = ['NYM-J', 'NYY-J']
+const BELGIAN_CABLE_KINDS: readonly string[] = ['XVB', 'XGB', 'EXVB']
+
+/**
+ * Whether a cable kind is offered for an installation country. This only filters
+ * choices: a kind already on a wire stays listed, and files accept every kind.
+ */
+export function isCableKindOffered(kind: string, country: string | null | undefined, current?: string): boolean {
+  if (kind === current) return true
+  const hidden = getValidationJurisdiction(country) === 'DE' ? BELGIAN_CABLE_KINDS : GERMAN_CABLE_KINDS
+  return !hidden.includes(kind)
+}
+
+export function cableOptionsForCountry<T extends { value: string }>(
+  options: readonly T[],
+  country: string | null | undefined,
+  current?: string,
+): T[] {
+  return options.filter((option) => isCableKindOffered(option.value, country, current))
+}
+
 /** AC cable kinds shown in wire properties (VOBst is AC-only). */
 export function getAcWireTypeOptions(otherLabel: string): WireTypeOption[] {
   return [
@@ -56,6 +78,8 @@ export function getAcWireTypeOptions(otherLabel: string): WireTypeOption[] {
     { value: 'XGB', label: 'XGB' },
     { value: 'EXVB', label: 'EXVB' },
     { value: 'H07RN-F', label: 'H07RN-F' },
+    { value: 'NYM-J', label: 'NYM-J' },
+    { value: 'NYY-J', label: 'NYY-J' },
     { value: 'other', label: otherLabel },
   ]
 }
@@ -90,6 +114,8 @@ export function getGroundWireTypeOptions(otherLabel: string): WireTypeOption[] {
     { value: 'XGB', label: 'XGB' },
     { value: 'EXVB', label: 'EXVB' },
     { value: 'H07RN-F', label: 'H07RN-F' },
+    { value: 'NYM-J', label: 'NYM-J' },
+    { value: 'NYY-J', label: 'NYY-J' },
     { value: 'other', label: otherLabel },
   ]
 }

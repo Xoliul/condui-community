@@ -71,6 +71,14 @@ export type TrikNode = {
   domoticaDirectChild?: boolean
   /** Node id of the direct DomoticaModule child that owns this output chain. */
   domoticaOutputRootNodeId?: string
+  /** Output of the parent module this node heads (TRiK child order, empty Leidingen included). */
+  domoticaOutputIndex?: number
+  /** Within a module output: the leg this node is on, after another symbol of that output. */
+  domoticaFork?: { afterNodeId: string; leg: number }
+  /** On a module or domotica control: how many outputs TRiK draws (empty Leidingen included). */
+  domoticaOutputCount?: number
+  /** A top-level module TRiK draws with its outputs on top (kept only where the editor allows it). */
+  domoticaHorizontal?: boolean
   /** TRiK `Adres` of a wired domotica output, imported as its control channel. */
   controlChannel?: string
   /** DC output (1-based beyond the primary output 0) of the circuit-trunk converter feeding this node. */

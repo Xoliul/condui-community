@@ -60,13 +60,19 @@ export const planSetWiringVisibility = defineProjectCommand({
   },
 })
 
-/** Sets the situation-plan symbol size of one floor. */
+/**
+ * Sets the situation-plan symbol size of one floor: `scale` adjusts the automatic size (1 =
+ * automatic); `sizeCm` is the legacy absolute size.
+ */
 export const planSetSymbolSize = defineProjectCommand({
   id: 'plan.setSymbolSize',
   version: 1,
   input: z.strictObject({
     floorId: z.string().min(1),
-    sizeCm: z.number().finite().positive(),
+    scale: z.number().finite().positive().optional(),
+    sizeCm: z.number().finite().positive().optional(),
+  }).refine((input) => (input.scale == null) !== (input.sizeCm == null), {
+    message: 'Provide either scale or sizeCm',
   }),
   check(project, input) {
     return readLegacyCompatibilityFloors(project as ProjectV2).some(
@@ -80,10 +86,14 @@ export const planSetSymbolSize = defineProjectCommand({
     const floor = readLegacyCompatibilityFloors(project).find(
       (candidate) => candidate.id === input.floorId
     )
-    if (floor?.sitplanSymbolSizeCm === input.sizeCm) return { created: [], changed: [], removed: [] }
-    const result = updateFloorInProject(project, input.floorId, {
-      sitplanSymbolSizeCm: input.sizeCm,
-    })
+    const patch = input.scale != null
+      ? { sitplanSymbolScale: input.scale, sitplanSymbolSizeCm: undefined }
+      : { sitplanSymbolSizeCm: input.sizeCm, sitplanSymbolScale: undefined }
+    if (
+      floor?.sitplanSymbolSizeCm === patch.sitplanSymbolSizeCm &&
+      floor?.sitplanSymbolScale === patch.sitplanSymbolScale
+    ) return { created: [], changed: [], removed: [] }
+    const result = updateFloorInProject(project, input.floorId, patch)
     return {
       created: [],
       changed: result.changed ? [{ kind: 'floor', id: input.floorId }] : [],

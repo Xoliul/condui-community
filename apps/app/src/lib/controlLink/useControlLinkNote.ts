@@ -1,5 +1,6 @@
 import { useProjectStore } from '@/stores/projectStore'
-import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
+import { getProjectElectricalInstallation, getProjectElectricalPanels } from '@/lib/projectV2/electrical'
+import { addSocketPhaseMarks, socketPhaseMarkKey } from '@/lib/socket/socketMarks'
 import type { Endpoint, Panel } from '@/types/schema'
 import { buildControlLinkNoteMap } from './controlLink'
 import { busDeviceAddressKey, busRowLabelKey, rowAddressKey } from './controlLinkNoteContext'
@@ -41,5 +42,22 @@ export function useDomoticaRowAddress(endpoint: Endpoint | undefined): string | 
     const notes = getRenderNoteMap(getProjectElectricalPanels(state.currentProject))
     if (notes.has(busRowLabelKey(endpoint.id))) return undefined
     return notes.get(rowAddressKey(endpoint.id))
+  })
+}
+
+const cachedSocketMarks = new WeakMap<object, Map<string, string>>()
+
+/** Derived "3N" mark of the last socket on a three-phase circuit, as the layout measured it. */
+export function useSocketPhaseMark(endpoint: Endpoint | undefined): string | undefined {
+  return useProjectStore((state) => {
+    const project = state.currentProject
+    if (endpoint?.type !== 'socket' || !project) return undefined
+    let marks = Object.isFrozen(project) ? cachedSocketMarks.get(project) : undefined
+    if (!marks) {
+      marks = new Map()
+      addSocketPhaseMarks(marks, getProjectElectricalPanels(project), getProjectElectricalInstallation(project))
+      if (Object.isFrozen(project)) cachedSocketMarks.set(project, marks)
+    }
+    return marks.get(socketPhaseMarkKey(endpoint.id))
   })
 }

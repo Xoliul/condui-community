@@ -1,5 +1,8 @@
 import type { Branch, Circuit } from '@/types/schema'
-import { hasOnlyRiserCompatibleTrunkDevices } from './oneWireRiserDevices'
+import { getStemConverters } from './stemConverters'
+import { hasOnlyRiserModelDevices, isRiserConverterDevice } from './oneWireRiserDevices'
+import { getTrunkDeviceStem } from './trunkDeviceStems'
+import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import { resolveOneWireBranchTopology } from './oneWireBranchTopology'
 import { isEndpointInOneWireConverterTree } from './oneWireConverterBranches'
 
@@ -8,16 +11,25 @@ export function hasOneWireForks(circuit: Pick<Circuit, 'branches'>): boolean {
 }
 
 /** One contract for command checks, readers and the ordinary AC layout. */
-export function canEditOneWireForks(circuit: Circuit): boolean {
+export function canEditOneWireForks(circuit: Circuit, options: { plainConverterOk?: boolean } = {}): boolean {
+  // Solar panels sit on the DC outputs of a stem's converter. A plain converter circuit counts only where it is about to get risers (`canEditOneWireRisers`), which turn its converter into the converter of stem 0.
+  const plainConverter = !!options.plainConverterOk && !circuitHasRootStems(circuit) && circuit.trunkDevices?.filter(isRiserConverterDevice).length === 1
+  const hasStemConverter = getStemConverters(circuit).length > 0 || plainConverter
   if (circuit.code === 'PANEL' || circuit.subCircuitIds?.length ||
     circuit.trunkDevices?.some((device) => device.type === 'protection' || device.type === 'changeover' || !!device.supplyPath) ||
     circuit.sectionWireOverrides?.some((section) => section.phaseAssignment) ||
-    circuit.endpoints.some((endpoint) => ['panel_distribution', 'junction_panel', 'solar_panel', 'battery'].includes(endpoint.symbol ?? '')))
+    circuit.endpoints.some((endpoint) => ['panel_distribution', 'junction_panel', ...(hasStemConverter ? [] : ['solar_panel']), 'battery'].includes(endpoint.symbol ?? '')))
     return false
   const topology = resolveOneWireBranchTopology({ ...circuit, branches: circuit.branches?.length ? circuit.branches :
     [{ id: 'implicit-root', label: '', endpointIds: circuit.endpoints.map((endpoint) => endpoint.id) }] })
-  return topology.valid && topology.branches.every((branch) => (branch.rootStem === 0 || hasOnlyRiserCompatibleTrunkDevices(circuit)) && (branch.feed.kind === 'trunk' || branch.feed.kind === 'endpoint' ||
-    branch.feed.kind === 'existing-specialized' && !!branch.feed.converterBranch))
+  return topology.valid && topology.branches.every((branch) => (branch.rootStem === 0 || hasOnlyRiserModelDevices(circuit)) && (branch.feed.kind === 'trunk' || branch.feed.kind === 'endpoint' ||
+    branch.feed.kind === 'existing-specialized' && (!!branch.feed.converterBranch || plainConverter)))
+}
+
+/** Whether the endpoint sits in a row that holds a domotica module or its outputs: nothing forks from such a row. */
+export function isInDomoticaRow(circuit: Pick<Circuit, 'branches' | 'endpoints'>, endpointId: string): boolean {
+  const domotica = new Set(circuit.endpoints.filter((endpoint) => endpoint.symbol === 'domotica' || endpoint.domoticaChildProps).map((endpoint) => endpoint.id))
+  return domotica.size > 0 && !!circuit.branches?.find((branch) => branch.endpointIds.includes(endpointId))?.endpointIds.some((id) => domotica.has(id))
 }
 
 /** A fork after the last symbol of a run would only append to that run, so offer
@@ -28,6 +40,7 @@ export function canEditOneWireForks(circuit: Circuit): boolean {
 export function canForkAfterEndpoint(circuit: Pick<Circuit, 'branches' | 'endpoints'>, endpointId: string, ignoring: ReadonlySet<string> = new Set()): boolean {
   if (isEndpointInOneWireConverterTree(circuit, endpointId)) return false
   const branches = circuit.branches ?? []
+  if (isInDomoticaRow(circuit, endpointId)) return false
   const run = branches.find((branch) => branch.endpointIds.includes(endpointId))?.endpointIds ??
     (branches.length ? [] : circuit.endpoints.map((endpoint) => endpoint.id))
   const index = run.indexOf(endpointId)
@@ -41,10 +54,17 @@ export function removeEndpointBranchMembers(circuit: Circuit, removed: ReadonlyS
   healOneWireForkDeletion(circuit, removed)
   circuit.endpoints = circuit.endpoints.filter((endpoint) => !removed.has(endpoint.id))
   if (!circuit.branches) return
+  const before = circuit.branches
   circuit.branches = circuit.branches.map((branch) => {
     const endpointIds = branch.endpointIds.filter((id) => !removed.has(id))
     return { ...branch, endpointIds, ...(branch.endpointIds.length && !endpointIds.length ? { keepEmpty: undefined } : {}) }
   }).filter((branch) => branch.endpointIds.length > 0 || branch.keepEmpty || (branch.branchDevices?.length ?? 0) > 0)
+  // A riser that carries devices keeps an empty row when its last symbol goes, so the devices stay on it.
+  for (const stem of new Set((circuit.trunkDevices ?? []).map(getTrunkDeviceStem))) {
+    const emptied = before.find((branch) => !branch.forkFrom && (branch.stem ?? 0) === stem)
+    if (stem > 0 && emptied && !circuit.branches.some((branch) => !branch.forkFrom && (branch.stem ?? 0) === stem))
+      circuit.branches = [...circuit.branches, { ...emptied, endpointIds: [], keepEmpty: true }]
+  }
 }
 
 /** Root lookup without requiring endpoint records (also used by label queries). */

@@ -2,7 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CANVAS_ICONS } from '@/components/viewport/CanvasIcons'
 import { useProjectStore } from '@/stores/projectStore'
-import { findPanels } from '@/lib/panel/findPanels'
+import {
+  findPanelAndEndpointResults,
+  type FindPanelAndEndpointResult,
+} from '@/lib/panel/findPanels'
 import type { CanvasType } from '@/types/ui'
 
 export function FindPanelDialog({
@@ -10,7 +13,7 @@ export function FindPanelDialog({
   onChoose,
 }: {
   canvas: CanvasType
-  onChoose: (panelId: string, canvas: CanvasType) => boolean
+  onChoose: (result: FindPanelAndEndpointResult, canvas: CanvasType) => boolean
 }) {
   const { t } = useTranslation()
   const listId = useId()
@@ -18,14 +21,25 @@ export function FindPanelDialog({
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
-  const results = useMemo(() => (project ? findPanels(project, query) : []), [project, query])
+  const results = useMemo(
+    () => (project ? findPanelAndEndpointResults(project, query) : []),
+    [project, query]
+  )
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [active])
   const choose = (index: number) => {
     const result = results[index]
-    if (result)
-      onChoose(result.id, canvas === 'plan' && !result.placements.length ? 'eendraad' : canvas)
+    if (!result) return
+    const target =
+      result.kind === 'endpoint'
+        ? canvas === 'plan' && result.placements.length > 0
+          ? 'plan'
+          : 'eendraad'
+        : canvas === 'plan' && !result.placements.length
+          ? 'eendraad'
+          : canvas
+    onChoose(result, target)
   }
   return (
     <div data-testid="find-panel" className="space-y-3">
@@ -95,12 +109,16 @@ export function FindPanelDialog({
                 </div>
               )}
             </div>
-            {(
-              [
-                ['eendraad', CANVAS_ICONS.eendraad, 'findPanel.oneWire'],
-                ['panel', CANVAS_ICONS.panel, 'findPanel.panelView'],
-                ['plan', CANVAS_ICONS.plan, 'findPanel.planView'],
-              ] as const
+            {(result.kind === 'panel'
+              ? ([
+                  ['eendraad', CANVAS_ICONS.eendraad, 'findPanel.oneWire'],
+                  ['panel', CANVAS_ICONS.panel, 'findPanel.panelView'],
+                  ['plan', CANVAS_ICONS.plan, 'findPanel.planView'],
+                ] as const)
+              : ([
+                  ['eendraad', CANVAS_ICONS.eendraad, 'findPanel.oneWire'],
+                  ['plan', CANVAS_ICONS.plan, 'findPanel.planView'],
+                ] as const)
             ).map(([target, Icon, label]) => (
               <button
                 key={target}
@@ -112,7 +130,7 @@ export function FindPanelDialog({
                 )}
                 onClick={(event) => {
                   event.stopPropagation()
-                  onChoose(result.id, target)
+                  onChoose(result, target)
                 }}
                 className="rounded p-2 text-gray-600 hover:bg-sky-100 hover:text-sky-700 disabled:cursor-default disabled:opacity-30 dark:text-gray-300 dark:hover:bg-sky-900"
               >

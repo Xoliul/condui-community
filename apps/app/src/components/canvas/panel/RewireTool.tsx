@@ -27,7 +27,7 @@ export function RewireTool({ isActive, onToggle, hasOrigin = false, disabled = f
   return (
     <FloatingControl
       icon={<RewireIcon className="w-6 h-6" />}
-      label={label}
+      label={label} helpTopic="rewire"
       variant="tool"
       side="left"
       active={isActive}

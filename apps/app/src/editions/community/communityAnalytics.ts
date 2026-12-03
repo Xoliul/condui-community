@@ -11,6 +11,18 @@ export function trackSymbolPlace(): void {}
 export function trackSupplyAssemblyMutation(): void {}
 export function trackSupplyAssembliesPersisted(): void {}
 export function trackReferralDiscountCheckout(): void {}
+export function trackPurchaseGateView(_options: {
+  featureKey?: string
+  access: string
+  sourceSurface: string
+  gateType?: string
+}): void {}
+export function trackPurchaseGateCtaClick(_options: {
+  cta: string
+  featureKey?: string
+  access?: string
+  sourceSurface: string
+}): void {}
 export function trackOrphanAutoReport(): void {}
 export function trackOrphanDetectedOncePerSession(): void {}
 export function summarizeProjectSupplyAssemblies(): Record<string, never> {

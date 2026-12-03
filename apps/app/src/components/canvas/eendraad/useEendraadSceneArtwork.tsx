@@ -299,6 +299,7 @@ export function useEendraadSceneArtwork({
           const nodeProps = {
             translate: t, advancedPanelLabels, panelLayout, getProtectionById, getPanelById,
             getCanvasPositionFromEvent,
+            canResizeSymbols: canDragItems,
             onElementDragStart: canDragItems ? stableElementDragStart : undefined,
             shouldSuppressKonvaDragEnd: canDragItems ? shouldSuppressKonvaDragEnd : undefined,
             onElementDragMove: canDragItems ? stableElementDragMove : undefined,
@@ -453,6 +454,7 @@ export function useEendraadSceneArtwork({
           getProtectionById={getProtectionById}
           getPanelById={getPanelById}
           getCanvasPositionFromEvent={getCanvasPositionFromEvent}
+          canResizeSymbols={canDragItems}
           onElementDragStart={canDragItems ? stableElementDragStart : undefined}
           shouldSuppressKonvaDragEnd={canDragItems ? shouldSuppressKonvaDragEnd : undefined}
           onElementDragMove={canDragItems ? stableElementDragMove : undefined}

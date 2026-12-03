@@ -6,8 +6,12 @@ import {
 } from '@/lib/projectV2/electrical'
 import type { Circuit, ProtectionDevice } from '@/types/schema'
 import type { TrunkDevice } from '@/types/schema'
-import { protectionTypeToSymbolKey } from '@/lib/protectionKind'
+import {
+  backupLineDeviceFromProtection,
+  protectionFromBackupLineDevice,
+} from '@/lib/eendraad/converterBackupChain'
 import { getSupplyFeedDevicesForPanel } from '@/lib/feedTopology'
+import { getSupplyTapsPanel } from '@/lib/supplyTaps/virtualPanel'
 import { generateId } from '@/utils'
 import {
   createDefaultAcCircuitCable,
@@ -47,6 +51,17 @@ export function getDirectConverterOutputChainForChangeover(
   if (preferredInsertIndex === null || insertIndex !== preferredInsertIndex) return null
   const converterIndex = ordered.findIndex((device) => device.supplyPath === 'converter-branch')
   return ordered.slice(converterIndex + 1, preferredInsertIndex)
+}
+
+/**
+ * The root feed position a changeover drop asks for. On the backup output a slot index is a place
+ * in that output's own chain, not a position on the root feed.
+ */
+export function getChangeoverRequestedSlot(target: {
+  type: string | null
+  supplyDeviceInsertIndex?: number
+}): number | undefined {
+  return target.type === 'supplyConverterBackupWire' ? undefined : target.supplyDeviceInsertIndex
 }
 
 /**
@@ -92,9 +107,15 @@ export function panelHasPopulatedDirectConverterBackup(
     (device) => device.supplyPath === 'converter-branch'
   )
   if (!converter) return false
+  // Loads or taps on the backup line cannot move behind a changeover.
+  const panel = findPanelById(panels, panelId)
+  const taps = panel && getSupplyTapsPanel(panel)
   return (
     (findDirectConverterBackupProtection(project, panelId, converter.id)?.circuit.endpoints
-      .length ?? 0) > 0
+      .length ?? 0) > 0 ||
+    [...(taps?.protections ?? []), ...(taps?.circuits ?? [])].some(
+      (item) => item.supplyTap?.leg === 'converter-backup'
+    )
   )
 }
 
@@ -102,31 +123,7 @@ export function panelHasPopulatedDirectConverterBackup(
 export function directConverterBackupProtectionToTrunkDevice(
   protection: ProtectionDevice
 ): TrunkDevice {
-  return {
-    id: protection.id,
-    type: 'protection',
-    symbol: protectionTypeToSymbolKey(protection.type) ?? 'mcb',
-    label: protection.label,
-    trunkPosition: 0,
-    supplyPath: 'backup-output',
-    protectionType: protection.type,
-    ratingA: protection.ratingA,
-    curve: protection.curve,
-    sensitivityMa: protection.sensitivityMa,
-    residualCurrentType: protection.residualCurrentType,
-    selective: protection.selective,
-    superImmunized: protection.superImmunized,
-    breakingCapacityKa: protection.breakingCapacityKa,
-    breakingCapacityOption: protection.breakingCapacityOption,
-    surgeProtectionKind: protection.surgeProtectionKind,
-    polesConfig: protection.polesConfig,
-    poles: protection.poles,
-    notes: protection.notes,
-    installationDate: protection.installationDate,
-    installationDateSuppressed: protection.installationDateSuppressed,
-    rulesetDateOverride: protection.rulesetDateOverride,
-    symbolLabelDisplay: protection.symbolLabelDisplay,
-  }
+  return { ...backupLineDeviceFromProtection(protection), supplyPath: 'backup-output' }
 }
 
 /** Inline path, ordered from the converter backup port toward the future changeover port. */
@@ -173,25 +170,7 @@ export function restoreDirectConverterBackupProtectionFromTrunkDevices(
     ...DEFAULT_AC_CIRCUIT_WIRE_LABEL_FLAGS,
   }
   const protection: ProtectionDevice = {
-    id: source.id,
-    type: source.protectionType ?? 'MCB',
-    label: source.label,
-    ratingA: source.ratingA,
-    curve: source.curve,
-    sensitivityMa: source.sensitivityMa,
-    residualCurrentType: source.residualCurrentType,
-    selective: source.selective,
-    superImmunized: source.superImmunized,
-    breakingCapacityKa: source.breakingCapacityKa,
-    breakingCapacityOption: source.breakingCapacityOption,
-    surgeProtectionKind: source.surgeProtectionKind,
-    polesConfig: source.polesConfig,
-    poles: source.poles,
-    notes: source.notes,
-    installationDate: source.installationDate,
-    installationDateSuppressed: source.installationDateSuppressed,
-    rulesetDateOverride: source.rulesetDateOverride,
-    symbolLabelDisplay: source.symbolLabelDisplay,
+    ...protectionFromBackupLineDevice(source),
     circuits: [circuit],
   }
   return { protection, circuit }

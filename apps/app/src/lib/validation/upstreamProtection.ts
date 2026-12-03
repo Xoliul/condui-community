@@ -103,7 +103,7 @@ export function circuitUpstreamProtections(
           const tapOwner = findVirtualPanelOwner(panels, panel.id)
           const anchor = findSupplyTapAnchorOfCircuit(panel, id)
           if (!tapOwner || !anchor || !installation) return
-          const upstream = getSupplyTapUpstreamDevicesForOwner(installation, tapOwner.id, anchor)
+          const upstream = getSupplyTapUpstreamDevicesForOwner(installation, tapOwner, anchor)
           for (const device of [...upstream].reverse()) addTrunk(device, true)
           return
         }

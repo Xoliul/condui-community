@@ -1,6 +1,8 @@
 import type { Circuit, Endpoint, Panel } from '@/types/schema'
 import { isHorizontalDomotica } from './domoticaHorizontalGeometry'
+import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import {
+  isDomoticaNestingUnderHorizontalModule,
   isDropTargetAfterHorizontalDomotica,
   isDropTargetIntoSupplyAssembly,
   type SupplyDropTargetFields,
@@ -120,6 +122,45 @@ export function withoutSupplyHintsForHorizontalDomotica<
 /** Output zones of a module carry this infix in their node id. */
 const OUTPUT_ZONE_INFIX = '-domotica-endpoint-output-'
 
+/**
+ * A module nested on an output of a horizontal module is the last device on its line: the output zone of
+ * an output whose run ends with one offers nothing, since anything dropped there would stand behind it.
+ */
+function isOutputZoneBehindNestedModule(
+  tree: LayoutTree,
+  hint: { nodeId: string; match?: { endpointId?: string; circuitId?: string } }
+): boolean {
+  const index = Number(hint.nodeId.split(OUTPUT_ZONE_INFIX).at(-1))
+  const moduleId = hint.match?.endpointId
+  if (!moduleId || !Number.isInteger(index)) return false
+  for (const circuit of getTreeCircuits(tree).values()) {
+    if (!circuit.endpoints.some((endpoint) => endpoint.id === moduleId)) continue
+    return isDomoticaNestingUnderHorizontalModule(circuit, { endpointId: moduleId, domoticaOutput: { group: 'endpoint', index } }, 'light_point')
+  }
+  return false
+}
+
+/**
+ * Drop-before zones that the nesting rule refuses for `symbolId`: a module inserted in front of a symbol
+ * on an output of a module drawn horizontal would not be the last device on its line.
+ */
+export function withoutRefusedNestingHints<T extends { nodeId: string; match?: { endpointId?: string } }>(
+  tree: LayoutTree,
+  hints: readonly T[],
+  symbolId: string
+): T[] {
+  if (symbolId !== 'domotica') return [...hints]
+  return hints.filter((hint) => {
+    const anchorId = hint.match?.endpointId
+    if (!anchorId || !hint.nodeId.endsWith('-drop-before')) return true
+    for (const circuit of getTreeCircuits(tree).values()) {
+      if (!circuit.endpoints.some((endpoint) => endpoint.id === anchorId)) continue
+      return !isDomoticaNestingUnderHorizontalModule(circuit, { endpointId: anchorId, domoticaChildDropIntent: 'insertBefore' }, symbolId)
+    }
+    return true
+  })
+}
+
 function collectHorizontalModuleNodes(tree: LayoutTree): LayoutNode[] {
   const modules: LayoutNode[] = []
   const visit = (node: LayoutNode) => {
@@ -145,11 +186,13 @@ export function withoutHintsAfterHorizontalDomotica<
   for (const node of modules) {
     const circuitId = circuitIdOfModule(tree, node)
     if (!circuitId) continue
+    // With risers "above the module" is another column too: the drop itself is checked by the terminal rule.
+    if (circuitHasRootStems(getTreeCircuits(tree).get(circuitId)!)) continue
     // Trunk and later branches grow upward from the module's branch wire.
     circuits.set(circuitId, Math.max(circuits.get(circuitId) ?? -Infinity, node.bounds.y + node.bounds.height / 2))
   }
   return hints.filter((hint) => {
-    if (hint.nodeId.includes(OUTPUT_ZONE_INFIX)) return true
+    if (hint.nodeId.includes(OUTPUT_ZONE_INFIX)) return !isOutputZoneBehindNestedModule(tree, hint)
     if (hint.targetType === 'endpoint') return !(hint.match?.endpointId && moduleIds.has(hint.match.endpointId))
     if (hint.targetType === 'circuit' && hint.match?.circuitId) {
       const moduleBottom = circuits.get(hint.match.circuitId)

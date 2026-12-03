@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid'
-import type { Door, FloorPlan, Point2, Wall, Window } from '@/types/schema'
+import type { Door, FloorPlan, Point2, Stair, Wall, Window } from '@/types/schema'
+import { PLAN_STAIR_DEFAULT_STEP_DEPTH_CM } from '@/constants/planConstants'
 import type { VisionPlanReviewPage } from '@/lib/vision/visionReviewApi'
 import { getWallNormalSide, resolveDoorDirectionForHinge } from './doorSwingGeometry'
 import { cleanRecognizedWalls, type RecognizedWallStrip } from './cleanRecognizedWalls'
@@ -19,8 +20,78 @@ function validPoint(point: Point2 | undefined): point is Point2 {
 /** The parts of a recognized page that become floor-plan geometry. */
 export type RecognizedWallsPage = Pick<
   VisionPlanReviewPage,
-  'width' | 'height' | 'walls' | 'windows' | 'doors'
+  'width' | 'height' | 'walls' | 'windows' | 'doors' | 'stairs'
 >
+
+/** Recognised stairs below this confidence are most likely furniture or hatching. */
+const MIN_STAIR_CONFIDENCE = 0.3
+
+/**
+ * Turns a recognised stair outline into a straight stair: a centre line along the travel
+ * direction (or the outline's long axis) with the outline's width across it.
+ */
+function recognizedStairToStair(
+  item: NonNullable<RecognizedWallsPage['stairs']>[number],
+  floorId: string,
+  toCanvas: (point: Point2) => Point2,
+  pxPerMeter: number,
+  newId: () => string
+): Stair | null {
+  if (item.confidence != null && item.confidence < MIN_STAIR_CONFIDENCE) return null
+  const outline = (item.outline ?? []).filter(validPoint).map(toCanvas)
+  if (outline.length < 3) return null
+  const centroid = {
+    x: outline.reduce((sum, p) => sum + p.x, 0) / outline.length,
+    y: outline.reduce((sum, p) => sum + p.y, 0) / outline.length,
+  }
+  const from = item.travelFrom && validPoint(item.travelFrom) ? toCanvas(item.travelFrom) : null
+  const to = item.travelTo && validPoint(item.travelTo) ? toCanvas(item.travelTo) : null
+  let dir: Point2 | null = null
+  const hasTravel = !!from && !!to && Math.hypot(to.x - from.x, to.y - from.y) > 1
+  if (from && to && hasTravel) {
+    const length = Math.hypot(to.x - from.x, to.y - from.y)
+    dir = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+  } else {
+    // Principal axis of the outline's covariance.
+    let sxx = 0, syy = 0, sxy = 0
+    for (const p of outline) {
+      sxx += (p.x - centroid.x) ** 2
+      syy += (p.y - centroid.y) ** 2
+      sxy += (p.x - centroid.x) * (p.y - centroid.y)
+    }
+    const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy)
+    dir = { x: Math.cos(angle), y: Math.sin(angle) }
+  }
+  const normal = { x: -dir.y, y: dir.x }
+  let minAlong = Infinity, maxAlong = -Infinity, minAcross = Infinity, maxAcross = -Infinity
+  for (const p of outline) {
+    const along = (p.x - centroid.x) * dir.x + (p.y - centroid.y) * dir.y
+    const across = (p.x - centroid.x) * normal.x + (p.y - centroid.y) * normal.y
+    minAlong = Math.min(minAlong, along)
+    maxAlong = Math.max(maxAlong, along)
+    minAcross = Math.min(minAcross, across)
+    maxAcross = Math.max(maxAcross, across)
+  }
+  const width = maxAcross - minAcross
+  const run = maxAlong - minAlong
+  if (width < 0.3 * pxPerMeter || run < 0.5 * pxPerMeter) return null
+  const midAcross = (minAcross + maxAcross) / 2
+  const origin = { x: centroid.x + normal.x * midAcross, y: centroid.y + normal.y * midAcross }
+  const at = (along: number): Point2 => ({
+    x: origin.x + dir.x * along,
+    y: origin.y + dir.y * along,
+  })
+  return {
+    id: newId(),
+    floorId,
+    points: [at(minAlong), at(maxAlong)],
+    width,
+    stepDepth: (PLAN_STAIR_DEFAULT_STEP_DEPTH_CM / 100) * pxPerMeter,
+    cornerStyle: 'sharp',
+    cornerMode: 'turn',
+    ...(hasTravel ? { showUpArrow: true, invertUpArrow: false } : {}),
+  }
+}
 
 export function recognizedWallsToFloorPlan(
   page: RecognizedWallsPage,
@@ -133,11 +204,16 @@ export function recognizedWallsToFloorPlan(
     if (overlapsPlaced(geometry)) continue
     windows.push({ id: newId(), floorId, ...geometry })
   }
+  const stairs: Stair[] = [...(existing?.stairs ?? [])]
+  for (const item of page.stairs ?? []) {
+    const stair = recognizedStairToStair(item, floorId, toCanvas, pxPerMeter, newId)
+    if (stair) stairs.push(stair)
+  }
   return {
     walls,
     doors,
     windows,
-    stairs: existing?.stairs ?? [],
+    stairs,
     graphicElements: existing?.graphicElements ?? [],
     masterWallThickness: existing?.masterWallThickness ?? 20,
   }

@@ -33,7 +33,7 @@ import {
 } from './supplyConverterPhases'
 import { logger } from '@/lib/logger'
 import { supplyNodeReferencesDevice } from './deviceReferences'
-import { enableDirectInverterPanelBackup } from './directInverterPanelBackup'
+import { enableDirectInverterPanelBackup, reconcileDirectInverterPanelFeed } from './directInverterPanelBackup'
 import { DOMOTICA_MAX_ENDPOINT_OUTPUTS } from '@/lib/domoticaLayout'
 import { supportsCircuitConverterDcConnections } from '@/lib/layout/circuitConverterGeometry'
 import {
@@ -491,7 +491,7 @@ export function attachDirectConverterBackupCircuit(
         sensitivityMa: protection.sensitivityMa,
         residualCurrentType: protection.residualCurrentType,
         selective: protection.selective,
-        superImmunized: protection.superImmunized,
+        superImmunized: protection.superImmunized, arcFaultDetection: protection.arcFaultDetection,
         breakingCapacityKa: protection.breakingCapacityKa,
         breakingCapacityOption: protection.breakingCapacityOption,
         surgeProtectionKind: protection.surgeProtectionKind,
@@ -1388,7 +1388,7 @@ function protectionProperties(device: TrunkDevice): SupplyProtectionProperties {
     sensitivityMa: device.sensitivityMa,
     residualCurrentType: device.residualCurrentType,
     selective: device.selective,
-    superImmunized: device.superImmunized,
+    superImmunized: device.superImmunized, arcFaultDetection: device.arcFaultDetection,
     breakingCapacityKa: device.breakingCapacityKa,
     breakingCapacityOption: device.breakingCapacityOption,
     surgeProtectionKind: device.surgeProtectionKind,
@@ -1523,7 +1523,6 @@ export function reconcileDirectConverterCommonLoadPath(
     )
   )
     return false
-
   const previous = JSON.stringify(assembly)
   const previousConnections = assembly.connections
   const conductors = acConductors(project)
@@ -1556,7 +1555,6 @@ export function reconcileDirectConverterCommonLoadPath(
     )
     tail = [device.id, 'load']
   }
-
   const normalSection = panel.busSections?.find((section) => section.role === 'normal')
   const ownerHasCommonInput = assembly.loadHandoffs.some((handoff) => {
     const input = resolveAssemblyPanelInput(project, handoff.target)
@@ -1626,6 +1624,7 @@ export function reconcileDirectConverterCommonLoadPath(
   }
   assembly.connections = preserveConnectionWireProperties(previousConnections, assembly.connections)
   reconcileInverterUnitMultiplier(project, converter)
+  reconcileDirectInverterPanelFeed(project, panelId)
   reconcileSupplyAssemblyAcConductorFlow(project, panelId)
   return JSON.stringify(assembly) !== previous
 }
@@ -1724,6 +1723,7 @@ export function initializeDirectConverterPanelBranches(
   }
   assembly.connections = preserveConnectionWireProperties(previousEdges, assembly.connections)
   reconcileInverterUnitMultiplier(project, converter)
+  reconcileDirectInverterPanelFeed(project, panelId)
   reconcileSupplyAssemblyAcConductorFlow(project, panelId)
   return before !== JSON.stringify(assembly)
 }

@@ -1,15 +1,11 @@
 import type { Circuit, Endpoint, Panel, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import { hasOneWireForks } from '@/lib/eendraad/oneWireForkProject'
 import { layoutCircuitForkBranches } from './circuitForkBranches'
-import { DOMOTICA_MIN_ENDPOINT_OUTPUTS, DOMOTICA_MAX_ENDPOINT_OUTPUTS, DOMOTICA_OUTPUT_SPACING } from '@/lib/domoticaLayout'
+import { DOMOTICA_OUTPUT_SPACING } from '@/lib/domoticaLayout'
 import { getCircuitBranches, getStandardCircuitBranches } from './endpointChains'
 import type { BranchLayout, TrunkLayout } from './wireSegments'
 import { calculateBranchWidth, getEndpointLayoutOffsets } from './bottomUpBranchWidths'
-import {
-  getHorizontalDomoticaExtraRows,
-  getHorizontalDomoticaLongestChain,
-  isHorizontalDomotica,
-} from './domoticaHorizontalGeometry'
+import { getDomoticaExtraRows } from './domoticaExtraRows'
 import {
   DOMOTICA_NOTE_LINE_HEIGHT,
   getDomoticaNoteBounds,
@@ -40,6 +36,9 @@ import { CIRCUIT_WIRE_LABEL_BRANCH_CLEARANCE } from './circuitWireLabelSpacing'
 import { applyAutomaticCircuitColumns } from './circuitColumnRows'
 import { planCircuitRuns, usesForkRowLayout } from './circuitRunPlan'
 import { circuitHasRootStems } from '@/lib/wires/riserStems'
+import { isRiserConverterDevice } from '@/lib/eendraad/oneWireRiserDevices'
+import { getPositionZeroStack, getTrunkDeviceStem } from '@/lib/eendraad/trunkDeviceStems'
+import { getStemLayoutRoots } from './trunkDeviceRows'
 import { getRiserSplitGeometry } from './circuitRiserSplit'
 
 export interface BranchPassConstants {
@@ -174,12 +173,12 @@ export function calculateFirstBranchY(
   const trunkDevicesBeforeBranches = (circuitLayout.circuit.trunkDevices || []).filter(
     // A DC rail is the terminal branch row itself, not another inline device
     // that should push that row farther away from the converter.
-    (d) => d.trunkPosition === 0 && d.type !== 'dc_bus'
+    (d) => d.trunkPosition === 0 && getTrunkDeviceStem(d) === 0 && d.type !== 'dc_bus'
   )
   const converterReserve = trunkDevicesBeforeBranches.reduce(
     (reserve, device) =>
       reserve +
-      (supportsCircuitConverterDcConnections(device)
+      (supportsCircuitConverterDcConnections(device) && !circuitHasRootStems(circuitLayout.circuit) // with risers the converter stands at its stem's first row, its outputs rise from there
         ? Math.max(0, getCircuitConverterDcConnectionCount(device) - 2) *
           CIRCUIT_CONVERTER_OUTPUT_ROW_SPACING
         : 0),
@@ -220,57 +219,6 @@ function createEmptyBranch(
   }
 }
 
-function getDomoticaExtraRows(
-  branchEndpoints: ReturnType<typeof getCircuitBranches>[number],
-  constants: Pick<
-    BranchPassConstants,
-    'DOMOTICA_MIN_ENDPOINT_OUTPUTS' | 'DOMOTICA_MAX_ENDPOINT_OUTPUTS'
-  >
-): number {
-  const domotica = branchEndpoints.find((ep) => ep.symbol === 'domotica' && !ep.domoticaChildProps)
-  if (!domotica) return 0
-  const byParent = new Map<string, Endpoint[]>()
-  for (const endpoint of branchEndpoints) {
-    const parentId = endpoint.domoticaChildProps?.parentEndpointId
-    if (!parentId) continue
-    const children = byParent.get(parentId) ?? []
-    children.push(endpoint)
-    byParent.set(parentId, children)
-  }
-  const visit = (module: Endpoint, inputRow: number, ancestry: Set<string>): number => {
-    if (ancestry.has(module.id)) return inputRow
-    const nextAncestry = new Set(ancestry).add(module.id)
-    if (isHorizontalDomotica(module)) {
-      // The body sits above the feed and its children above the body: reserve the height of the
-      // longest chain. A nested module on an output keeps growing upward from that child.
-      const rows = getHorizontalDomoticaExtraRows(
-        getHorizontalDomoticaLongestChain(module, branchEndpoints)
-      )
-      return (byParent.get(module.id) ?? []).reduce(
-        (maxRow, child) =>
-          child.symbol === 'domotica'
-            ? Math.max(maxRow, visit(child, rows, nextAncestry))
-            : maxRow,
-        inputRow + rows
-      )
-    }
-    const endpointCount = Math.max(
-      constants.DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-      Math.min(
-        constants.DOMOTICA_MAX_ENDPOINT_OUTPUTS,
-        Math.trunc(module.domoticaProps?.endpointCount ?? constants.DOMOTICA_MIN_ENDPOINT_OUTPUTS)
-      )
-    )
-    const firstOutputRow = inputRow + Math.max(0, endpointCount - 1)
-    return (byParent.get(module.id) ?? []).reduce((maxRow, child) => {
-      if (child.symbol !== 'domotica') return maxRow
-      const childInputRow = firstOutputRow - (child.domoticaChildProps?.outputIndex ?? 0)
-      return Math.max(maxRow, visit(child, childInputRow, nextAncestry))
-    }, firstOutputRow)
-  }
-  return visit(domotica, 0, new Set())
-}
-
 type TrunkPlacementConstants = Pick<BranchPassConstants, 'SYMBOL_SIZE' | 'BRANCH_START_OFFSET' | 'TRUNK_DEVICE_SPACING'> &
   Partial<Pick<BranchPassConstants, 'DOMOTICA_MIN_ENDPOINT_OUTPUTS' | 'DOMOTICA_MAX_ENDPOINT_OUTPUTS' | 'DOMOTICA_OUTPUT_SPACING'>>
 
@@ -278,7 +226,7 @@ function getDomoticaBranchBottomExtent(endpoints: Endpoint[], symbolSize: number
   const offsets = getEndpointLayoutOffsets(endpoints, 20, 30, 0, symbolSize)
   return endpoints.reduce((bottom, endpoint, index) => {
     const offset = offsets[index]!
-    const note = getDomoticaNoteBounds(endpoint, offset.x, offset.y, 0)
+    const note = getDomoticaNoteBounds(endpoint, offset.x, offset.y, 0, endpoints)
     const buttonAnnotation = getControlButtonAnnotationBounds(endpoint, offset.x, offset.y, 0)
     return Math.max(bottom, note?.bottom ?? bottom, buttonAnnotation?.bottom ?? bottom)
   }, symbolSize / 2)
@@ -289,7 +237,7 @@ function getDomoticaBranchLongNoteLift(endpoints: Endpoint[], symbolSize: number
   const offsets = getEndpointLayoutOffsets(endpoints, 20, 30, 0, symbolSize)
   return endpoints.reduce((lift, endpoint, index) => {
     const offset = offsets[index]!
-    const note = getDomoticaNoteBounds(endpoint, offset.x, offset.y, 0)
+    const note = getDomoticaNoteBounds(endpoint, offset.x, offset.y, 0, endpoints)
     if (!note) return lift
     const extraLines = Math.max(
       0,
@@ -300,7 +248,7 @@ function getDomoticaBranchLongNoteLift(endpoints: Endpoint[], symbolSize: number
 }
 
 function getFirstBranchObstacleHalfHeight(circuit: Circuit, protection: ProtectionDevice | null | undefined, symbolSize: number): number {
-  const device = circuit.trunkDevices?.filter((device) => device.trunkPosition === 0 &&
+  const device = circuit.trunkDevices?.filter((device) => device.trunkPosition === 0 && getTrunkDeviceStem(device) === 0 &&
     device.type !== 'dc_bus' && !device.converterDcConnection).at(-1)
   if (device) return getTrunkDeviceVerticalPaintHeight(device, symbolSize) / 2
   if (!protection) return symbolSize / 2
@@ -322,15 +270,13 @@ export function getTrunkDeviceBranchGapY(
   constants: TrunkPlacementConstants
 ): number | undefined {
   if (device.trunkPosition <= 0) return undefined
-  const rootBranches = branches.filter((branch) => !branch.forkFrom)
+  // A circuit with risers draws every stem in `branches`: the rows a device sits between are those of its own stem.
+  const rootBranches = getStemLayoutRoots(branches, getTrunkDeviceStem(device))
   const precedingBranch = rootBranches[device.trunkPosition - 1]
   if (!precedingBranch) return undefined
   const followingBranch = rootBranches[device.trunkPosition]
-  const growth = getDomoticaExtraRows(precedingBranch.endpoints, {
-    DOMOTICA_MIN_ENDPOINT_OUTPUTS: constants.DOMOTICA_MIN_ENDPOINT_OUTPUTS ?? DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-    DOMOTICA_MAX_ENDPOINT_OUTPUTS: constants.DOMOTICA_MAX_ENDPOINT_OUTPUTS ?? DOMOTICA_MAX_ENDPOINT_OUTPUTS,
-  }) * (constants.DOMOTICA_OUTPUT_SPACING ?? DOMOTICA_OUTPUT_SPACING)
-  const peers = devices.filter((candidate) => candidate.trunkPosition === device.trunkPosition && !candidate.converterDcConnection)
+  const growth = getDomoticaExtraRows(precedingBranch.endpoints) * (constants.DOMOTICA_OUTPUT_SPACING ?? DOMOTICA_OUTPUT_SPACING)
+  const peers = devices.filter((candidate) => candidate.trunkPosition === device.trunkPosition && getTrunkDeviceStem(candidate) === getTrunkDeviceStem(device) && !candidate.converterDcConnection)
   const index = peers.indexOf(device)
   if (index < 0) return undefined
   const heights = peers.map((peer) => getTrunkDeviceVerticalPaintHeight(peer, constants.SYMBOL_SIZE))
@@ -347,6 +293,26 @@ export function getTrunkDeviceBranchGapY(
   const clearance = (lowerEdge - upperEdge - heights.reduce((sum, height) => sum + height, 0)) / (peers.length + 1)
   return lowerEdge - clearance * (index + 1) -
     heights.slice(0, index).reduce((sum, height) => sum + height, 0) - heights[index]! / 2
+}
+
+/**
+ * Where a device on a manual riser sits: on the riser's own vertical (the x of its rows), below the first row for
+ * position 0 (stacked upwards, the first row clears the topmost one) and in the gap after its p-th row otherwise.
+ */
+export function getRiserTrunkDevicePlacement(
+  circuit: Pick<Circuit, 'branches' | 'trunkDevices'>, rows: readonly BranchLayout[], device: TrunkDevice, constants: TrunkPlacementConstants,
+): { x: number; y: number } | undefined {
+  const stem = getTrunkDeviceStem(device)
+  // A converter heads its stem wherever that is: the trunk's own converter stands at the same height as the risers' (its rows rise from it).
+  const first = stem > 0 || ((isRiserConverterDevice(device) || device.riserStem === 0) && device.trunkPosition === 0) ? getStemLayoutRoots(rows, stem)[0] : undefined
+  if (!first || !circuitHasRootStems(circuit)) return undefined
+  if (device.trunkPosition === 0) {
+    const stack = getPositionZeroStack(circuit, stem)
+    return { x: first.trunkX, y: first.branchY + constants.BRANCH_START_OFFSET + (stack.length - 1 - stack.indexOf(device)) * (constants.TRUNK_DEVICE_SPACING + constants.SYMBOL_SIZE) }
+  }
+  const above = getStemLayoutRoots(rows, stem)[device.trunkPosition - 1]
+  const y = getTrunkDeviceBranchGapY(device, circuit.trunkDevices ?? [], [...rows], constants) ?? (above ? above.branchY - constants.BRANCH_START_OFFSET : first.branchY)
+  return { x: first.trunkX, y }
 }
 
 /** Space a branch needs above its row for a converter's detached metadata card (0 without one). */
@@ -377,8 +343,9 @@ function createEndpointBranchRows(
     return layoutCircuitForkBranches(circuit, startX, startY, liftedFirstY, {
       branchLeadIn: constants.BRANCH_LEAD_IN, endpointSpacing: constants.ENDPOINT_HORIZONTAL_SPACING,
       applianceAfterSocketGap: constants.APPLIANCE_AFTER_SOCKET_GAP, rowSpacing: constants.ENDPOINT_BRANCH_SPACING,
-      trunkDeviceSpacing: constants.TRUNK_DEVICE_SPACING, bottomHeight: getBranchBottomLabelHeight,
+      trunkDeviceSpacing: constants.TRUNK_DEVICE_SPACING, riserDeviceStep: constants.TRUNK_DEVICE_SPACING + constants.SYMBOL_SIZE, bottomHeight: getBranchBottomLabelHeight,
       topReserve: (endpoints) => getBranchMetadataCardClearance(endpoints, constants.SYMBOL_SIZE),
+      rowGrowth: (endpoints) => getDomoticaExtraRows(endpoints) * constants.DOMOTICA_OUTPUT_SPACING,
       columnBottomExtent: (endpoints) => Math.max(ENDPOINT_LABEL_FIXED_VERTICAL_CLEARANCE + getBranchBottomLabelHeight(endpoints),
         getDomoticaBranchBottomExtent(endpoints, constants.SYMBOL_SIZE)),
     }, plan && offsets && offsets.length === plan.runs.length ? { plan, offsets, splitRise: split?.splitRise } : undefined)
@@ -429,7 +396,7 @@ function createEndpointBranchRows(
     const bottomExtent = getDomoticaBranchBottomExtent(branchEndpoints, constants.SYMBOL_SIZE)
     if (bottomExtent > constants.SYMBOL_SIZE / 2) {
       const precedingTop = previousBranch
-        ? previousBranch.branchY - getDomoticaExtraRows(previousBranch.endpoints, constants) * constants.DOMOTICA_OUTPUT_SPACING
+        ? previousBranch.branchY - getDomoticaExtraRows(previousBranch.endpoints) * constants.DOMOTICA_OUTPUT_SPACING
         : firstBranchY + constants.BRANCH_START_OFFSET
       const precedingHalfHeight = previousBranch ? constants.SYMBOL_SIZE / 2 :
         getFirstBranchObstacleHalfHeight(circuit, protection, constants.SYMBOL_SIZE)
@@ -442,7 +409,7 @@ function createEndpointBranchRows(
       const gapDevices = (circuit.trunkDevices ?? []).filter((device) =>
         device.trunkPosition === branchIndex && !device.converterDcConnection)
       if (gapDevices.length > 0) {
-        const requiredGap = getDomoticaExtraRows(previousBranch.endpoints, constants) * constants.DOMOTICA_OUTPUT_SPACING +
+        const requiredGap = getDomoticaExtraRows(previousBranch.endpoints) * constants.DOMOTICA_OUTPUT_SPACING +
           constants.SYMBOL_SIZE / 2 + bottomExtent +
           gapDevices.reduce((height, device) => height + getTrunkDeviceVerticalPaintHeight(device, constants.SYMBOL_SIZE), 0) +
           TRUNK_DEVICE_BRANCH_CLEARANCE * (gapDevices.length + 1)
@@ -509,7 +476,7 @@ function createEndpointBranchRows(
     })
 
     domoticaVerticalReserve +=
-      getDomoticaExtraRows(branchEndpoints, constants) * constants.DOMOTICA_OUTPUT_SPACING
+      getDomoticaExtraRows(branchEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
   })
 
   return columns
@@ -540,7 +507,7 @@ function getBranchDomoticaUpwardExtent(
     'DOMOTICA_MIN_ENDPOINT_OUTPUTS' | 'DOMOTICA_MAX_ENDPOINT_OUTPUTS' | 'DOMOTICA_OUTPUT_SPACING'
   >
 ): number {
-  return getDomoticaExtraRows(branchEndpoints, constants) * constants.DOMOTICA_OUTPUT_SPACING
+  return getDomoticaExtraRows(branchEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
 }
 
 /**
@@ -706,7 +673,10 @@ export function calculateBranchLayoutPass(
       // Measure the actual topmost branch (incl. domotica/label/metadata
       // reserves and any upward-growing domotica box) rather than re-deriving it
       // from firstBranchY, so the protection above clears the content.
-      const topmostExtentY = topmostBranchExtentYOf(circuitBranchRows, firstBranchY, constants)
+      // In columns it sits on the last one, so only that column's height counts.
+      const lastColumn = Math.max(0, ...circuitBranchRows.map((row) => row.column?.index ?? 0))
+      const topmostExtentY = topmostBranchExtentYOf(
+        circuitBranchRows.filter((row) => (row.column?.index ?? 0) === lastColumn), firstBranchY, constants)
       secondaryBusYByCircuitId.set(
         circuit.id,
         topmostExtentY - constants.SECONDARY_BUS_ABOVE_ENDPOINTS_GAP

@@ -18,6 +18,7 @@ import {
   getProjectElectricalPanels,
 } from '@/lib/projectV2/electrical'
 import { buildCircuitCableIndex, deriveSeedConductors } from '@/lib/projectV2/wireRunSeed'
+import { buildDomoticaOutputCableIndex } from '@/lib/eendraad/domoticaOutputCable'
 import { selectProjectWireRuns, WIRE_RUN_REF_PROPERTY } from '@/lib/projectV2/wireRuns'
 import type { ElectricalStructureNode, ElectricalStructureRelationship } from './types'
 
@@ -46,6 +47,7 @@ export function stampTransitionWires(
   const specifications = circuitWireSpecifications(panels, authoredRuns)
   const domains = circuitWireDomains(panels)
   const circuitCableById = buildCircuitCableIndex(project)
+  const domoticaOutputCables = buildDomoticaOutputCableIndex(panels)
   const installation = getProjectElectricalInstallation(project)
   const mainSupplyCable = installation?.mainSupply?.cable
   const defaultCableKind = resolveProjectDefaultCableKind(installation)
@@ -342,7 +344,7 @@ export function stampTransitionWires(
       medium = 'busbar'
       material = 'copper'
     } else if (isCircuitWire && deviceNode) {
-      cable = circuitCableById.get(deviceNode.circuitId!)
+      cable = domoticaOutputCables.get(deviceNode.source.entityId ?? '') ?? circuitCableById.get(deviceNode.circuitId!)
     } else if (relationship.kind === 'ordered-before' && groundNodeIds.has(relationship.from)) {
       cable = groundCable // Earthing chain (earthing → separators → main): PE conductor.
     } else if (relationship.properties?.emptyCircuitWire === true && to.circuitId) {

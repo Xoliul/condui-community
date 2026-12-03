@@ -51,6 +51,11 @@ function queryWireObstacles(
   return obstacles.query(bounds)
 }
 
+/** Share of a label box covered by opaque plan-image pixels above which it counts as on a wall. */
+const IMAGE_WALL_COVERAGE_LIMIT = 0.3
+/** Coverage differences below this (image noise) do not outweigh the preferred label side. */
+const IMAGE_INK_TIE = 0.02
+
 /**
  * Calculate label positions with collision detection.
  * Rules:
@@ -69,7 +74,10 @@ export function calculateLabelPositions(
   /** Plan wire routes (plan space); labels prefer not to overlap wires (soft constraint). */
   wireObstacleRects: WireObstacleRect[] | WireObstacleIndex | null = null,
   /** Reuse unchanged labels in greedy order; local wall edits propagate only actual label moves. */
-  resume?: LabelSolveResume
+  resume?: LabelSolveResume,
+  labelFontSizePx?: number,
+  /** Opaque plan-image fraction (0..1) under a rect; labels avoid solid image walls, not hairlines. */
+  imageCoverage?: ((rect: { left: number; top: number; right: number; bottom: number }) => number | null) | null,
 ): Map<string, { x: number; y: number }> {
   const positions = new Map<string, { x: number; y: number }>()
   type LabelBox = { id: string; x: number; y: number; width: number; height: number }
@@ -78,7 +86,7 @@ export function calculateLabelPositions(
   const addLabelBox = (box: LabelBox) => labelBoxes.insert(box, {
     left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height,
   })
-  const labelFontSize =
+  const labelFontSize = labelFontSizePx ??
     PLAN_LABEL_FONT_SIZE_AT_FALLBACK * (baseSymbolSizePx / PLAN_SYMBOL_FALLBACK_PX)
   const labelGap = getPlanLabelClearance(labelFontSize)
   const labelSpacing = labelFontSize / 3
@@ -196,7 +204,7 @@ export function calculateLabelPositions(
 
     // Prefer a position free of label/symbol/wall overlap; among those, minimize wire overlap.
     let foundPosition = false
-    let bestCleanCandidate: { x: number; y: number; wireOverlap: number } | null = null
+    let bestCleanCandidate = null as { x: number; y: number; wireOverlap: number; inkCoverage: number } | null
     let bestCandidate = candidatePositions[0]!
     let minPenalty = Infinity
 
@@ -291,6 +299,19 @@ export function calculateLabelPositions(
         }
       }
 
+      let inkCoverage = 0
+      if (imageCoverage && !hasWallCollision && !hasSymbolCollision) {
+        const coverage = imageCoverage({
+          left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height,
+        })
+        inkCoverage = coverage ?? 0
+        // A label sitting on a solid wall is a collision; thinner lines only make a spot less preferred.
+        if (coverage != null && coverage >= IMAGE_WALL_COVERAGE_LIMIT) {
+          hasWallCollision = true
+          wallOverlapArea += coverage * box.width * box.height
+        }
+      }
+
       let wireOverlapArea = 0
       if (wireObstacleRects) {
         const nearbyWireObstacleRects = queryWireObstacles(wireObstacleRects, {
@@ -319,11 +340,17 @@ export function calculateLabelPositions(
       }
 
       if (!hasCollision && !hasSymbolCollision && !hasWallCollision) {
-        if (!bestCleanCandidate || wireOverlapArea < bestCleanCandidate.wireOverlap) {
+        // Prefer a spot with no plan-image linework under it; ties keep the earlier (preferred) side.
+        const clearer = bestCleanCandidate != null &&
+          inkCoverage < bestCleanCandidate.inkCoverage - IMAGE_INK_TIE
+        const tied = bestCleanCandidate != null &&
+          Math.abs(inkCoverage - bestCleanCandidate.inkCoverage) <= IMAGE_INK_TIE
+        if (!bestCleanCandidate || clearer || (tied && wireOverlapArea < bestCleanCandidate.wireOverlap)) {
           bestCleanCandidate = {
             x: candidate.x,
             y: candidate.y,
             wireOverlap: wireOverlapArea,
+            inkCoverage: Math.min(inkCoverage, bestCleanCandidate?.inkCoverage ?? inkCoverage),
           }
         }
         continue

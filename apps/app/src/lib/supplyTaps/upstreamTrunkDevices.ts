@@ -20,6 +20,8 @@ import { getSupplyTapsPanel } from './virtualPanel'
  * - `changeover-grid` inline on the grid wire (not on the port-1 riser): the serial devices, the
  *   inline converter-grid devices between the T and the changeover riser, then the grid-wire
  *   devices from the riser up to the anchor (stored nearest the grid bus first, so in reverse).
+ * - `converter-backup`: the inverter, then its backup line up to the anchor. Nothing on the grid
+ *   side counts, because the inverter keeps feeding that line without the grid.
  * An anchor without a device is the start of its leg: only what precedes the leg counts.
  */
 export function getSupplyTapUpstreamDevices(
@@ -39,6 +41,10 @@ export function getSupplyTapUpstreamDevices(
     if (anchor.afterTrunkDeviceId === undefined) return []
     const index = list.findIndex((device) => device.id === anchor.afterTrunkDeviceId)
     return index < 0 ? [] : list.slice(0, index + 1)
+  }
+  if (anchor.leg === 'converter-backup') {
+    const converter = devices.filter((device) => device.supplyPath === 'converter-branch')
+    return [...converter, ...upToAnchor(leg)]
   }
   const anchorDevice = devices.find((device) => device.id === anchor.afterTrunkDeviceId)
   const inlineConverterGrid = devices.filter(

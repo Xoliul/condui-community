@@ -64,6 +64,7 @@ import {
 } from './planImportFiles'
 import { isFloorplanScanEnabled } from '@/lib/vision/availability'
 import { useWallScanStore } from '@/stores/wallScanStore'
+import { buildWallScanImages } from '@/lib/plan/cadScanImage'
 import { useWallRecognitionAccess, WallRecognitionToggle } from './WallRecognitionControls'
 import { liveProjectSession } from '@/stores/liveProjectCommandSession'
 import { CommandError, type CommandInvocation } from '@/lib/commands/project'
@@ -885,7 +886,7 @@ function ImportPlanImageDialog({
    */
   const startWallScan = useCallback(() => {
     const scan = useWallScanStore.getState()
-    if (!file || !recognizeWalls || !wallRecognitionAvailable || isCadMultiCropImport) {
+    if (!file || !recognizeWalls || !wallRecognitionAvailable) {
       if (!scan.projectId) scan.discard()
       return
     }
@@ -897,23 +898,14 @@ function ImportPlanImageDialog({
       file.size,
       file.lastModified,
       pages.map((page) => [page.pageIndex, pdfPageCropMap[page.pageIndex] ?? null]),
+      isCadMultiCropImport ? [...cadHiddenLayers].sort() : null,
     ])
     if (scan.inputKey === inputKey && scan.status !== 'failed') return
     void Promise.all(
       pages.map((page) => normalizePdfPageAsset(page, file.name, pdfPageCropMap[page.pageIndex]))
     )
-      .then((assets) => {
-        const images = assets.flatMap((asset) =>
-          asset.dataUrl
-            ? [
-                {
-                  pageIndex: asset.pageIndex,
-                  dataUrl: asset.dataUrl,
-                  name: `${file.name}-${asset.pageIndex + 1}`,
-                },
-              ]
-            : []
-        )
+      .then(async (assets) => {
+        const images = await buildWallScanImages(assets, pages, file.name, isCadMultiCropImport)
         if (images.length > 0) useWallScanStore.getState().start(inputKey, images)
       })
       .catch((error: unknown) =>
@@ -924,6 +916,7 @@ function ImportPlanImageDialog({
     recognizeWalls,
     wallRecognitionAvailable,
     isCadMultiCropImport,
+    cadHiddenLayers,
     pdfPages,
     selectedPdfPages,
     pdfPageCropMap,
@@ -1578,7 +1571,7 @@ function ImportPlanImageDialog({
                   <p className="text-gray-600 dark:text-gray-400">
                     {t('planImport.pdfSelectPages')}
                   </p>
-                  {isFloorplanScanEnabled() && !isCadMultiCropImport && !isParsingPdf && (
+                  {isFloorplanScanEnabled() && !isParsingPdf && (
                     <WallRecognitionToggle
                       access={wallRecognitionAccess}
                       checked={recognizeWalls}

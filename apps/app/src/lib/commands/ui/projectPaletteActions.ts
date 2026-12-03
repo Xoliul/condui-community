@@ -135,11 +135,15 @@ export function getProjectPaletteActions(
   if (endpointIds.length === 1) {
     const owner = circuits.find(({ circuit }) => circuit.endpoints.some((endpoint) => endpoint.id === endpointIds[0]))
     const module = owner?.circuit.endpoints.find((endpoint) => endpoint.id === endpointIds[0])
-    if (owner && module?.symbol === 'domotica') {
+    if (owner && module?.symbol === 'domotica') for (const [symbolId, id, labelKey] of [
+      ['panel_distribution', 'electrical.addPanelAtDomoticaOutput', 'commandPalette.addPanelAtDomoticaOutput'],
+      ['mcb', 'electrical.addBreakerAtDomoticaOutput', 'commandPalette.addBreakerAtDomoticaOutput'],
+      ['fuse', 'electrical.addFuseAtDomoticaOutput', 'commandPalette.addFuseAtDomoticaOutput'],
+    ] as const) {
       const invocation: ProjectPaletteAction['invocation'] = (values) => ({
         id: 'electrical.placeSymbol',
         input: {
-          symbolId: 'panel_distribution',
+          symbolId,
           target: {
             type: 'endpoint', panelId: owner.panel.id, circuitId: owner.circuit.id,
             endpointId: module.id,
@@ -151,8 +155,8 @@ export function getProjectPaletteActions(
         value: String(index), label: String(index + 1),
       })).filter((option) => valid(project, invocation({ output: option.value })))
       if (options.length) actions.push({
-        id: 'electrical.addPanelAtDomoticaOutput',
-        labelKey: 'commandPalette.addPanelAtDomoticaOutput',
+        id,
+        labelKey,
         fields: [{ name: 'output', labelKey: 'commandPalette.fields.output', value: options[0]!.value, options }],
         invocation,
       })

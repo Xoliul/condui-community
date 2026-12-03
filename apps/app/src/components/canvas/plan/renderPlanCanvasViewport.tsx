@@ -24,7 +24,8 @@ import { PlanWireWaypointPreviewLayer } from '@/components/canvas/plan/PlanWires
 import { PlanWirePointerPreview } from '@/components/canvas/plan/PlanWirePointerPreview'
 import React from 'react'
 import type Konva from 'konva'
-import { Image, Group, Transformer, Line } from 'react-konva'
+import { Group, Transformer, Line } from 'react-konva'
+import { ScanDimmedImage } from './ScanDimmedImage'
 
 import { SearchPresetCanvasSymbol } from '@/components/library/SearchPresetPreview'
 import { CatalogSymbolImage } from '@/components/canvas/eendraad/CatalogSymbolImage'
@@ -813,7 +814,7 @@ export function renderPlanCanvasViewport({
               onContextMenu={handlePlanImageClick}
               onTap={handlePlanImageClick}
             >
-              <Image
+              <ScanDimmedImage
                 ref={setPlanImageRef}
                 onTransformEnd={handlePlanImageTransformEnd}
                 image={planImage}

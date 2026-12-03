@@ -24,13 +24,19 @@ The current manifest has archive format version `1`, the format label `project-w
 
 ## `project.json`
 
-The current schema versions are `2.3.0`, `2.4.0` and `2.5.0`. A project is written at the lowest
+The current schema versions are `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0` and `2.7.0`. A project is written at the lowest
 version whose readers understand all of its content, and never at a lower version than it was
 read with:
 
 - `2.3.0`: no forks, risers or supply taps;
 - `2.4.0`: one-wire forks or empty legs (see [One-wire forks](#one-wire-forks));
 - `2.5.0`: manual risers or supply taps (see [One-wire forks](#one-wire-forks) and
+  [Supply taps](#supply-taps-virtual-board));
+- `2.6.0`: a circuit with manual risers that also has a trunk device outside the shared part: with
+  `trunkPosition` > 0 or a `riserStem`, or a circuit with any fork, empty leg or riser that also holds a
+  domotica module (an endpoint with symbol `domotica`; see [One-wire forks](#one-wire-forks)), or a domotica
+  module nested under a horizontal module;
+- `2.7.0`: a supply tap on an inverter's backup line (`supplyTap.leg: "converter-backup"`; see
   [Supply taps](#supply-taps-virtual-board)).
 
 `project.showConduiBranding` optionally controls the drawing title-block footer:
@@ -297,9 +303,17 @@ sorted by stem, so array order is drawing and numbering order; the trunk is neve
 `stem: 0`. An empty riser is `{ "endpointIds": [], "keepEmpty": true, "stem": k }`. A riser may
 carry its own cable section: a `sectionWireOverrides` entry from the protection with
 `riserStem: k`. Risers exist only on ordinary AC final circuits without converters, inline
-protections, sub-circuits or nested protections; trunk devices are allowed when they all sit on
-the shared part above the split (energy meters, terminal strips, junction boxes and panels, trunk
-switches); a document with stems on any other circuit is read as
+protections, sub-circuits or nested protections; trunk devices are allowed when they are energy meters,
+terminal strips, junction boxes or panels, trunk switches or relays, on the shared part above the
+split or between the rows of the trunk's own stack. On a circuit with risers `trunkPosition` p counts
+the *root* rows of the trunk's own stack (`stem` absent) in array order, never fork legs or the rows
+of a riser: the device sits after the p-th of those rows and feeds the trunk rows from index p on;
+`trunkPosition` 0 is the shared part under the split, which feeds every riser as well. A device
+may also sit on a riser: `TrunkDevice.riserStem` k > 0 names the riser (the field is absent for the shared part and for rows of the trunk's own stack;
+an explicit `riserStem: 0` with `trunkPosition` 0 is a device on the trunk's own cable above the split, which feeds only the trunk's own rows, not the other risers), and its `trunkPosition` p then counts the root rows of that riser:
+p = 0 is on the riser right after the split, below its first row, p = n after its n-th row, and the device feeds
+only the rows of that riser from index p on. A `riserStem` that names no riser (no root `stem` k) is read as
+the shared part (position 0) and healed on load. Readers must keep `trunkPosition` and `riserStem` unchanged. A document with stems on any other circuit is read as
 one stack (stems ignored for drawing), keeps its fields unchanged and reports a validation
 issue. A document with any `stem > 0` (including an empty riser) or any `riserStem` is written as
 schema `2.5.0`, not `2.4.0`: released readers already accept `2.4.0` because of forks, and would
@@ -307,10 +321,48 @@ silently flatten the risers into one cable run. Readers of `2.4.0` know forks on
 file is refused by them. Readers that load a `2.5.0` file must round-trip `stem`, `keepEmpty`
 and `riserStem` unchanged.
 
+A circuit with at least one root `stem > 0` (an empty riser counts) and a trunk device with
+`trunkPosition` > 0 or a `riserStem` is written as schema `2.6.0`: a `2.5.0` reader accepts only devices on the shared part
+and would draw and feed such a device wrongly. Risers with only shared-part devices stay `2.5.0`; a
+device between rows on a circuit without risers needs nothing newer than `2.3.0` (as before). Released
+readers up to `2.5.0` refuse a `2.6.0` file. Supply-tap boards stay at `2.5.0`.
+
+A circuit that has any `forkFrom`, `keepEmpty`, `stem > 0` or `riserStem` and also holds a domotica module
+(an endpoint with symbol `domotica`, vertical or horizontal) is likewise written as `2.6.0`, whether or not it
+has a trunk device between rows: readers up to `2.5.0` treat such a circuit as unsupported. A domotica row is an
+ordinary row that may sit on a manual riser (including a row with a transformer on a module output); no branch
+fork starts from a domotica row (legs after a junction on an output are described below). A horizontal domotica module must be the last row of its own trunk or riser, so one
+circuit may hold several horizontal modules on separate risers. Readers must round-trip `stem`, `keepEmpty`,
+`forkFrom`, `riserStem` and the endpoints unchanged; a circuit without forks or risers keeps its earlier version.
+
+A circuit with a horizontal top-level module that has a domotica module nested on one of its outputs (at any depth)
+is also written as `2.6.0`: a reader up to `2.5.0` refuses or garbles that drawing.
+
+A fuse or miniature circuit breaker on a domotica output is an ordinary endpoint: `symbol` `"fuse"` or
+`"mcb"`, `type` `"fixed_appliance"`, `domoticaChildProps` naming the module and output it protects, and
+`protectionProps` with its own `protectionType` (`"FUSE"` or `"MCB"`), `ratingA` and, for a breaker, `curve`,
+`breakingCapacityKa`, `breakingCapacityOption`, `polesConfig` and `poles` (same names and values as a trunk
+protection). It sits in the output's chain (the branch row of the module) in front of the loads of that output,
+and never outside a module output: a reader must keep it with its output and must not count it as a load, a
+consumption point or a plan symbol. A circuit with such an endpoint is written as `2.6.0` (a `2.5.0` reader would
+draw it as a load); no new schema version. Residual-current devices, SPDs and switches cannot be placed on an
+output yet.
+
+A cable can split after a junction box, junction panel or terminal strip on a module's output (vertical or horizontal).
+Symbols on such a leg keep the output's `parentEndpointId`, `outputGroup` and `outputIndex` and add
+`domoticaChildProps.fork`: `{ "afterEndpointId": <id of the symbol on the same output the leg starts after>,
+"leg": <number from 1> }`. Symbols sharing both values form one leg, in branch order; symbols without `fork`
+are the output's main run. A reader that cannot find `afterEndpointId` on that output treats the symbol as part
+of the main run. `afterEndpointId` may also be the module itself (the output's `parentEndpointId`): that leg
+taps the output wire at the module, before the main run's first symbol (the TRiK importer writes this for a
+cable that taps several symbols straight off an output). A circuit with a leg is written as `2.6.0` (a `2.5.0` reader would draw it in series). The
+layout is presentation only: a vertical module draws legs above their output, a horizontal one in columns right of it.
+
 ### Supply taps (virtual board)
 
 A circuit may be tapped off the grid side of a main panel's supply frame (for example a
-kWh meter with its own protection, or an EV-charger circuit). Such circuits live in a
+kWh meter with its own protection, or an EV-charger circuit), or off the backup line of an
+inverter without a changeover. Such circuits live in a
 *virtual board*: an ordinary `Panel` with the optional marker `virtual: { kind: "supply-taps" }`,
 stored in the `subPanels` of the owner main panel whose `feedTopology.rootFeeds[]` entry
 carries the supply frame. An owner has at most one; it has no feeder protection, and it
@@ -318,10 +370,18 @@ exists only while it holds at least one item.
 
 Each top-level item of the virtual board (a `ProtectionDevice` in `protections`, or an
 unprotected `Circuit` in `circuits`) carries an optional `supplyTap` anchor:
-`{ leg: "grid-run" | "changeover-grid" | "converter-input", afterTrunkDeviceId?: string, order?: number }`.
-`leg` names the grid-side leg of the owner's supply the tap leaves from (the serial
+`{ leg: "grid-run" | "changeover-grid" | "converter-input" | "converter-backup", afterTrunkDeviceId?: string, order?: number }`.
+`leg` names the leg of the owner's supply the tap leaves from (the serial
 run, the changeover grid-input riser or the converter grid-input leg, matching
-`TrunkDevice.supplyPath` `serial`/omitted, `changeover-grid` and `converter-grid`).
+`TrunkDevice.supplyPath` `serial`/omitted, `changeover-grid` and `converter-grid`). The
+serial run ends at a source changeover, and at an inverter with
+`converterAcConnection: "separate"`, whose later devices are on its output.
+
+`converter-backup` is the backup output of a `converter-branch` inverter with shared AC
+ports and no source changeover. Its `afterTrunkDeviceId` names the protection that owns the
+`converter-backup` circuit, or one of that circuit's `trunkDevices`; omitted means directly
+at the inverter. The line takes taps while it holds a breaker, or on a split board whose
+backup rail it feeds. Removing the inverter removes these taps.
 `afterTrunkDeviceId` is the owner root-feed trunk device the tap sits directly after
 (load side); omitted means the start of the leg. Several taps at one anchor are ordered
 by `order` (increasing along the power flow); taps without one keep their array order and
@@ -330,8 +390,10 @@ follow ordered taps of equal value. Nested protections and circuits under a tapp
 Readers must preserve unknown or unresolved anchors. The editor repairs on load: a
 missing anchor becomes `{ leg: "grid-run" }`, an `afterTrunkDeviceId` that is no longer on
 that leg is dropped (the tap moves to the start of the leg), duplicate virtual boards of
-one owner are merged and an empty virtual board is removed. Taps are not part of
-`supplyAssemblies`; they are grid-only and are derived from the anchor.
+one owner are merged and an empty virtual board is removed. A `converter-backup` anchor on a
+supply without a line that takes taps becomes `{ leg: "grid-run" }`. Taps are not part of
+`supplyAssemblies`; their feed is derived from the anchor. Taps on a grid leg are grid-only,
+taps on `converter-backup` are fed by the inverter.
 
 A virtual board is not a physical board: it is not drawn as its own one-wire frame,
 numbered, pickable as a board, placed on the situation plan, or part of the feed
@@ -343,7 +405,8 @@ The fields are optional and additive, and nothing is silently dropped, but a pro
 a virtual board is written as schema `2.5.0`. A reader that does not know the marker would show
 the virtual board as an ordinary sub-board without a feeder and would not understand where the
 taps leave the supply wire, so older readers must refuse the file instead. Once written as
-`2.5.0`, a project keeps that version.
+`2.5.0`, a project keeps that version. A `converter-backup` anchor raises it to `2.7.0`:
+a reader up to `2.6.0` would move that tap to the grid side, where it has a different feed.
 
 Branch and endpoint labels are stored values and are kept as written. The editor
 labels a leg like the branch it hangs from when a switch feeds it. A leg attached
@@ -445,6 +508,10 @@ their previous first-button addressing.
   does not know the field draws the vertical module. The editor honours it only for
   top-level circuit endpoint modules (no `domoticaChildProps`) that are not on a DC bus;
   trunk and supply modules and nested modules ignore it. Any other value is drawn as vertical.
+  A domotica module nested on an output of a horizontal module (at any depth) stores no
+  `oneWireLayout`: it follows its top-level horizontal module, with its own feed below and its
+  outputs on top. It is the last device on its line (main run or leg); nothing follows it in that
+  output chain. A circuit that holds one is written as schema `2.6.0`.
   The horizontal body text is the endpoint's existing optional `labelNotes` (the extra label text)
   when it has one, otherwise a localized default word; no new persisted field is involved.
 
@@ -1072,6 +1139,30 @@ because another panel references the same assembly diagram. Bare historical dire
 graphs without handoffs receive these connections on load; existing explicit common
 output and custom handoffs retain their original meaning.
 
+When a direct inverter (no changeover) feeds a panel with a `normal` and a `backup` bus
+section, each section keeps one supply. A backup circuit's handoff
+(`converter-backup-load-<circuitId>`) targets that circuit with `circuit-input`, never a
+section of the panel that owns the circuit. The panel's own supply chain handoff
+(`<assemblyId>-root-input-<panelId>`, or a generated
+`<assemblyId>-panel-load-<panelId>`) targets the backup section only when it runs from
+the inverter's backup output (separate AC connections); no
+`direct-inverter-panel-backup-<panelId>` handoff then exists beside it. Otherwise it
+passes the grid through: on the panel that holds the inverter it targets that panel's
+root feed (`root-feed`, so a `panel-load` handoff may use this target too), on another
+panel its normal section, and the direct handoff supplies the backup section. A panel
+without bus sections stores the `root-input` handoff as `root-feed`. Earlier editor
+versions moved these handoffs onto the backup section when splitting or joining, which
+made the document invalid for export; loading retargets them and removes only a
+duplicate direct handoff with its node and connection, keeping its wire properties on
+the remaining one. No schema-version change is required for this repair.
+
+The direct backup handoff is fed from the end of the panel's inverter backup chain (the
+`converter-backup` protection followed by its circuit's trunk devices, `load-ac`), or
+from the inverter's backup port (`inverter-backup-ac`) when there is no chain. Loading
+and editing rewire a document that still feeds it straight from the inverter, rebuild a
+chain whose devices changed, and drop the wiring of a chain whose circuit is gone. The
+connection keeps its ID and wire properties.
+
 Supply-assembly connections and load handoffs are authoritative for the panel input
 or bus section they target, including historical `root-feed` targets. A matching
 `feedTopology` record is a projection, not an additional incoming connection.
@@ -1267,6 +1358,18 @@ Empty or unknown legacy wire owners
 remain default inputs until a run is authored. Drawing-only `wireAnchor`, `wireAnchors`, and
 `wireBusGroup` metadata are recomputed and are not required portable project data.
 
+Protection devices (including protection trunk devices) may set `arcFaultDetection: true`: an
+arc-fault detection unit coupled with an `MCB` or `RCBO`; it is ignored on other types.
+A panel grid slot may carry `arcFaultShift` ({ by, row, col, toRow, toCol }): the module was moved
+to make room for the arc-fault module `by`, and returns to row/col when that is switched off, but
+only while it still sits at toRow/toCol. Readers may ignore or drop it.
+A socket endpoint may set `socketProps.ratingA` to `16` or `32`. Both are optional additions;
+no schema version change. The "3N" mark on three-phase sockets is derived and never stored.
+
+Cable `kind` values include the German sheathed cables `NYM-J` and `NYY-J`, accepted for any
+installation country; the editor only filters which kinds it offers. Builds that predate them
+reject commands that set them.
+
 `disciplines.electrical.installation.defaultCableKind` is an optional cable `kind` that AC
 circuit wires follow while nobody has chosen their type. New circuits are still written with
 a concrete `cable` of kind `XVB`; readers treat an AC circuit wire without an owning run whose
@@ -1297,6 +1400,8 @@ Calibrated imported plans are resized into the shared canvas units through asset
 `height`; source raster pixels and SVG content keep their original resolution. CAD coordinate
 metadata must describe the resized display coordinates. Recalibrating a floor preserves other
 floors' physical dimensions by transforming their geometry, display assets, placements and traces.
+A floor drawn from scratch (no imported plan asset) has no `scale` and none is needed: its units are
+centimetres (100 units per metre). Readers must treat that as a known scale, not as uncalibrated.
 Optional `building.floors[].planScaleNeedsCalibration: true` marks an imported plan with no known
 distance. It must not supply accepted cable-length estimates until calibrated. Missing or false
 preserves the historical behaviour. Confirming the displayed ruler, including its editable initial
@@ -1433,6 +1538,8 @@ older versions have greyscale `svgContent` itself and cannot be switched back to
 
 The loader accepts:
 
+- `2.7.0`, the native format for projects with a supply tap on an inverter's backup line;
+- `2.6.0`, the native format for projects containing manual risers together with trunk devices between rows, and for circuits with forks or risers that hold a domotica module;
 - `2.5.0`, the native format for projects containing manual risers or supply taps;
 - `2.4.0`, the native format for projects containing one-wire forks;
 - `2.3.0`, the native format for all other projects;

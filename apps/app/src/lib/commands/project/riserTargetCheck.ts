@@ -1,5 +1,5 @@
 import type { Circuit } from '@/types/schema'
-import { canEditOneWireRisers, getMaxStem, getRiserTargetFields, isNestingTargetOnRiserCircuit, isProtectionDropOnRiserCircuit } from '@/lib/eendraad/oneWireRisers'
+import { canEditOneWireRisers, hasRiserTrunkContent, getMaxStem, getRiserTargetFields, isNestingTargetOnRiserCircuit, isProtectionDropOnRiserCircuit } from '@/lib/eendraad/oneWireRisers'
 import type { CommandCheck } from './types'
 
 /** Validate `branchStem` / `newRiser` on a placement or move target (nothing to check without them). */
@@ -8,12 +8,12 @@ export function checkRiserDropTarget(circuit: Circuit | undefined, target: objec
   if (stem === undefined && !newRiser) return { ok: true }
   if (!circuit) return { ok: false, code: 'circuit_not_found', message: 'Circuit not found' }
   if (!canEditOneWireRisers(circuit))
-    return { ok: false, code: 'unsupported_riser', message: 'Risers need an ordinary AC final circuit without converters, inline protections or nested protections' }
+    return { ok: false, code: 'unsupported_riser', message: 'Risers need an ordinary AC final circuit without inline protections, changeovers or nested protections' }
   if (stem !== undefined && (!Number.isSafeInteger(stem) || stem < 0 || stem > getMaxStem(circuit)))
     return { ok: false, code: 'invalid_stem', message: 'That riser does not exist' }
   if (newRiser && stem !== undefined)
     return { ok: false, code: 'invalid_riser_target', message: 'Use either branchStem or newRiser, not both' }
-  if (newRiser && !circuit.endpoints.length)
+  if (newRiser && !hasRiserTrunkContent(circuit))
     return { ok: false, code: 'riser_needs_trunk', message: 'A riser needs content on the trunk first' }
   return { ok: true }
 }

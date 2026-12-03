@@ -1,3 +1,5 @@
+import { isBackupChainDevice, isSupplyTapDevice } from '@/lib/layout/trunkDeviceNodes'
+import { getDrawnSupplyTapCircuitIds } from '@/lib/layout/supplyTapLayout'
 import { Fragment, memo, useContext, useState } from 'react'
 import { DiagramDetailContext } from './DiagramDetailContext'
 import { ViewportDetailRegion } from './ViewportDetailRegion'
@@ -84,6 +86,8 @@ interface RenderNodeProps {
   getCanvasPositionFromEvent?: (e: unknown) => Point | null
   /** Render a selected endpoint instead of leaving it for the interaction overlay. */
   renderSelectedEndpoint?: boolean
+  /** Explicit resize gate for read-only canvases. */
+  canResizeSymbols?: boolean
   /** Internal guard used when this node is already rendered inside a translated island. */
   disablePositionIsland?: boolean
   /** This node already owns its viewport window; descendants can still create their own. */
@@ -126,6 +130,7 @@ function renderNodePropsEqual(previous: RenderNodeProps, next: RenderNodeProps):
     previous.shouldSuppressKonvaDragEnd !== next.shouldSuppressKonvaDragEnd ||
     previous.onElementDragMove !== next.onElementDragMove ||
     previous.onElementDragEnd !== next.onElementDragEnd ||
+    previous.canResizeSymbols !== next.canResizeSymbols ||
     previous.onGroundDragEnd !== next.onGroundDragEnd ||
     previous.getCanvasPositionFromEvent !== next.getCanvasPositionFromEvent ||
     previous.renderSelectedEndpoint !== next.renderSelectedEndpoint ||
@@ -163,6 +168,7 @@ const PositionedRenderIsland = memo(function PositionedRenderIsland({
   onElementDragStart,
   onElementDragMove,
   onElementDragEnd,
+  canResizeSymbols,
   shouldSuppressKonvaDragEnd,
   onGroundDragEnd,
   getCanvasPositionFromEvent,
@@ -191,6 +197,7 @@ const PositionedRenderIsland = memo(function PositionedRenderIsland({
         onElementDragStart={onElementDragStart}
         onElementDragMove={onElementDragMove}
         onElementDragEnd={onElementDragEnd}
+        canResizeSymbols={canResizeSymbols}
         shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
         onGroundDragEnd={onGroundDragEnd}
         getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -213,6 +220,7 @@ const RenderNode = memo(function RenderNodeImpl({
   onElementDragStart,
   onElementDragMove,
   onElementDragEnd,
+  canResizeSymbols = Boolean(onElementDragEnd),
   shouldSuppressKonvaDragEnd,
   onGroundDragEnd,
   getCanvasPositionFromEvent,
@@ -245,6 +253,7 @@ const RenderNode = memo(function RenderNodeImpl({
           onElementDragStart={onElementDragStart}
           onElementDragMove={onElementDragMove}
           onElementDragEnd={onElementDragEnd}
+          canResizeSymbols={canResizeSymbols}
           shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
           onGroundDragEnd={onGroundDragEnd}
           getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -274,6 +283,7 @@ const RenderNode = memo(function RenderNodeImpl({
         onElementDragStart={onElementDragStart}
         onElementDragMove={onElementDragMove}
         onElementDragEnd={onElementDragEnd}
+        canResizeSymbols={canResizeSymbols}
         shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
         onGroundDragEnd={onGroundDragEnd}
         getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -304,6 +314,7 @@ const RenderNode = memo(function RenderNodeImpl({
                 onElementDragStart={onElementDragStart}
                 onElementDragMove={onElementDragMove}
                 onElementDragEnd={onElementDragEnd}
+                canResizeSymbols={canResizeSymbols}
                 shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
                 onGroundDragEnd={onGroundDragEnd}
                 getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -345,6 +356,7 @@ const RenderNode = memo(function RenderNodeImpl({
               onElementDragStart={onElementDragStart}
               onElementDragMove={onElementDragMove}
               onElementDragEnd={onElementDragEnd}
+              canResizeSymbols={canResizeSymbols}
               shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
               onGroundDragEnd={onGroundDragEnd}
               getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -419,6 +431,7 @@ const RenderNode = memo(function RenderNodeImpl({
               onElementDragStart={onElementDragStart}
               onElementDragMove={onElementDragMove}
               onElementDragEnd={onElementDragEnd}
+              canResizeSymbols={canResizeSymbols}
               shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
               onGroundDragEnd={onGroundDragEnd}
             />
@@ -444,6 +457,7 @@ const RenderNode = memo(function RenderNodeImpl({
               onElementDragStart={onElementDragStart}
               onElementDragMove={onElementDragMove}
               onElementDragEnd={onElementDragEnd}
+              canResizeSymbols={canResizeSymbols}
               shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
               onGroundDragEnd={onGroundDragEnd}
               getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -476,6 +490,7 @@ const RenderNode = memo(function RenderNodeImpl({
               onElementDragStart={onElementDragStart}
               onElementDragMove={onElementDragMove}
               onElementDragEnd={onElementDragEnd}
+              canResizeSymbols={canResizeSymbols}
               shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
               onGroundDragEnd={onGroundDragEnd}
               getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -604,7 +619,7 @@ const RenderNode = memo(function RenderNodeImpl({
       const endpoint = node.domainRef as Endpoint
       // Domotica parents are draggable as a complete group; their resize handle
       // stops propagation separately so resizing still takes precedence there.
-      const canDragEndpoint = true
+      const canDragEndpoint = Boolean(onElementDragEnd)
       return (
         <EndpointSymbol
           key={node.id}
@@ -628,8 +643,8 @@ const RenderNode = memo(function RenderNodeImpl({
               : undefined
           }
           shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
-          // Allow dragging for internal 1‑draad moves; EndpointSymbol will still gate
-          // this by selection so only selected endpoints are actually draggable.
+          // Allow internal one-wire moves only when the canvas supplied its drag callbacks;
+          // read-only viewer canvases intentionally leave those callbacks unset.
           draggable={canDragEndpoint}
           getCanvasPositionFromEvent={getCanvasPositionFromEvent}
           isEndpointAtBranchEnd={
@@ -639,6 +654,7 @@ const RenderNode = memo(function RenderNodeImpl({
             node.visual?.type === 'symbol' ? node.visual.mirrorHorizontally : undefined
           }
           symbolRotationDeg={node.visual?.type === 'symbol' ? node.visual.rotationDeg : undefined}
+          horizontalDomotica={node.visual?.type === 'symbol' ? node.visual.horizontalDomotica : undefined}
           bottomLabelMinimumLeftX={
             node.visual?.type === 'symbol' ? node.visual.bottomLabelMinimumLeftX : undefined
           }
@@ -666,6 +682,15 @@ const RenderNode = memo(function RenderNodeImpl({
         (isVerticalSupplyDevice(trunkDevice, getPanelSupplyOrientationContext(panelLayout ?? {})) ||
           node.id.includes('--feed-stub-'))
       const isSubPanelSupplyTrunkDevice = node.id?.startsWith('subpanelSupplyTrunkDevice-')
+      const isOnBackupChain = isBackupChainDevice(panelLayout?.circuits, trunkDevice.id)
+      // A tap moves with a mirrored supply but is not flipped, so its devices are not either.
+      const flipsWithSupply =
+        panelLayout?.supplyFlowDirection === 'left-to-right' &&
+        !isSupplyTapDevice(
+          panelLayout.circuits,
+          getDrawnSupplyTapCircuitIds(panelLayout),
+          trunkDevice.id
+        )
       const isGroundTrunkDevice = node.id?.startsWith('groundTrunkDevice-')
       // Ordinary DC-rail branch protections are serialized inside their branch rather
       // than on Circuit.trunkDevices. They are selectable/editable, but the existing
@@ -689,7 +714,7 @@ const RenderNode = memo(function RenderNodeImpl({
             }
             supplyDevicePositions={panelLayout?.supplyDevices}
             supplyMirrorAxisX={
-              panelLayout?.supplyFlowDirection === 'left-to-right'
+              flipsWithSupply
                 ? (panelLayout.supplyMirrorAxisX ??
                   panelLayout.frame.x + panelLayout.frame.width / 2)
                 : undefined
@@ -698,12 +723,13 @@ const RenderNode = memo(function RenderNodeImpl({
             supplyPanelMainBusY={panelLayout?.mainBus.y}
             supplyPanelLabel={panelLayout?.panel.name}
             allowVerticalSupplyNotes={isSupplyTrunkDevice && panelLayout?.frameRole !== 'supply'}
-            isHorizontal={isSupplyTrunkDevice && !isVerticalSupplyBranchDevice}
+            isHorizontal={(isSupplyTrunkDevice && !isVerticalSupplyBranchDevice) || isOnBackupChain}
             symbolRotationDeg={node.visual?.type === 'symbol' ? node.visual.rotationDeg : undefined}
             protectionLabelPosition={isVerticalSupplyBranchDevice ? 'right' : undefined}
             showDeviceLabelLeft={isSubPanelSupplyTrunkDevice || isVerticalSupplyBranchDevice}
             showCircuitPointLabel={
               !isSupplyTrunkDevice &&
+              !isOnBackupChain &&
               !isSubPanelSupplyTrunkDevice &&
               !isGroundTrunkDevice &&
               !isDcBusBranchDevice &&
@@ -730,7 +756,7 @@ const RenderNode = memo(function RenderNodeImpl({
                 ? (p) => onElementDragEnd(trunkDevice.id, 'trunkDevice', p)
                 : undefined
             }
-            draggableCircuitTrunk={isDraggableTrunkDevice}
+            draggableCircuitTrunk={isDraggableTrunkDevice && Boolean(onElementDragEnd)}
           />
           {node.children.map((child) => (
             <RenderNode
@@ -745,6 +771,7 @@ const RenderNode = memo(function RenderNodeImpl({
               onElementDragStart={onElementDragStart}
               onElementDragMove={onElementDragMove}
               onElementDragEnd={onElementDragEnd}
+              canResizeSymbols={canResizeSymbols}
               shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
               onGroundDragEnd={onGroundDragEnd}
               getCanvasPositionFromEvent={getCanvasPositionFromEvent}
@@ -760,7 +787,7 @@ const RenderNode = memo(function RenderNodeImpl({
       if (node.visual?.type === 'label') {
         if (node.visual.variant === 'circuit-notes') {
           return (
-            <Group key={node.id} name="export-strip-label">
+            <Group key={node.id} id={node.id} name="export-strip-label">
               <CircuitNotesLabel node={node} />
             </Group>
           )
@@ -834,6 +861,7 @@ const RenderNode = memo(function RenderNodeImpl({
               onElementDragStart={onElementDragStart}
               onElementDragMove={onElementDragMove}
               onElementDragEnd={onElementDragEnd}
+              canResizeSymbols={canResizeSymbols}
               shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
               onGroundDragEnd={onGroundDragEnd}
             />

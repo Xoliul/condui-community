@@ -1,3 +1,4 @@
+import type { HelpTopicId } from '@/lib/help/helpTopics'
 import { useCanvasWindow } from '@/components/viewport/ViewportContext'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -6,6 +7,7 @@ import { useResponsiveEditorMode } from '@/hooks/useResponsiveEditorMode'
 import { preventCanvasToolbarMouseFocus } from '@/lib/ui/preventCanvasToolbarMouseFocus'
 import { CANVAS_OVERLAY_DISMISS_EVENT } from '@/lib/ui/canvasOverlayDismiss'
 import { APP_MODAL_BACKDROP_ATTR } from '@/lib/ui/appModalInteraction'
+import { useCanvasViewerMode } from './CanvasViewerModeContext'
 
 /** Canvas root marker for overlay menu positioning (see PlanCanvas). */
 export const CANVAS_OVERLAY_ROOT_ATTR = 'data-canvas-overlay-root'
@@ -52,11 +54,14 @@ interface FloatingControlProps {
   /** For E2E / perf tests (scoped under each viewport panel). */
   triggerTestId?: string
   suppressTooltip?: boolean
+  /** Lets help's picking mode and right-click explain this control by its own label. */
+  helpTopic?: HelpTopicId
   /**
    * In compact/mobile editor: pin open menu top to canvas top and make content
    * vertically scrollable so tall panels stay in view.
    */
   mobileMenuFitCanvas?: boolean
+  hideInCanvasViewer?: boolean
 }
 
 export function FloatingControl({
@@ -77,7 +82,10 @@ export function FloatingControl({
   triggerTestId,
   suppressTooltip = false,
   mobileMenuFitCanvas = false,
+  helpTopic,
+  hideInCanvasViewer = false,
 }: FloatingControlProps) {
+  const isCanvasViewer = useCanvasViewerMode()
   const window = useCanvasWindow()
   const document = window.document
   const [internalOpen, setInternalOpen] = useState(false)
@@ -232,6 +240,9 @@ export function FloatingControl({
     <div
       ref={wrapperRef}
       className="relative"
+      hidden={hideInCanvasViewer && isCanvasViewer}
+      data-help-topic={helpTopic}
+      data-help-label={helpTopic ? label : undefined}
       onPointerEnter={(event) => setHovered(event.pointerType === 'mouse')}
       onPointerLeave={() => setHovered(false)}
       onPointerCancel={() => setHovered(false)}
@@ -252,6 +263,7 @@ export function FloatingControl({
         className={`${baseButtonClasses} ${shapeClasses} ${bgClasses} ${disabledClasses}`}
         aria-label={label}
         aria-expanded={children ? isOpen : undefined}
+        data-help-opens={children ? '' : undefined}
         aria-disabled={disabled}
       >
         {icon}

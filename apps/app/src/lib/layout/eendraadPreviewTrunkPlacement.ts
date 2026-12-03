@@ -38,6 +38,7 @@ import {
   type EendraadPreviewChangeSet,
   type PreviewProject,
 } from './eendraadPreviewModel'
+import { applyRiserDropPlacement, insertTrunkDeviceInOrder, isConverterBlockedOnStem, startConverterRiser } from '@/lib/eendraad/trunkSlotPosition'
 import { getCircuitTrunkPositionForDropSim } from './eendraadPreviewWireDomain'
 
 /**
@@ -89,9 +90,15 @@ export function simulateTrunkDeviceOnCircuit(
             : {}),
       }
 
-  const list = [...(circuit.trunkDevices ?? []), trunkDevice]
+  if (isConverterBlockedOnStem(circuit, trunkDevice, target)) return
+  const list = [...(circuit.trunkDevices ?? [])]
+  const riserBranches = startConverterRiser(circuit, trunkDevice, target, generateId())
+  if (riserBranches) circuit.branches = riserBranches
+  // On a circuit with risers a slot puts the device on its riser or between the rows of the trunk, as the commit does.
+  const onRiser = !!riserBranches || applyRiserDropPlacement(circuit, trunkDevice, target)
+  insertTrunkDeviceInOrder(list, trunkDevice)
   // Order according to segment index if available
-  if (typeof target.circuitTrunkSegmentIndex === 'number' && !target.insertAfterCircuitContent) {
+  if (!onRiser && typeof target.circuitTrunkSegmentIndex === 'number' && !target.insertAfterCircuitContent) {
     const segIndex = target.circuitTrunkSegmentIndex
     list.sort((a, b) => (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0))
     const currentIdx = list.findIndex((d) => d.id === deviceId)

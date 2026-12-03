@@ -13,6 +13,10 @@ import {
 import React from 'react'
 import { type CommandInvocation } from '@/lib/commands/project'
 import { parseWallPointIds } from '@/lib/plan/planCanvasPointSelection'
+import {
+  canvasSelectionFromItems,
+  getCanvasSelectionItems,
+} from '@/lib/ui/mixedCanvasSelection'
 
 import type { Wall, Point2, Window } from '@/types/schema'
 import { WallRenderer } from '@/components/canvas/plan'
@@ -237,6 +241,19 @@ export function renderPlanWallGeometry({
           const stage = e.target.getStage()
           const pointer = stage?.getPointerPosition()
           const isMultiSelect = !!(e.evt && (e.evt.shiftKey || e.evt.ctrlKey || e.evt.metaKey))
+          const applyWallSelection = (next: import('@/types/ui').Selection) => {
+            if (!isMultiSelect) {
+              applySelection(next)
+              return
+            }
+            const preserved = getCanvasSelectionItems(viewportUI.getState().selection).filter(
+              (item) => !['wall', 'wallPoint', 'stair', 'stairPoint'].includes(item.type)
+            )
+            const added = next.type
+              ? next.ids.map((id) => ({ id, type: next.type! }))
+              : []
+            applySelection(canvasSelectionFromItems([...preserved, ...added]))
+          }
           if (activeTool === 'select') {
             if (isMultiSelect) retainDirectOpeningSelectionForMixed()
             else clearMixedOpeningSelection()
@@ -326,7 +343,7 @@ export function renderPlanWallGeometry({
                 if (!isMultiSelect) {
                   applySelectedPointIndices(new Map([[wallId, endpointIndices]]))
                   applySelectedSegmentIndices(new Map([[wallId, [segmentIndex]]]))
-                  applySelection({ type: 'wall', ids: [wallId] })
+                  applyWallSelection({ type: 'wall', ids: [wallId] })
                   return
                 }
                 const { wallPoints: nextPoints, stairPoints: nextStairs } =
@@ -347,11 +364,11 @@ export function renderPlanWallGeometry({
                 applySelectedSegmentIndices(nextSegments)
                 if (nextStairs.size > 0) {
                   const ids = buildEncodedFloorPointIds(nextPoints, nextStairs)
-                  applySelection(
+                  applyWallSelection(
                     ids.length > 0 ? { type: 'wallPoint', ids } : { type: null, ids: [] }
                   )
                 } else {
-                  applySelection({ type: 'wall', ids: Array.from(nextPoints.keys()) })
+                  applyWallSelection({ type: 'wall', ids: Array.from(nextPoints.keys()) })
                 }
                 return
               }
@@ -371,11 +388,11 @@ export function renderPlanWallGeometry({
                 applySelectedSegmentIndices(new Map())
                 if (nextStairs.size > 0 || selection.type === 'wallPoint') {
                   const ids = buildEncodedFloorPointIds(nextWalls, nextStairs)
-                  applySelection(
+                  applyWallSelection(
                     ids.length > 0 ? { type: 'wallPoint', ids } : { type: null, ids: [] }
                   )
                 } else {
-                  applySelection({ type: 'wall', ids: Array.from(nextWalls.keys()) })
+                  applyWallSelection({ type: 'wall', ids: Array.from(nextWalls.keys()) })
                 }
                 return
               }
@@ -383,7 +400,7 @@ export function renderPlanWallGeometry({
               applySelectedSegmentIndices(new Map())
             }
           }
-          applySelection({ type: 'wall', ids: [wallId] })
+          applyWallSelection({ type: 'wall', ids: [wallId] })
         }}
         onWallDragStart={(_wallId, e) => {
           const stage = e.target.getStage()

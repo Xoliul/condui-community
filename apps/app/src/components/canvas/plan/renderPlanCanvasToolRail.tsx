@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { usePlanQuickPlacerController } from '@/hooks/plan/usePlanQuickPlacerController'
 import React from 'react'
+import { WallScanToolButton } from './WallScanReview'
 import RoomPlanScanControl from '@/components/plan/RoomPlanScanControl'
 import { QuickPlacerToolIcon } from '@/components/plan/QuickPlacerToolIcon'
 import CanvasFloatingControlRail from '@/components/canvas/CanvasFloatingControlRail'
@@ -71,7 +72,7 @@ export function renderPlanCanvasToolRail({
         <>
           <FloatingControl
             icon={<QuickPlacerToolIcon awaitingCount={awaitingPlanPlacementCount} />}
-            label={t('quickPlacer.title')}
+            label={t('quickPlacer.title')} helpTopic="quickPlacer"
             tooltipDescription={
               awaitingPlanPlacementCount > 0
                 ? t('quickPlacer.unplaced.count', { count: awaitingPlanPlacementCount })
@@ -92,7 +93,7 @@ export function renderPlanCanvasToolRail({
 
           <FloatingControl
             icon={<WiringIcon className="w-6 h-6" />}
-            label={t('planWiring.tool')}
+            label={t('planWiring.tool')} helpTopic="planWiring"
             tooltipDescription={t('planWiring.toolDescription')}
             variant="tool"
             side="left"
@@ -108,7 +109,7 @@ export function renderPlanCanvasToolRail({
           {/* Draw mode toggle */}
           <FloatingControl
             icon={<DrawModeIcon className="w-6 h-6" />}
-            label={t('floorPlanTools.drawMode')}
+            label={t('floorPlanTools.drawMode')} helpTopic="drawPlan"
             variant="tool"
             side="left"
             primary={false}
@@ -122,7 +123,7 @@ export function renderPlanCanvasToolRail({
             {/* Upload floorplan */}
             <FloatingControl
               icon={<UploadFloorIcon className="w-6 h-6" />}
-              label={t('canvas.uploadFloorPlan')}
+              label={t('canvas.uploadFloorPlan')} helpTopic="importPlan"
               variant="tool"
               side="left"
               triggerTestId="e2e-plan-upload-floor"
@@ -135,7 +136,7 @@ export function renderPlanCanvasToolRail({
             {/* Move floor (plan image) */}
             <FloatingControl
               icon={<MoveFloorIcon className="w-6 h-6" />}
-              label={t('planTools.movePlanImage')}
+              label={t('planTools.movePlanImage')} helpTopic="planImage"
               tooltipDescription={hasPlanImage ? undefined : t('planTools.uploadFloorPlanFirst')}
               variant="tool"
               side="left"
@@ -150,7 +151,7 @@ export function renderPlanCanvasToolRail({
             {/* Change scale */}
             <FloatingControl
               icon={<ScaleIcon className="w-6 h-6" />}
-              label={t('planTools.resetScale')}
+              label={t('planTools.resetScale')} helpTopic="planImage"
               tooltipDescription={
                 canResetPlanScale
                   ? t('planTools.resetScaleTooltip')
@@ -173,6 +174,8 @@ export function renderPlanCanvasToolRail({
                 }
               }}
             />
+
+            <WallScanToolButton />
           </>
         </>
       </CanvasFloatingControlRail>

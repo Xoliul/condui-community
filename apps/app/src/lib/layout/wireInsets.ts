@@ -11,7 +11,7 @@
 
 import type { LightPointDeviceProps, MotionDetectorDeviceProps } from '@/types/schema'
 import { showLightPointDecentralOverlay } from '@/lib/lightPointProps'
-import { SYMBOL_SIZE } from '@/components/canvas/eendraad/canvasSymbols'
+import { SYMBOL_SIZE } from '@/lib/canvas/symbolGeometry'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 

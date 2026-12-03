@@ -5,6 +5,7 @@ import {
 } from '@/lib/projectV2/electrical'
 import { walkPanels } from '@/lib/panel/panelTree'
 import type { Circuit, TrunkDevice } from '@/types/schema'
+import { getSupplyTapOwnerSupply } from './backupLine'
 import { getSupplyTapsPanel } from './virtualPanel'
 
 /**
@@ -43,9 +44,10 @@ export function findSupplyTapAnchorDevice(
     if (!top) continue
     const deviceId = top.anchor.afterTrunkDeviceId
     if (!deviceId) return undefined
-    return installation?.feedTopology?.rootFeeds
-      ?.find((feed) => feed.panelId === owner.id)
-      ?.trunkDevices?.find((device) => device.id === deviceId)
+    const feed = installation?.feedTopology?.rootFeeds?.find((entry) => entry.panelId === owner.id)
+    return getSupplyTapOwnerSupply(owner, feed?.trunkDevices ?? []).devices.find(
+      (device) => device.id === deviceId
+    )
   }
   return undefined
 }

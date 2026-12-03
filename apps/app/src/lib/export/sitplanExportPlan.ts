@@ -67,6 +67,7 @@ interface SitplanPlacementRecord {
   panelId: string
   label: string
   symbol: Endpoint['symbol']
+  pos?: { x: number; y: number }
 }
 
 function findPanelForEndpointInPanel(
@@ -131,6 +132,7 @@ function collectSitplanPlacements(project: SitplanExportProject): SitplanPlaceme
         panelId,
         label: endpoint.label,
         symbol: endpoint.symbol,
+        pos: placement.pos,
       })
     }
   }
@@ -272,6 +274,27 @@ export function buildSitplanExportTargets(
   }
 
   return targets
+}
+
+/**
+ * The boards with symbols on a floor, in print order, and where those symbols sit (plan space).
+ * Used to give each building of a split floor one page per board.
+ */
+export function getSitplanFloorPanelPoints(
+  project: SitplanExportProject,
+  floorId: string,
+): { panels: Array<{ id: string; name: string }>; points: Array<{ panelId: string; x: number; y: number }> } {
+  const points = collectSitplanPlacements(project)
+    .filter((placement) => placement.floorId === floorId && placement.pos)
+    .map((placement) => ({ panelId: placement.panelId, x: placement.pos!.x, y: placement.pos!.y }))
+  const present = new Set(points.map((point) => point.panelId))
+  const panels = orderPanelsByNumber(
+    selectProjectElectricalPanels(project),
+    selectProjectElectricalInstallation(project),
+  )
+    .filter((panel) => isBoardPanel(panel) && present.has(panel.id))
+    .map((panel) => ({ id: panel.id, name: panel.name }))
+  return { panels, points }
 }
 
 export function getSitplanPlacementPanelId(project: SitplanExportProject, endpointId: string): string | null {

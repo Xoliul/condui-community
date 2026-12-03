@@ -9,6 +9,7 @@ import { FindFocusIcon, MaximizeCanvasIcon, RestoreLayoutIcon } from '@/componen
 import { ExternalLink, X } from 'lucide-react'
 import { Capacitor } from '@capacitor/core'
 import { useViewport } from '@/components/viewport/ViewportContext'
+import { useCanvasViewerMode } from './CanvasViewerModeContext'
 
 interface ViewNavigationToolbarProps {
   zoom: number
@@ -21,6 +22,8 @@ interface ViewNavigationToolbarProps {
   position?: 'bottom-right' | 'top-right'
   /** Only the maximize/restore button, for views without zoom (e.g. a document overview). */
   maximizeOnly?: boolean
+  /** Omit maximize/restore when the containing host cannot change canvas layout. */
+  hideMaximize?: boolean
   /** Lower zoom bound for this canvas. Unspecified canvases retain the shared limit. */
   minZoom?: number
 }
@@ -34,8 +37,10 @@ function ViewNavigationToolbar({
   canvasType,
   position = 'bottom-right',
   maximizeOnly = false,
+  hideMaximize = false,
   minZoom = ZOOM_MIN,
 }: ViewNavigationToolbarProps) {
+  const isCanvasViewer = useCanvasViewerMode()
   const { t } = useTranslation()
   const viewport = useViewport()
   const { scale: overlayScale } = useCanvasOverlayScale()
@@ -79,7 +84,7 @@ function ViewNavigationToolbar({
   const transformOrigin = position === 'bottom-right' ? 'bottom right' : 'top right'
   const maximizeLabel = t('canvas.maximizeView', { defaultValue: 'Maximize canvas' })
   const restoreLabel = t('canvas.restoreView', { defaultValue: 'Restore layout' })
-  const canToggleMaximize = Boolean(onToggleMaximize || canvasType)
+  const canToggleMaximize = !hideMaximize && !isCanvasViewer && Boolean(onToggleMaximize || canvasType)
   const isMaximized = isMaximizedProp ?? toolbarCanvasMaximized
   const detachButton = viewport && !isTouchDevice && !Capacitor.isNativePlatform() ? (
     <button type="button" data-testid="detach-canvas" onPointerDown={preventCanvasToolbarMouseFocus}
@@ -96,7 +101,7 @@ function ViewNavigationToolbar({
     return (
       <div
         data-canvas-overlay-anchor="right"
-        data-canvas-overlay-position={position}
+        data-canvas-overlay-position={position} data-help-topic="canvases"
         className={`absolute ${positionClasses[position]} z-10 flex items-center gap-1 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-md shadow-lg px-2 py-1 border border-gray-200 dark:border-gray-700`}
         style={{ transform: `scale(${overlayScale})`, transformOrigin }}
       >
@@ -123,7 +128,7 @@ function ViewNavigationToolbar({
     return (
       <div
         data-canvas-overlay-anchor="right"
-        data-canvas-overlay-position={position}
+        data-canvas-overlay-position={position} data-help-topic="canvases"
         className={`absolute ${positionClasses[position]} z-10 flex items-center gap-2`}
         style={{ transform: `scale(${overlayScale})`, transformOrigin }}
       >
@@ -161,7 +166,7 @@ function ViewNavigationToolbar({
   return (
     <div
       data-canvas-overlay-anchor="right"
-      data-canvas-overlay-position={position}
+      data-canvas-overlay-position={position} data-help-topic="canvases"
       className={`absolute ${positionClasses[position]} z-10 flex items-center gap-1 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-md shadow-lg px-2 py-1 border border-gray-200 dark:border-gray-700`}
       style={{ transform: `scale(${overlayScale})`, transformOrigin }}
     >

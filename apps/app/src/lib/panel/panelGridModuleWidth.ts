@@ -3,6 +3,7 @@ import {
   getProjectElectricalPanels,
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
+import { hasArcFaultDetection, type ProtectionLike } from '@/lib/protectionLabels'
 import { getModularSocketModuleWidth, isModularSocket } from '@/lib/socket/modularSocket'
 import {
   getTerminalStripId,
@@ -10,6 +11,14 @@ import {
 } from '@/lib/terminalStrip/labels'
 import type { Endpoint, Panel, PanelGridModuleRef, ProtectionDevice } from '@/types/schema'
 import { getPanelReadContext } from './panelReadContext'
+
+/**
+ * Extra width of arc-fault detection. Products differ (built-in units may need none), so this
+ * is only the default; a width the user drags in the panel view wins.
+ */
+function arcFaultModules(device: ProtectionLike): number {
+  return hasArcFaultDetection(device) ? 1 : 0
+}
 
 function polesFromPolesConfig(config: string | undefined): number {
   if (!config) return 1
@@ -59,7 +68,7 @@ export function getModuleWidthInCols(
       ? read.entities.protectionsById.get(ref.id)
       : findProtectionRecursive(getProjectElectricalPanels(project), ref.id)
     if (protection) {
-      return Math.max(1, protection.poles ?? polesFromPolesConfig(protection.polesConfig))
+      return Math.max(1, protection.poles ?? polesFromPolesConfig(protection.polesConfig)) + arcFaultModules(protection)
     }
   }
   if (ref.kind === 'trunkDevice') {
@@ -68,8 +77,8 @@ export function getModuleWidthInCols(
       if (device.symbol === 'terminal_strip' || device.type === 'terminal_strip') {
         return getTerminalStripModuleWidth(project, device)
       }
-      if (device.poles != null) return Math.max(1, device.poles)
-      if (device.polesConfig) return Math.max(1, polesFromPolesConfig(device.polesConfig))
+      if (device.poles != null) return Math.max(1, device.poles) + arcFaultModules(device)
+      if (device.polesConfig) return Math.max(1, polesFromPolesConfig(device.polesConfig)) + arcFaultModules(device)
       if (device.energyMeterProps?.poles != null) return Math.max(1, device.energyMeterProps.poles)
       if (device.energyMeterProps?.polesConfig) {
         return Math.max(1, polesFromPolesConfig(device.energyMeterProps.polesConfig))

@@ -3,6 +3,7 @@ import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { collectCircuits, walkPanels } from '@/lib/panel/panelTree'
 import { canEditOneWireRisers, hasOneWireRisers, normalizeCircuitStems } from '@/lib/eendraad/oneWireRisers'
 import { syncSequentialEndpointBranchLabelsToCircuit } from '@/lib/eendraad/automaticEndpointBranchNaming'
+import { normalizeDeviceStems } from '@/lib/eendraad/trunkDeviceStems'
 import { CommandError } from './types'
 
 /** Runs inside every command transaction: keeps riser stems contiguous and rows sorted by stem. */
@@ -10,6 +11,8 @@ export function normalizeRiserStems(draft: ProjectV2): void {
   for (const circuit of [...walkPanels(getProjectElectricalPanels(draft))].flatMap(collectCircuits)) {
     // Rows moved or renumbered: points follow the new drawing order.
     if (circuit.branches?.some((branch) => branch.stem !== undefined) && normalizeCircuitStems(circuit)) syncSequentialEndpointBranchLabelsToCircuit(circuit)
+    // A device whose riser is gone (its rows were removed) falls back to the shared part rather than keep a dead stem.
+    if (circuit.trunkDevices?.some((device) => device.riserStem !== undefined)) normalizeDeviceStems(circuit)
   }
 }
 

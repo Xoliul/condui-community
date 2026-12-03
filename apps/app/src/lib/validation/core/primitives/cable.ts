@@ -27,6 +27,7 @@ import {
 } from './common'
 import { isHouseholdInstallation } from '@/lib/installationProfile'
 import { isDomoticaPanelFeedEndpoint } from '@/lib/eendraad/panelSupplyLink'
+import { getIncomingDomoticaOutputWire } from '@/lib/eendraad/domoticaOutputCable'
 import { circuitUpstreamProtections, type UpstreamProtection } from '@/lib/validation/upstreamProtection'
 import { isPanelBusTapToProtectionOrRcd } from '@/lib/validation/circuitCableSection'
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
@@ -405,7 +406,7 @@ function minimumCrossSection(
     const outputRequired = getSubpanelRequiredSection(targetPanel)
     if (outputRequired == null) continue
     const parent = circuit.endpoints.find((candidate) => candidate.id === endpoint.domoticaChildProps.parentEndpointId)
-    const output = parent?.domoticaProps?.endpointOutputWires?.[endpoint.domoticaChildProps.outputIndex]
+    const output = getIncomingDomoticaOutputWire(circuit.endpoints, endpoint.id)
     // Prefer the actual painted feeder, which includes wire-run/section
     // overrides. Raw output settings are only a fallback when no geometry is
     // available for this board endpoint.

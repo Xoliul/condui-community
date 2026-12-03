@@ -35,6 +35,10 @@ export function getBranchRiserX(mcbNode: LayoutNode, branchNode: LayoutNode, tru
   return riser ? riser.bounds.x + riser.bounds.width / 2 : trunkX
 }
 
+export function isDrawnInColumns(branchNodes: readonly LayoutNode[]): boolean {
+  return branchNodes.some((node) => columnOf(node) > 0)
+}
+
 /** The topmost row of each column closes its riser: it is the one whose wire corner is nudged. */
 export function isColumnTopBranch(branchNode: LayoutNode, branchNodes: LayoutNode[], fallback: boolean): boolean {
   if (!branchNode.branchLayout?.column) return fallback
@@ -60,7 +64,7 @@ export function deriveCircuitColumnWires(
   if (!trunkSegment) return []
   return mcbNode.children.flatMap((node): WireSegment[] => {
     const wire = parseCircuitTrunkWire(node)
-    if (!wire || wire.manual || wire.kind === 'segment' || wire.kind === 'stemLead') return []
+    if (!wire || wire.manual || wire.kind === 'segment' || wire.kind === 'stemLead' || wire.kind === 'shared' || wire.kind === 'stemAc') return []
     const base = wire.stem === 0 ? trunkSegment : riserSegments.get(wire.stem)
     if (!base) return []
     const { x, y, width, height } = node.bounds
@@ -70,4 +74,31 @@ export function deriveCircuitColumnWires(
     }
     return [continueSegment(base, { x: x + width / 2, y: y + height }, { x: x + width / 2, y })]
   })
+}
+
+/**
+ * A parent drawn in columns carries what is nested on top (a protection, its circuit) above its last column:
+ * that column's riser continues from its topmost row up to the nested attachment. Null for a single stack.
+ */
+export function deriveNestedRiserContinuation(
+  mcbNode: LayoutNode,
+  branchNodes: LayoutNode[],
+  mcbX: number,
+  secondaryBusY: number,
+  protectionId: string | undefined,
+  describe: (section: { fromElementType: 'protection'; fromElementId: string | undefined }) => Pick<WireSegment, 'cable' | 'inTube' | 'wireRoute' | 'inWall' | 'panelId' | 'domain' | 'circuitId' | 'fromElementType' | 'fromElementId'>
+): WireSegment | null {
+  const lastColumn = Math.max(0, ...branchNodes.map(columnOf))
+  if (lastColumn === 0 || !mcbNode.children.some((node) => node.type === 'mcb')) return null
+  const top = branchNodes.filter((node) => columnOf(node) === lastColumn).reduce((best, node) => (node.bounds.y < best.bounds.y ? node : best))
+  const x = getBranchRiserX(mcbNode, top, mcbX)
+  return {
+    id: generateId(),
+    type: 'vertical',
+    startPoint: { x, y: top.bounds.y + top.bounds.height / 2 },
+    endPoint: { x, y: secondaryBusY },
+    ...describe({ fromElementType: 'protection', fromElementId: protectionId }),
+    hideWireLabel: true,
+    trunkContinuation: true,
+  }
 }

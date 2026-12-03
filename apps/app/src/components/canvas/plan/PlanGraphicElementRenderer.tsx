@@ -943,6 +943,7 @@ function GraphicElementNode({
             dash={selectedSet.size > 1 ? [8 / zoom, 5 / zoom] : undefined}
             listening={false}
           />
+          {selectedSet.size === 1 && <>
           {renderDimensionBox(
             'width',
             0,
@@ -1051,6 +1052,7 @@ function GraphicElementNode({
               setFastDraft(null)
             }}
           />
+          </>}
         </Group>
       )}
     </Group>

@@ -1,4 +1,6 @@
 import type { Circuit } from '@/types/schema'
+import { getDropTargetStem } from '@/lib/eendraad/dropWireDomain'
+import { getStemConverter } from '@/lib/eendraad/stemConverters'
 import { hasOneWireRisers } from '@/lib/eendraad/oneWireRisers'
 import { DEFAULT_ELECTRICAL_DOMAIN } from '@/types/schema'
 import type { DropTarget } from './findDropTarget'
@@ -18,7 +20,7 @@ import {
  * Compute trunk position similarly to existing getCircuitTrunkPositionForDrop, but purely on Circuit.
  */
 export function getCircuitTrunkPositionForDropSim(target: DropTarget, circuit: Circuit): number {
-  if (hasOneWireRisers(circuit)) return 0 // shared part under the split, as the commit
+  if (hasOneWireRisers(circuit)) return 0 // shared part under the split, as the commit (a switch in a gap: see getCircuitTrunkSwitchPositionForDrop)
   if (target.insertAfterCircuitContent) {
     return Math.max(getCircuitBranches(circuit).length, ...(circuit.trunkDevices ?? []).map((device) => device.trunkPosition ?? 0))
   }
@@ -103,6 +105,9 @@ export function getWireDomainAtDropTargetSim(
       (a, b) => (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0)
     )
     if (!trunkDevices.length) return AC
+
+    const rowStem = typeof target.circuitTrunkSegmentIndex === 'number' ? null : getDropTargetStem(circuit, target)
+    if (rowStem !== null && getStemConverter(circuit, rowStem)) return 'DC'
 
     if (typeof target.circuitTrunkSegmentIndex === 'number' && !target.insertAfterCircuitContent) {
       const segmentIndex = target.circuitTrunkSegmentIndex

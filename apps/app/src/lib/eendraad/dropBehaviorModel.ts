@@ -74,6 +74,7 @@ export interface DropBehaviorCallbacks {
       diagramId?: string
       supplyPanelInput?: boolean
       busSectionId?: string
+      supplyTapsAhead?: string[]
     }
   ) => void
   updateSupplyTrunkDevice?: (deviceId: string, updates: Partial<TrunkDevice>) => void
@@ -95,7 +96,9 @@ export interface DropBehaviorCallbacks {
     insertIndex: number
   ) => void
   deleteEndpoint: (endpointId: string) => void
-  deleteProtection?: (protectionId: string) => void
+  deleteProtection?: (protectionId: string, options?: { removeBackupLine?: boolean }) => void
+  /** Writes an inverter backup line back, inverter outwards; its first breaker owns the circuit. */
+  setConverterBackupLine: (panelId: string, converterId: string, line: TrunkDevice[]) => void
   addEendraadNote: (note: {
     id: string
     text: string

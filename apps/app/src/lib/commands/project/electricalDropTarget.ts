@@ -56,6 +56,8 @@ export const electricalDropTargetSchema = z.strictObject({
   newRiser: z.literal(true).optional(),
   branchDeviceInsertIndex: index.optional(),
   supplyDeviceInsertIndex: index.optional(),
+  /** Taps drawn downstream of a supply-wire drop; the new device is inserted upstream of them. */
+  supplyTapsAhead: z.array(id).optional(),
   supplyFeedScope: z.enum(['shared', 'root']).optional(),
   supplyPanelInput: z.boolean().optional(),
   supplyConverterDcBranch: z.enum(['right', 'top']).optional(),
@@ -85,6 +87,8 @@ export const electricalDropTargetSchema = z.strictObject({
     })
     .optional(),
   domoticaChildDropIntent: z.enum(['replace', 'insertBefore', 'insertAfter']).optional(),
+  domoticaLegAfter: id.optional(),
+  domoticaLegOutput: index.optional(),
   converterDcConnection: z.strictObject({ converterId: id, connectionIndex: index }).optional(),
   dcBusId: id.optional(),
 }).superRefine((target, context) => {
@@ -195,9 +199,10 @@ export function checkElectricalDropTarget(
       target.branchId.startsWith(prefix) &&
       /^\d+$/.test(target.branchId.slice(prefix.length))
     ) {
-      branchIds = getStandardCircuitBranches(circuit)[
-        Number(target.branchId.slice(prefix.length))
-      ]?.map((endpoint) => endpoint.id)
+      const index = Number(target.branchId.slice(prefix.length))
+      // An empty riser row is rendered but is not a standard branch: the index then counts the stored rows.
+      branchIds = getStandardCircuitBranches(circuit)[index]?.map((endpoint) => endpoint.id) ??
+        (circuit.branches?.[index]?.endpointIds.length === 0 ? [] : undefined)
     } else {
       branchIds = circuit.branches?.find((branch) => branch.id === target.branchId)?.endpointIds
     }

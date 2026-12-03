@@ -1,12 +1,16 @@
 import type { Circuit, Panel } from '@/types/schema'
 import {
+  PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION,
   PROJECT_V2_FORK_SCHEMA_VERSION,
+  PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION,
   PROJECT_V2_RISER_SCHEMA_VERSION,
   PROJECT_V2_SCHEMA_VERSION,
   type ProjectV2,
   type ProjectV2SchemaVersion,
 } from '@/types/projectV2'
 import { isSupplyTapsPanel } from '@/lib/supplyTaps/virtualPanel'
+import { hasRiserCircuitMidTrunkDevice } from '@/lib/eendraad/trunkDeviceStems'
+import { isDrawnHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 
 /**
  * Current schema versions, oldest first. A document is written at the lowest version whose readers
@@ -16,6 +20,8 @@ export const CURRENT_PROJECT_V2_SCHEMA_VERSIONS: readonly ProjectV2SchemaVersion
   PROJECT_V2_SCHEMA_VERSION,
   PROJECT_V2_FORK_SCHEMA_VERSION,
   PROJECT_V2_RISER_SCHEMA_VERSION,
+  PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION,
+  PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION,
 ]
 
 export function isCurrentProjectV2SchemaVersion(value: unknown): value is ProjectV2SchemaVersion {
@@ -33,14 +39,26 @@ export function maxSchemaVersion<T extends string | undefined>(a: T, b: T): T {
 
 const HIGHEST_RANK = CURRENT_PROJECT_V2_SCHEMA_VERSIONS.length - 1
 
+const RISER_RANK = 2
+const RISER_DEVICE_RANK = 3
+const BACKUP_TAP_RANK = 4
+
 function circuitRequiredRank(circuit: Circuit): number {
-  if (circuit.sectionWireOverrides?.some((entry) => (entry.riserStem ?? 0) > 0)) return 2
-  let required = 0
+  // A fuse or breaker on a domotica output (an endpoint with `protectionProps`): an older reader would draw it as a load.
+  // The same for a leg after a junction on an output: an older reader would draw it in series.
+  if (circuit.endpoints.some((endpoint) => endpoint.protectionProps || endpoint.domoticaChildProps?.fork)) return RISER_DEVICE_RANK
+  // A module nested under a horizontal module (any depth): an older reader refuses or garbles that drawing.
+  if (circuit.endpoints.some((endpoint) => endpoint.symbol === 'domotica' && endpoint.domoticaChildProps &&
+    isDrawnHorizontalDomotica(endpoint, circuit.endpoints))) return RISER_DEVICE_RANK
+  let required = circuit.sectionWireOverrides?.some((entry) => (entry.riserStem ?? 0) > 0) ? RISER_RANK : 0
   for (const branch of circuit.branches ?? []) {
-    if ((branch.stem ?? 0) > 0) return 2
-    if (branch.forkFrom || branch.keepEmpty) required = 1
+    if ((branch.stem ?? 0) > 0) required = Math.max(required, RISER_RANK)
+    else if (branch.forkFrom || branch.keepEmpty) required = Math.max(required, 1)
   }
-  return required
+  // Forks or risers on a circuit with a domotica module: a reader up to 2.5.0 treats such a circuit as unsupported.
+  if (required >= 1 && circuit.endpoints.some((endpoint) => endpoint.symbol === 'domotica')) return RISER_DEVICE_RANK
+  // Risers plus a device between rows (or on a riser): a 2.5.0 reader would draw it on the shared part.
+  return required >= RISER_RANK && hasRiserCircuitMidTrunkDevice(circuit) ? RISER_DEVICE_RANK : required
 }
 
 /** The lowest current schema version whose readers understand everything in `project`. */
@@ -49,7 +67,11 @@ export function getRequiredSchemaVersion(project: ProjectV2): ProjectV2SchemaVer
   const pending: Panel[] = [...(project.disciplines.electrical?.panels ?? [])]
   for (let index = 0; index < pending.length; index++) {
     const panel = pending[index]!
-    if (isSupplyTapsPanel(panel)) return CURRENT_PROJECT_V2_SCHEMA_VERSIONS[HIGHEST_RANK]!
+    if (isSupplyTapsPanel(panel)) {
+      const taps = [...panel.protections, ...panel.circuits]
+      const onBackup = taps.some((item) => item.supplyTap?.leg === 'converter-backup')
+      required = Math.max(required, onBackup ? BACKUP_TAP_RANK : RISER_RANK)
+    }
     for (const circuit of panel.circuits) required = Math.max(required, circuitRequiredRank(circuit))
     for (const protection of panel.protections) {
       for (const circuit of protection.circuits ?? []) required = Math.max(required, circuitRequiredRank(circuit))

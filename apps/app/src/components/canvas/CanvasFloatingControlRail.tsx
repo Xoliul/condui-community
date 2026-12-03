@@ -7,6 +7,7 @@ import {
 } from 'react'
 import { useCanvasOverlayScale } from '@/contexts/CanvasOverlayScaleContext'
 import CanvasScaledOverlay from './CanvasScaledOverlay'
+import { useCanvasViewerMode } from './CanvasViewerModeContext'
 
 const FLOATING_CONTROL_BUTTON_SIZE_PX = 48
 const FLOATING_CONTROL_GAP_PX = 8
@@ -26,6 +27,7 @@ interface CanvasFloatingControlRailProps {
   zIndex?: number
   dataCanvasOverlayAnchor?: string
   dataCanvasOverlayPosition?: string
+  hideInCanvasViewer?: boolean
 }
 
 function flattenRailChildren(children: ReactNode): ReactNode[] {
@@ -50,7 +52,9 @@ export default function CanvasFloatingControlRail({
   zIndex = 10,
   dataCanvasOverlayAnchor,
   dataCanvasOverlayPosition,
+  hideInCanvasViewer = false,
 }: CanvasFloatingControlRailProps) {
+  const isCanvasViewer = useCanvasViewerMode()
   const { height, scale } = useCanvasOverlayScale()
   const items = flattenRailChildren(children).filter(Boolean)
   const availableHeight =
@@ -80,6 +84,8 @@ export default function CanvasFloatingControlRail({
           ...sideStyle,
           top: topOffsetPx,
         }
+
+  if (hideInCanvasViewer && isCanvasViewer) return null
 
   return (
     <div

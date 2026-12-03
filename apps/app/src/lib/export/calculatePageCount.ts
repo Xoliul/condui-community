@@ -54,7 +54,8 @@ export function calculatePageCounts(
   let panel = 0
   let sitplan = 0
 
-  // Calculate sitplan pages (1 per floor)
+  // Calculate sitplan pages (1 per floor). Floors split into an overview plus detail sheets add
+  // pages that depend on the rendered scene, so they are not part of this estimate (the dialog shows it as a minimum).
   if (options.includeSitplan === true) {
     sitplan = buildSitplanExportTargets(project, options.mergePlanPages === true).length
   }

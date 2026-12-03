@@ -31,6 +31,7 @@ import { useProjectStore } from '@/stores/projectStore'
 import { editProperties } from '@/handlers/properties/editProperties'
 import { DomoticaLayoutField } from './DomoticaLayoutField'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
+import { DOMOTICA_MAX_OUTPUTS } from '@/lib/eendraad/projectElectricalDomain'
 import { labelClass, selectClass, visibilityToggleClass } from '../shared/propertiesSharedUtils'
 import type { TFunction } from 'i18next'
 import { CERTIFICATION_LISTING_VISIBILITY_KEY } from '@/lib/certificationLabels'
@@ -343,7 +344,7 @@ export function DomoticaEndpointFields({
   const getEndpointById = useProjectStore((state) => state.getEndpointById)
   const findCircuitForEndpoint = useProjectStore((state) => state.findCircuitForEndpoint)
   const dom = endpoint.domoticaProps || {}
-  const endpointCount = Math.max(1, Math.min(20, Math.trunc(dom.endpointCount ?? 1)))
+  const endpointCount = Math.max(1, Math.min(DOMOTICA_MAX_OUTPUTS, Math.trunc(dom.endpointCount ?? 1)))
   const mainDeviceType = dom.mainDeviceType ?? 'none'
   const horizontal = isHorizontalDomotica(endpoint)
   const mainSwitchSymbol = (dom.mainSwitchSymbol as SymbolKey | undefined) ?? 'switch'
@@ -651,8 +652,7 @@ export function DomoticaEndpointFields({
         </label>
         <input
           type="number"
-          min={1}
-          max={20}
+          min={1} max={DOMOTICA_MAX_OUTPUTS}
           value={endpointCount}
           onChange={(e) => syncChildCounts({ endpointCount: Number(e.target.value || 1) })}
           className={selectClass}

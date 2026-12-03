@@ -3,6 +3,7 @@ import type { AcLinePhase, CircuitPhaseAssignment, EnergyConversionDeviceProps, 
 import { getProjectElectricalInstallation, getProjectElectricalPanels, selectProjectSupplyAssemblies } from '@/lib/projectV2/electrical'
 import { getEffectiveCircuitPhaseState } from '@/lib/wires/phaseAssignment'
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
+import { circuitHasRootStems, getTrunkDeviceStem, getTrunkRowLocations, isSharedTrunkDevice } from '@/lib/eendraad/trunkDeviceStems'
 import { resolvePanelSupplyLinkForPanelInPanels } from '@/lib/eendraad/panelSupplyLink'
 import { isOvercurrentProtectionType } from '@/lib/protectionKind'
 import { getPrimaryPanelBusSectionId } from '@/lib/panel/panelBusSections'
@@ -185,12 +186,15 @@ export function assessRcdOverload(context: CheckContext): RcdOverloadAssessment[
         connect(at, split.input)
         at = split.output
       }
+      // One cable (the whole circuit, or a stem of a circuit with risers): its devices in order, its rows hanging at the node they reach.
+      const walk = (start: number, devices: TrunkDevice[], rows: Array<{ index: number; local: number }>) => {
+      let at = start
       let nextDevice = 0
       let dcSide = false
-      for (let branchIndex = 0; branchIndex < Math.max(1, branches.length); branchIndex += 1) {
+      for (const { index: branchIndex, local } of rows) {
         if (dcSide) break
-        while (nextDevice < trunk.length && trunk[nextDevice]!.trunkPosition <= branchIndex) {
-          const device = trunk[nextDevice++]!
+        while (nextDevice < devices.length && devices[nextDevice]!.trunkPosition <= local) {
+          const device = devices[nextDevice++]!
           if (device.type === 'conversion' && device.symbol === 'inverter') {
             const acAssignment = resolveAcAssignment(device.conversionProps?.acPhaseAssignment, assignment)
             const sourcePhases = linePhases(acAssignment, circuitPhases)
@@ -222,10 +226,22 @@ export function assessRcdOverload(context: CheckContext): RcdOverloadAssessment[
             if (!sourcePhases.includes(phase)) continue
             const knownPhase = phases.length === 1 || (acAssignment != null && acAssignment.kind !== 'inherit' && acAssignment.phases.length > 0)
             addSource(at, inverterCurrent(endpoint.energyConversionProps, sourcePhases.length, installation?.nominalVoltage), knownPhase)
-          } else if (!['domotica', 'junction_box', 'junction_panel', 'terminal_strip', 'contact', 'switch_impulse'].includes(endpoint.symbol ?? '') && endpoint.type !== 'switch') {
+          } else if (!['domotica', 'junction_box', 'junction_panel', 'terminal_strip', 'contact', 'switch_impulse', 'mcb', 'fuse'].includes(endpoint.symbol ?? '') && endpoint.type !== 'switch') {
             nodes[at]!.values[3] = Infinity
             nodes[at]!.values[4] = Infinity
           }
+        }
+      }
+      return at
+      }
+      if (!circuitHasRootStems(circuit)) walk(at, trunk, Array.from({ length: Math.max(1, branches.length) }, (_, index) => ({ index, local: index })))
+      else {
+        // Each stem is its own cable: the shared part first, then every stem's devices (its converter) and rows from the node after it.
+        const locations = getTrunkRowLocations(circuit)
+        const atShared = walk(at, trunk.filter(isSharedTrunkDevice), [{ index: -1, local: 0 }])
+        for (const stem of new Set([0, ...[...locations.values()].map((location) => location.stem)])) {
+          const rows = (circuit.branches ?? []).flatMap((branch, index) => locations.get(branch.id)?.stem === stem && !branch.forkFrom ? [{ index, local: locations.get(branch.id)!.index }] : [])
+          walk(atShared, trunk.filter((device) => !isSharedTrunkDevice(device) && getTrunkDeviceStem(device) === stem), rows.length ? rows : [{ index: -1, local: 0 }])
         }
       }
     }

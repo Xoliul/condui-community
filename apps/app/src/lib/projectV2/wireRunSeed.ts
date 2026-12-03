@@ -1,4 +1,5 @@
 import { circuitWireNodeKind } from '@/lib/wires/circuitWireIdentity'
+import { controlCableConductors, isControlCable } from '@/lib/wires/controlCableCores'
 import { getBranchStem } from '@/lib/wires/riserStems'
 import { withConductorIds } from '@/lib/wires/conductorIdentity'
 import type { CableSpec, Circuit, Panel } from '@/types/schema'
@@ -275,6 +276,7 @@ function anchorForSectionOverride(
  * `conductorsOverridden` unset so phase reconciliation can refine it.
  */
 export function deriveSeedConductors(cable: CableSpec): WireConductor[] {
+  if (isControlCable(cable.kind)) return controlCableConductors(cable)
   const total = Math.max(0, Math.floor(cable.conductors || 0))
   const pe = cable.hasPE ? 1 : 0
   const active = Math.max(0, total - pe)

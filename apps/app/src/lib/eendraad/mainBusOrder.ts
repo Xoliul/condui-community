@@ -331,7 +331,7 @@ export function protectionDeviceToSubPanelIncomingTrunkDevice(
     sensitivityMa: protection.sensitivityMa ?? defaults.sensitivityMa,
     residualCurrentType: protection.residualCurrentType ?? defaults.residualCurrentType,
     selective: protection.selective,
-    superImmunized: protection.superImmunized,
+    superImmunized: protection.superImmunized, arcFaultDetection: protection.arcFaultDetection,
     breakingCapacityKa: protection.breakingCapacityKa ?? defaults.breakingCapacityKa,
     breakingCapacityOption: protection.breakingCapacityOption ?? defaults.breakingCapacityOption,
     polesConfig: protection.polesConfig ?? defaults.polesConfig,

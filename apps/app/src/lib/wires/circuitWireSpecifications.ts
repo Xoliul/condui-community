@@ -1,3 +1,4 @@
+import { circuitHasRootStems, compareTrunkDevicesAlongFeed, createTrunkFeedResolver, getTrunkDevicePath, getTrunkDeviceStems } from '@/lib/eendraad/trunkDeviceStems'
 import type { CableSpec, Circuit, Panel, WireSegment } from '@/types/schema'
 import type { WireRun } from '@/types/projectV2'
 import { deriveWireAnchorKey, fromWireRunRoute, toWireRunRoute } from '@/lib/projectV2/wireRuns'
@@ -52,14 +53,16 @@ export function circuitWireSpecifications(
       if (domains.get(`${circuit.id}:${from}`) !== domains.get(`${circuit.id}:${to}`)) return
       parents.set(anchor(to), anchor(from))
     }
-    const trunks = [...(circuit.trunkDevices ?? [])].sort((a, b) => a.trunkPosition - b.trunkPosition)
+    const trunks = [...(circuit.trunkDevices ?? [])].sort((a, b) => compareTrunkDevicesAlongFeed(a, b, circuitHasRootStems(circuit)))
+    const feedsBranch = createTrunkFeedResolver(circuit)
     const forks = circuit.branches?.some((branch) => branch.forkFrom)
       ? resolveOneWireBranchTopology({ ...circuit, branches: circuit.branches }) : null
-    trunks.forEach((device, index) => connect(trunks[index - 1]?.id, device.id))
+    // Each stem's cable passes the shared part, then its own devices; the shared part is connected once.
+    for (const stem of getTrunkDeviceStems(circuit)) getTrunkDevicePath(circuit, stem).forEach((device, index, path) => connect(path[index - 1]?.id, device.id))
     const branches = getCircuitBranches(circuit)
     branches.forEach((endpoints, branchIndex) => {
       const branch = circuit.branches?.[branchIndex]
-      let previous = branch?.dcBusId ?? trunks.filter((device) => device.trunkPosition <= branchIndex).at(-1)?.id
+      let previous = branch?.dcBusId ?? trunks.filter((device) => feedsBranch(device, branchIndex)).at(-1)?.id
       const feed = branch ? forks?.byBranchId.get(branch.id)?.feed : undefined
       if (feed?.kind === 'unresolved') return
       if (feed?.kind === 'endpoint') previous = feed.endpointId

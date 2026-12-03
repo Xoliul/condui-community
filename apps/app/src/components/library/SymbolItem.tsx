@@ -459,6 +459,8 @@ function SymbolItem({
       <div
         ref={itemRef}
         data-testid={`library-symbol-${getLibraryEntryKey(symbol)}`}
+        data-help-topic="librarySymbol"
+        data-help-symbol={symbol.id}
         role="button"
         tabIndex={0}
         aria-pressed={isArmed}

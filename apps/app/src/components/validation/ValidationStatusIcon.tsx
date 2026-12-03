@@ -13,7 +13,7 @@ import { queryOneWireSegments } from '@/lib/projectV2/annotations'
 import { getProjectElectricalInstallation, getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { logger } from '@/lib/logger'
 import { cancelActiveValidationWorker } from '@/lib/validation/validationWorkerClient'
-import { getValidationJurisdiction } from '@/lib/validation/core/jurisdiction'
+import { hasValidationRules } from '@/lib/validation/core/jurisdiction'
 import { useCanValidateCurrentProject } from '@/hooks/useCanValidateCurrentProject'
 
 type IdleDeadlineLike = { didTimeout: boolean; timeRemaining: () => number }
@@ -115,9 +115,9 @@ function ValidationStatusIcon() {
   const toggleValidationWindow = useUIStore((state) => state.toggleValidationWindow)
   const validationDisabledOutsideBelgium =
     currentProject != null &&
-    getValidationJurisdiction(
+    !hasValidationRules(
       getProjectElectricalInstallation(currentProject)?.address.country
-    ) !== 'BE'
+    )
 
   // Signature generation walks the canonical electrical graph. Keep it out of the
   // input event that mutated that graph; validation itself is already idle-scheduled.
@@ -356,6 +356,7 @@ function ValidationStatusIcon() {
       type="button"
       onClick={handleClick}
       onMouseUp={blurTriggerButton}
+      data-help-topic="validation"
       className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md transition-colors ${
         validationWindowOpen
           ? 'bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300'

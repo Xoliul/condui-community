@@ -33,9 +33,9 @@
     "rejected": "Cette modification ne peut pas préserver la structure des branches."
   },
   "findPanel": {
-    "title": "Rechercher un tableau",
-    "placeholder": "Rechercher des tableaux…",
-    "empty": "Aucun tableau trouvé",
+    "title": "Rechercher",
+    "placeholder": "Rechercher des tableaux ou des composants…",
+    "empty": "Aucun tableau ni composant trouvé",
     "oneWire": "Schéma unifilaire",
     "panelView": "Disposition du tableau",
     "planView": "Plan de position",
@@ -165,7 +165,9 @@
   "terminalStrip": {
     "pin": "Numéro de borne",
     "circuitConflict": "{{label}} est attribué à plusieurs circuits.",
-    "circuitConflictRemediation": "Utilisez un numéro de borne distinct pour chaque circuit."
+    "circuitConflictRemediation": "Utilisez un numéro de borne distinct pour chaque circuit.",
+    "component": "Bornier",
+    "pinCount": "Nombre de bornes"
   },
   "appUpdate": {
     "banner": "Une nouvelle version de l’application est disponible.",
@@ -215,7 +217,16 @@
     "confirm": "Confirmer",
     "moreActions": "Plus d'actions",
     "none": "Aucun",
-    "mixed": "Mixte"
+    "mixed": "Mixte",
+    "hide": "Masquer sur le schéma",
+    "show": "Afficher sur le schéma",
+    "label": "Libellé",
+    "loading": "Chargement...",
+    "name": "Nom",
+    "no": "Non",
+    "noResults": "Aucun résultat",
+    "saving": "Enregistrement...",
+    "select": "Sélectionner"
   },
   "home": {
     "footerCopyright": "© {{year}} {{brand}}",
@@ -265,6 +276,10 @@
       "used_few": "{{used}} sur {{count}} projets cloud gratuits utilisés",
       "used_many": "{{used}} sur {{count}} projets cloud gratuits utilisés",
       "blocked": "Projet cloud gratuit à nouveau disponible le {{date}}"
+    },
+    "cloudSessionRequired": {
+      "title": "Session cloud indisponible",
+      "body": "Vos projets locaux n'ont pas pu être copiés vers le cloud, car votre session est absente ou a expiré. Reconnectez-vous et réessayez."
     }
   },
   "dialog": {
@@ -333,6 +348,8 @@
     "joinRisers": "Regrouper sur un seul tronc",
     "deleteEmptyRiser": "Supprimer la colonne vide",
     "addPanelAtDomoticaOutput": "Ajouter un tableau à la sortie",
+    "addBreakerAtDomoticaOutput": "Ajouter un disjoncteur à la sortie",
+    "addFuseAtDomoticaOutput": "Ajouter un fusible à la sortie",
     "addSupplyTransformer": "Ajouter un transformateur d’alimentation",
     "placeholder": "Rechercher une commande",
     "empty": "Aucune commande trouvée",
@@ -871,7 +888,7 @@
     "createFirst": "Créer votre premier projet",
     "deleteConfirmTitle": "Supprimer {{name}} ?",
     "deleteConfirmMessage": "Êtes-vous sûr de vouloir supprimer {{name}} ? Cette action ne peut pas être annulée.",
-    "deleteConfirmCooldown": "Vous pourrez créer un nouveau projet cloud à partir du {{date}}.",
+    "deleteConfirmCooldown": "La suppression de ce projet bloquera votre espace cloud gratuit jusqu’au {{date}}. Vous ne pourrez transférer ce projet ni un autre projet gratuit vers le cloud avant cette date.",
     "deleteConfirmIrreversible": "La suppression est irréversible.",
     "importDownloaded": "Importer un projet téléchargé",
     "importDownloadedInvalidFile": "Sélectionnez un export de projet .zip ou .pdf.",
@@ -903,6 +920,28 @@
     "openExampleProject": "Ouvrir le projet d'exemple",
     "exampleTitle": "Essayer un projet d'exemple",
     "exampleDescription": "Voyez a quoi ressemble un projet termine.",
+    "examples": {
+      "demo": {
+        "title": "Maison familiale",
+        "description": "Maison unifamiliale avec schéma unifilaire et plan."
+      },
+      "demo_backup": {
+        "title": "Alimentation de secours",
+        "description": "Maison raccordée au réseau avec onduleur et batterie de secours."
+      },
+      "demo_offgrid": {
+        "title": "Hors réseau",
+        "description": "Panneaux solaires, batterie et onduleur sans raccordement au réseau."
+      },
+      "demo_domotica": {
+        "title": "Villa connectée",
+        "description": "Éclairage KNX et DALI, volets, pool house, solaire et borne de recharge."
+      },
+      "demo_industrial": {
+        "title": "Atelier",
+        "description": "Atelier de menuiserie triphasé avec machines et bureau."
+      }
+    },
     "view": "Consulter",
     "create": "Créer le projet",
     "download": "Télécharger le projet",
@@ -935,7 +974,8 @@
       "overwrite": "Garder ma version"
     },
     "serverReloaded": "Mis à jour avec des modifications enregistrées ailleurs",
-    "deleteConfirmFreeProject": "C’est votre projet cloud gratuit. Ses versions seront aussi supprimées. Vous voulez revenir à une version antérieure ? Ouvrez plutôt Versions.",
+    "deleteConfirmNotRecommended": "Nous déconseillons de supprimer votre projet cloud.",
+    "deleteConfirmFreeProject": "Tout est perdu, y compris toutes les versions. Besoin d’une version antérieure ? Utilisez Versions.",
     "versionsHint": "Vous cherchez une sauvegarde sûre ? Votre projet cloud conserve automatiquement ses versions.",
     "versionsHintDismiss": "Ne plus afficher",
     "localBadge": "Local · sans sauvegarde",
@@ -954,7 +994,14 @@
       "syncedMessage": "« {{name}} » a été importé et se trouve dans le cloud.",
       "deviceOnlyTitle": "Conservé uniquement sur cet appareil",
       "cloudFailedMessage": "Impossible d’atteindre le cloud. Le projet est sur cet appareil."
-    }
+    },
+    "demoFailedBody": "Le projet d'exemple fourni n'a pas pu être chargé. Réessayez plus tard.",
+    "demoFailedTitle": "Le projet de démonstration n'a pas pu s'ouvrir",
+    "demoOpeningBody": "Chargement de l'exemple directement en mode démo.",
+    "demoOpeningTitle": "Ouverture du projet de démonstration",
+    "notFound": "Aucun projet chargé",
+    "renameHint": "Double-cliquez pour renommer",
+    "template": "Modèle"
   },
   "infoBlock": {
     "drawingSettings": "Dessin du projet",
@@ -1005,7 +1052,11 @@
     "lineToNeutral": "Phase-Neutre (V)",
     "lineToLine": "Phase-Phase (V)",
     "notes": "Notes",
-    "earthResistance": "Résistance de dispersion"
+    "earthResistance": "Résistance de dispersion",
+    "countryGermany": "Allemagne",
+    "notFound": "Installation introuvable",
+    "openInGoogleMaps": "Ouvrir dans Google Maps",
+    "streetPlaceholder": "Rue et numéro"
   },
   "panels": {
     "title": "Tableaux",
@@ -1049,7 +1100,8 @@
     "diagramEarthingSystemGrid": "Schéma de liaison à la terre (réseau) : {{earthing}}",
     "diagramEarthingSystemBackup": "Schéma de liaison à la terre (secours) : {{earthing}}",
     "expectedShortCircuit": "Courant de court-circuit max. présumé",
-    "diagramShortCircuit": "Ik max : {{ka}} kA"
+    "diagramShortCircuit": "Ik max : {{ka}} kA",
+    "notFound": "Tableau introuvable"
   },
   "panel": {
     "deleteConfirmTitle": "Supprimer le(s) tableau(x) ?",
@@ -1104,7 +1156,10 @@
     "deleteLinkedPanelMessage": "Tableau relié : {{panelNames}}",
     "deleteLinkedPanelAction": "Supprimer aussi le tableau",
     "deleteProtectionAction": "Supprimer seulement la protection",
-    "labelTextHint": "Texte court pour l'étiquette du tableau ; remplace les notes sur l'étiquette."
+    "labelTextHint": "Texte court pour l'étiquette du tableau ; remplace les notes sur l'étiquette.",
+    "arcFaultDetection": "Détection d’arc (AFDD)",
+    "label": "Libellé",
+    "notFound": "Dispositif de protection introuvable"
   },
   "circuits": {
     "title": "Circuits",
@@ -1143,7 +1198,8 @@
     "notesShow": "Afficher sur le schéma",
     "notesVertical": "Dessiner les notes verticalement",
     "notesHorizontal": "Dessiner les notes horizontalement",
-    "notesHint": "Ce que ce circuit alimente, affiché sur le schéma unifilaire."
+    "notesHint": "Ce que ce circuit alimente, affiché sur le schéma unifilaire.",
+    "notFound": "Circuit introuvable"
   },
   "planDrop": {
     "dialogTitle": "Ajouter au circuit",
@@ -1363,8 +1419,11 @@
       "layout_horizontal": "Horizontal",
       "bodyDefault": "Domotique",
       "labelText": "Texte d'étiquette",
+      "layout_locked": "Fixe : tous les modules du circuit ont la même disposition",
       "layout_horizontal_blocked_last": "Doit être le dernier du circuit",
       "layout_horizontal_blocked_nested": "Contient des modules",
+      "layout_horizontal_blocked_nested_last": "Un module sur une sortie doit être le dernier de sa ligne",
+      "layout_horizontal_blocked_legs": "Comporte des dérivations sur une sortie",
       "layout_horizontal_blocked_supply": "Pas côté alimentation",
       "control_programmed": "Programmé",
       "control_wireless": "Sans fil",
@@ -1406,7 +1465,8 @@
       "brand": "Marque",
       "model": "Modèle",
       "serialNumber": "Numéro de série",
-      "power": "Puissance"
+      "power": "Puissance",
+      "title": "Détails de l'appareil"
     },
     "energyConversion": {
       "groupTitle": "Conversion d'énergie"
@@ -1425,14 +1485,22 @@
       "safety_open_short": "Ouvert",
       "shortCircuitProtected": "À l'épreuve des courts-circuits",
       "protective": "Transformateur de protection",
-      "overlayLabel": "Libellé du transformateur (overlay)"
+      "overlayLabel": "Libellé du transformateur (overlay)",
+      "overlayLabelPlaceholder": "Libellé court dessiné sur le symbole"
     },
     "conversion": {
       "pMaxPrimary": "Pmax U prim (VA)",
       "pMaxSecondary": "Pmax U sec (VA)",
       "dcOutputVoltage": "Sortie DC (V)",
       "dcInputMinVoltage": "Entrée DC min (V)"
-    }
+    },
+    "socketRating": "Calibre",
+    "accumulating": "À accumulation",
+    "notFound": "Point terminal introuvable",
+    "switchPoles4": "4 pôles",
+    "switchVerklikkerlamp": "Témoin lumineux",
+    "waterproof": "Étanche",
+    "withFan": "Avec ventilateur"
   },
   "frames": {
     "title": "Cadre",
@@ -1569,13 +1637,22 @@
     "labelAlignCenter": "Centrer",
     "labelAlignRight": "Aligner à droite",
     "labelAlignJustify": "Répartir le texte",
-    "panelLayout": "Disposition du tableau"
+    "panelLayout": "Disposition du tableau",
+    "autoArrangeVisibleConfirm": "Cela remplacera entièrement la disposition actuelle des tableaux visibles. Continuer ?",
+    "rewirePickTarget": "Sélectionnez le module cible"
   },
   "panelRelationOverview": "Vue d’ensemble des relations entre tableaux",
   "panelFilter": {
     "title": "Filtre tableau",
     "allPanels": "Tous les tableaux",
     "syncWithPanelView": "Synchroniser avec la vue Tableau"
+  },
+  "mcpViewer": {
+    "openInCondui": "Ouvrir dans Condui",
+    "loading": "Chargement du projet…",
+    "loadFailed": "Impossible de charger le projet",
+    "fullscreen": "Plein écran",
+    "exitFullscreen": "Quitter le plein écran"
   },
   "canvas": {
     "detachView": "Détacher la vue",
@@ -1690,7 +1767,11 @@
         "terminalNumberingCable": "Par câble",
         "terminalFormat": "Format"
       }
-    }
+    },
+    "maximizeView": "Agrandir la vue",
+    "restoreView": "Restaurer la disposition",
+    "selectPathItem": "Sélectionner {{type}}",
+    "selectionPath": "Chemin de sélection"
   },
   "planImport": {
     "collabTooLarge": "Ce plan est trop volumineux pour l’édition collaborative. Essayez une image plus petite ou importez moins de pages à la fois.",
@@ -1786,6 +1867,11 @@
     "grayscalePreview": "Aperçu niveaux de gris"
   },
   "wallScan": {
+    "start": "Scanner les murs",
+    "startTooltip": "Détecter les murs depuis l'image du plan",
+    "confirmTitle": "Scanner les murs ?",
+    "confirmMessage": "Trouve murs, portes, fenêtres et escaliers. Aperçu avant de valider.",
+    "confirmStart": "Lancer le scan",
     "scanning": "Reconnaissance des murs…",
     "found_one": "{{count}} mur trouvé",
     "found_few": "{{count}} murs trouvés",
@@ -1818,7 +1904,8 @@
       "topPairBottomWide": "Deux en haut, un en bas",
       "topWideBottomPair": "Un en haut, deux en bas",
       "grid": "Deux par deux"
-    }
+    },
+    "compactPanelSelector": "Tableau"
   },
   "floorPlanTools": {
     "drawMode": "Mode dessin",
@@ -2178,7 +2265,9 @@
       "light_sensor": "Interrupteur crépusculaire",
       "contact": "Contact",
       "domotica_horizontal": "Domotique (horizontale)"
-    }
+    },
+    "noSymbols": "Aucun symbole",
+    "symbols": "symboles"
   },
   "earthing": {
     "deleteConfirmTitle": "Retirer la mise à la terre ?"
@@ -2318,8 +2407,8 @@
       }
     },
     "title": "Validation RGIE",
-    "disabledOutsideBelgium": "Validation désactivée en dehors de la Belgique.",
-    "belgianRulesOnly": "L’application vérifie actuellement uniquement les règles RGIE pour la Belgique.",
+    "disabledOutsideBelgium": "Aucune règle de validation pour ce pays.",
+    "belgianRulesOnly": "Les contrôles existent pour la Belgique (RGIE) et, sous forme de base, pour l’Allemagne.",
     "errors": "Erreurs",
     "warnings": "Avertissements",
     "info": "Info",
@@ -2618,6 +2707,43 @@
           "message": "Données du transformateur d’alimentation incomplètes",
           "details": "Les schémas non domestiques indiquent les caractéristiques des sources, dont la puissance apparente et la tension de court-circuit d’un transformateur d’alimentation.",
           "remediation": "Sélectionnez le transformateur d’alimentation et saisissez sa puissance assignée et sa tension de court-circuit."
+        }
+      },
+      "de.vde0100.basic": {
+        "socket-rcd": {
+          "message": "Circuits de prises sans protection 30 mA",
+          "details": "Les circuits de prises jusqu’à 32 A exigent un différentiel de 30 mA au plus (DIN VDE 0100-410, 411.3.3).",
+          "remediation": "Placez un différentiel de 30 mA au plus en amont de ces circuits."
+        },
+        "lighting-rcd": {
+          "message": "Circuits d’éclairage sans protection 30 mA",
+          "details": "Les circuits d’éclairage des logements exigent un différentiel de 30 mA au plus (DIN VDE 0100-410, 411.3.4).",
+          "remediation": "Placez un différentiel de 30 mA au plus en amont de ces circuits."
+        },
+        "surge-protection": {
+          "message": "Aucune protection contre les surtensions",
+          "details": "Les installations neuves ou fortement rénovées exigent en général une protection contre les surtensions (DIN VDE 0100-443). Vérifiez si c’est le cas.",
+          "remediation": "Ajoutez un parafoudre au tableau principal ou à l’alimentation."
+        },
+        "rcd-type-ac": {
+          "message": "Différentiel de type AC",
+          "details": "Le type AC n’est pas autorisé en Allemagne (DIN VDE 0100-530, 531.3.3).",
+          "remediation": "Utilisez le type A, F ou B."
+        },
+        "minimum-section": {
+          "message": "Section de câble inférieure à 1,5 mm²",
+          "details": "Les circuits fixes en cuivre exigent au moins 1,5 mm² (DIN VDE 0100-520).",
+          "remediation": "Utilisez une section d’au moins 1,5 mm²."
+        },
+        "ev-residual-protection": {
+          "message": "Point de recharge sans protection contre les défauts continus",
+          "details": "Un point de recharge exige son propre différentiel, au moins de type A et 30 mA, avec détection de courant continu ou type B (DIN VDE 0100-722).",
+          "remediation": "Utilisez le type B, ou le type A avec détection intégrée à la borne."
+        },
+        "ev-dedicated-circuit": {
+          "message": "Point de recharge sur un circuit partagé",
+          "details": "Chaque point de recharge exige son propre circuit (DIN VDE 0100-722).",
+          "remediation": "Déplacez les autres charges vers un autre circuit."
         }
       }
     },
@@ -3033,7 +3159,18 @@
       "AREI": {
         "code": "RGIE",
         "title": "Règlement Général sur les Installations Électriques"
+      },
+      "VDE": {
+        "code": "DIN VDE",
+        "title": "Normes électriques allemandes"
       }
+    },
+    "basicChecksOnly": "Contrôles de base uniquement : protections, section minimale et recharge. Pas une vérification DIN VDE.",
+    "titleGermany": "Validation DIN VDE",
+    "infos": "info(s)",
+    "labels": {
+      "unnamedCircuit": "[circuit sans nom]",
+      "unnamedProtection": "[protection sans nom]"
     }
   },
   "placement": {
@@ -3053,6 +3190,10 @@
   },
   "export": {
     "notForInspection": "Pas pour le contrôle",
+    "sitplanSheetPage": "{{sheet}} → p. {{page}}",
+    "sitplanPageOnly": "p. {{page}}",
+    "sitplanPanelLine": "Tableau : {{name}}",
+    "sitplanBuilding": "Bâtiment {{n}}",
     "dialog": {
       "title": "Exporter en PDF",
       "selectCanvases": "Sélectionner les canevas à exporter",
@@ -3063,7 +3204,9 @@
       "sitplan": "Sitplan (Plan d'étage)",
       "sitplanShort": "Plan",
       "mergePlanPages": "Fusionner les plans par niveau",
+      "mergePlanPagesPerBuilding": "Fusionner les tableaux par bâtiment",
       "mergePlanPagesWarning": "Libellés en double détectés ; les pages fusionnées peuvent prêter à confusion.",
+      "splitLargePlans": "Diviser les grands plans",
       "options": "Options",
       "theme": "Thème",
       "themeLight": "Clair",
@@ -3073,6 +3216,7 @@
       "pagesForPanel": "{{count}} pages pour tableau",
       "pagesForSitplan": "{{count}} pages pour sitplan",
       "totalPages": "Total : {{count}} pages",
+      "symbolsSmall": "{{board}} : symboles {{size}} mm",
       "total": "Total",
       "editablePremiumTooltip": "Déverrouillez ce projet ou passez à Premium pour intégrer les données de projet modifiables.",
       "installDates": "Inclure les dates d'installation",
@@ -3264,7 +3408,8 @@
     "deleteConfirmMessage": "Voulez-vous vraiment supprimer {{name}} ? Les placements sur cet étage seront déplacés vers un autre étage. Cette action est irréversible.",
     "cannotDeleteLast": "Au moins un étage doit rester.",
     "referenceOverlayShow": "Afficher cet étage en surcouche discrète pendant le dessin sur un autre étage",
-    "referenceOverlayHide": "Masquer la surcouche pour cet étage"
+    "referenceOverlayHide": "Masquer la surcouche pour cet étage",
+    "reorder": "Réorganiser l'étage"
   },
   "hiddenItemsDialog": {
     "description": "Sélectionnez un ou plusieurs éléments à afficher de nouveau sur le plan.",
@@ -3386,7 +3531,10 @@
     "lengthFromPlan": "Estimée selon le plan",
     "calibratePlan": "Définissez l’échelle du plan pour estimer les longueurs",
     "lengthEstimateStale": "Plan modifié. Vérifiez cette longueur.",
-    "useLengthEstimate": "Utiliser ≈ {{value}} m"
+    "useLengthEstimate": "Utiliser ≈ {{value}} m",
+    "hideDomainChangeLabel": "Masquer le libellé de changement de domaine",
+    "showDomainChangeLabel": "Afficher le libellé de changement de domaine",
+    "showLabel": "Afficher l'étiquette du fil"
   },
   "plan": {
     "doorProperties": "Porte",
@@ -3421,7 +3569,8 @@
     "labelPlaceholder": "Nom (même nom = même tableau sur le sitplan)",
     "pickExisting": "Choisir un existant…",
     "noExisting": "Aucun nom existant",
-    "labelHelp": "Même nom sur plusieurs symboles = un tableau sur le sitplan. Changez le nom pour ajouter un second tableau."
+    "labelHelp": "Même nom sur plusieurs symboles = un tableau sur le sitplan. Changez le nom pour ajouter un second tableau.",
+    "unlink": "Dissociez ce coffret de raccordement pour lui donner son propre tableau sur le plan de situation."
   },
   "ground": {
     "trunkDevice": "Appareil sur fil de terre"
@@ -3929,6 +4078,17 @@
     "downloadPdf": "Télécharger en PDF"
   },
   "junctionEditor": {
+    "coreRoles": "Fonctions des conducteurs",
+    "coreOutput": "Sortie",
+    "coreRole": {
+      "ctrl": "Commande",
+      "Lsw": "Commuté",
+      "N": "Neutre",
+      "L1": "Phase L1",
+      "L2": "Phase L2",
+      "L3": "Phase L3",
+      "spare": "Réserve"
+    },
     "openEditor": "Ouvrir l’éditeur",
     "panelTitle": "Éditeur de raccordements",
     "cables": "Câbles",
@@ -4238,7 +4398,146 @@
     "unavailable": "Cette armoire n'est pas disponible.",
     "createFailed": "Le projet n'a pas pu être créé.",
     "previewTitle": "Aperçu de l'armoire",
+    "previewLoading": "Chargement de l’aperçu",
+    "previewFailed": "L’aperçu n’a pas pu s’ouvrir",
     "intro": "Vous avez acheté cette armoire chez <partner>{{partner}}</partner>.",
     "introBody": "Créez gratuitement le schéma unifilaire de votre habitation avec <condui>Condui</condui> : l'armoire câblée est déjà dessinée, vous ne partez pas d'une page blanche."
+  },
+  "help": {
+    "button": "Aide",
+    "searchAliases": "aide guide tutoriel vidéo documentation",
+    "title": "Aide",
+    "pick": "Cliquez là où vous bloquez",
+    "pickAgain": "Choisir autre chose",
+    "pickingStatus": "Mode aide : cliquez là où vous bloquez",
+    "propertiesOf": "Propriétés : {{name}}",
+    "aboutSymbol": "À propos de ce symbole : {{name}}",
+    "back": "Retour",
+    "with": "Aide : {{topic}}",
+    "watchVideo": "Regarder la vidéo",
+    "rules": "Règles (AREI)",
+    "topics": {
+      "librarySymbol": "Symbole de la bibliothèque",
+      "versions": "Versions",
+      "sharing": "Partage et QR",
+      "storage": "Projets locaux et cloud",
+      "importFiles": "Importer",
+      "settings": "Paramètres et raccourcis",
+      "undo": "Annuler et rétablir",
+      "canvases": "Vues et zoom",
+      "planWiring": "Câblage sur le plan",
+      "planImage": "Image du plan et échelle",
+      "floors": "Étages",
+      "labelMode": "Mode étiquettes",
+      "panelArrange": "Organiser le tableau",
+      "rewire": "Recâblage",
+      "installDates": "Dates d’installation",
+      "naming": "Nommage automatique",
+      "domotica": "Domotique",
+      "projectDetails": "Détails du projet",
+      "installationDetails": "Détails de l’installation",
+      "cables": "Câbles et fils",
+      "wallProperties": "Murs, portes et escaliers",
+      "supplyAssembly": "Ensemble d’alimentation",
+      "supplyDevice": "Composant d’alimentation",
+      "board": "Tableau de distribution",
+      "protection": "Protection",
+      "point": "Prise, éclairage ou appareil",
+      "wireDevice": "Appareil sur un circuit",
+      "menu": "Barre supérieure et export",
+      "library": "Bibliothèque de symboles",
+      "properties": "Propriétés",
+      "oneWire": "Schéma unifilaire",
+      "plan": "Plan de position",
+      "panel": "Disposition du tableau",
+      "documents": "Documents",
+      "validation": "Avertissements et contrôles",
+      "tally": "Liste du matériel",
+      "comments": "Commentaires",
+      "quickPlacer": "Placement rapide",
+      "importPlan": "Importer un plan",
+      "drawPlan": "Dessiner un plan",
+      "labels": "Étiquettes",
+      "exportPdf": "Exporter en PDF",
+      "validationIssue": "Message de validation"
+    },
+    "arei": {
+      "symbols": "Tous les symboles expliqués",
+      "protection": "Appareils de protection",
+      "wiring": "Câbles et câblage",
+      "supply": "Solaire, batteries et bornes de recharge",
+      "issues": "Règles courantes expliquées"
+    },
+    "docs": {
+      "labelMode": "Mode étiquettes",
+      "sharing": "Partage et QR",
+      "storage": "Local ou cloud",
+      "importFiles": "Formats d'importation",
+      "createProject": "Créer un projet",
+      "domotica": "Domotique et adresses",
+      "library": "Bibliothèque de symboles",
+      "placeSymbols": "Placer des symboles",
+      "quickPlacer": "PlaceRapide",
+      "oneWire": "Unifilaire",
+      "firstOneWire": "Premier circuit",
+      "advancedOneWire": "Unifilaire avancé",
+      "autoLabel": "Labels automatiques",
+      "supplyFrame": "Cadre d'alimentation",
+      "backupSupplies": "Secours et hors réseau",
+      "plan": "Plan",
+      "importPlan": "Importer un plan",
+      "drawPlan": "Dessiner le plan",
+      "drawMode": "Mode dessin",
+      "floors": "Gérer les étages",
+      "panel": "Tableau",
+      "rewireCabinet": "Recâbler le tableau",
+      "labelStrips": "Exporter les étiquettes de tableau",
+      "documents": "Vue des documents",
+      "properties": "Propriétés",
+      "validation": "Validation",
+      "tally": "Liste de matériel",
+      "comments": "Commentaires",
+      "pdfExport": "Export PDF",
+      "versions": "Versions",
+      "shortcuts": "Paramètres et raccourcis",
+      "installDates": "Dates d’installation"
+    },
+    "welcome": "Bienvenue dans Condui",
+    "documentation": "Documentation",
+    "videoTutorials": "Tutoriels vidéo",
+    "contactSupport": "Contacter le support",
+    "videos": {
+      "firstProject": "Votre premier projet",
+      "oneWire": "Dessiner des circuits et dérivations",
+      "placeSymbols": "Placer des symboles sur le plan",
+      "supply": "Solaire, batterie et secours",
+      "importPlan": "Importer un plan",
+      "drawPlan": "Dessiner un plan",
+      "panel": "Recâbler un tableau",
+      "labels": "Créer les étiquettes du tableau",
+      "ipad": "Dessiner sur iPad",
+      "offline": "Utiliser Condui hors ligne sur iPad"
+    },
+    "aboutRule": "La règle concernée"
+  },
+  "actions": {
+    "undo": "Annuler",
+    "redo": "Rétablir"
+  },
+  "notes": {
+    "formatting": "Mise en forme du texte",
+    "formattingHint": "Sélectionnez du texte et utilisez les boutons de mise en forme",
+    "notFound": "Note introuvable"
+  },
+  "errors": {
+    "boundary": {
+      "title": "Une erreur s'est produite",
+      "reported": "L'erreur a été signalée automatiquement. Vous pouvez recharger l'application pour continuer.",
+      "reload": "Vous pouvez recharger l'application pour continuer.",
+      "reference": "Référence : {{id}}",
+      "referenceTitle": "Référence de l'erreur",
+      "reloadButton": "Recharger l'application",
+      "communityMessage": "Rechargez l'application pour continuer. Les détails de l'erreur sont disponibles dans la console de votre navigateur."
+    }
   }
 }

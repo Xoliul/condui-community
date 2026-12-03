@@ -10,7 +10,7 @@ import { usePlanCrossFloorDrag } from '@/hooks/plan/usePlanCrossFloorDrag'
 import { usePlanFloorViewportFit } from '@/hooks/plan/usePlanFloorViewportFit'
 import { usePlanGeometrySnapping } from '@/hooks/plan/usePlanGeometrySnapping'
 import { usePlanGeometrySelection } from '@/hooks/plan/usePlanGeometrySelection'
-import { renderPlanCanvasViewRail } from './plan/renderPlanCanvasViewRail'
+import { PlanCanvasViewRail } from './plan/renderPlanCanvasViewRail'
 import { renderPlanCanvasToolRail } from './plan/renderPlanCanvasToolRail'
 import { renderPlanCanvasViewport } from './plan/renderPlanCanvasViewport'
 import { usePlanCanvasWiringModel } from '@/hooks/plan/usePlanCanvasWiringModel'
@@ -1379,7 +1379,7 @@ function PlanCanvas({ onMultiFingerSwipe, capabilities }: PlanCanvasProps = {}) 
       activeFloor,
       visiblePlacements,
       getEndpointById,
-    })
+    }, applySelection)
 
   // Floor plan keyboard shortcuts are now handled by FloorPlanMode component
 
@@ -2311,20 +2311,20 @@ function PlanCanvas({ onMultiFingerSwipe, capabilities }: PlanCanvasProps = {}) 
         )}
 
         {/* Floating right-side controls: grid, floors, visibility */}
-        {renderPlanCanvasViewRail({
-          openMenu,
-          t,
-          applyOpenMenu,
-          planView,
-          applyPlanView,
-          canEditFloorPlan,
-          i18n,
-          activeFloorId,
-          isFloorPlanMode,
-          applyActiveFloor,
-          requestFitToView,
-          activeTool,
-        })}
+        <PlanCanvasViewRail
+          openMenu={openMenu}
+          t={t}
+          applyOpenMenu={applyOpenMenu}
+          planView={planView}
+          applyPlanView={applyPlanView}
+          canEditFloorPlan={canEditFloorPlan}
+          i18n={i18n}
+          activeFloorId={activeFloorId}
+          isFloorPlanMode={isFloorPlanMode}
+          applyActiveFloor={applyActiveFloor}
+          requestFitToView={requestFitToView}
+          activeTool={activeTool}
+        />
 
         {canPlaceSymbols && ownsQuickPlacer && (
           <QuickPlacerPanel
@@ -2397,7 +2397,7 @@ function PlanCanvas({ onMultiFingerSwipe, capabilities }: PlanCanvasProps = {}) 
           </div>
         )}
 
-        <WallScanBar />
+        <WallScanBar isFloorPlanMode={isFloorPlanMode} />
 
         {/* Import Dialog */}
         <ImportPlanImageDialog

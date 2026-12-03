@@ -55,6 +55,8 @@ export function getEendraadSchematicPlacement(
   infoBlockNativeWidth?: number,
   schematicTopMm?: number,
   infoBlockNativeHeight?: number,
+  infoBlockScale = 1,
+  marginMm = PAGE_MARGIN,
 ): {
   scale: number
   viewBox: string
@@ -64,7 +66,7 @@ export function getEendraadSchematicPlacement(
   y: number
   fitBounds: { x: number; y: number; width: number; height: number; space: 'scene' }
 } {
-  const { widthMm: contentWidth } = getEendraadSchematicAreaMm('landscape', paperSize)
+  const { widthMm: contentWidth } = getEendraadSchematicAreaMm('landscape', paperSize, marginMm)
   // Never shrink to fit a wide leftover. Clip horizontally instead so symbols
   // stay large relative to the title and QR. Ordinary scenes retain the
   // conservative info-box clearance; compact scenes have regional approval.
@@ -72,18 +74,18 @@ export function getEendraadSchematicPlacement(
   // Its left feeder may extend beside the box; rechecking the full bounds here
   // would discard that approved placement and recreate the empty bus-to-box gap.
   const scale = schematicTopMm == null
-    ? limitEendraadScaleToInfoBlockCollision(bounds.height, globalScale, infoBlockNativeWidth, paperSize, undefined, infoBlockNativeHeight)
+    ? limitEendraadScaleToInfoBlockCollision(bounds.height, globalScale, infoBlockNativeWidth, paperSize, undefined, infoBlockNativeHeight, infoBlockScale, marginMm)
     : Math.min(globalScale,
-        (getPageDimensions('landscape', paperSize).height - PAGE_MARGIN - schematicTopMm) /
+        (getPageDimensions('landscape', paperSize).height - marginMm - schematicTopMm) /
           Math.max(bounds.height, 1))
   const viewWidth = Math.min(bounds.width, contentWidth / Math.max(scale, 0.01))
   const scaledWidth = viewWidth * scale
   const scaledHeight = bounds.height * scale
   // Center a short schematic in the sheet instead of pinning it under the title,
   // but never let it slide down into the info box.
-  const topMm = schematicTopMm ?? getEendraadSchematicTopMm(paperSize)
-  const area = getEendraadSchematicAreaMm('landscape', paperSize)
-  const obstacleTop = getEendraadInfoBlockObstacleMm('landscape', infoBlockNativeWidth, paperSize, infoBlockNativeHeight).y
+  const topMm = schematicTopMm ?? getEendraadSchematicTopMm(paperSize, marginMm)
+  const area = getEendraadSchematicAreaMm('landscape', paperSize, marginMm)
+  const obstacleTop = getEendraadInfoBlockObstacleMm('landscape', infoBlockNativeWidth, paperSize, infoBlockNativeHeight, infoBlockScale, marginMm).y
   const clearance = Math.max(0, obstacleTop - INFO_BLOCK_GAP_MM - topMm - scaledHeight)
   const offsetY = schematicTopMm == null
     ? Math.min(Math.max(0, (area.heightMm - scaledHeight) / 2), clearance)
@@ -93,7 +95,7 @@ export function getEendraadSchematicPlacement(
     viewBox: `${bounds.x} ${bounds.y} ${viewWidth} ${bounds.height}`,
     scaledWidth,
     scaledHeight,
-    x: PAGE_MARGIN + (contentWidth - scaledWidth) / 2,
+    x: marginMm + (contentWidth - scaledWidth) / 2,
     y: topMm + offsetY,
     fitBounds: {
       x: bounds.x,
@@ -123,13 +125,14 @@ function addReferenceLinkToPdf(
   referenceLink: ExportPageReference,
   pageWidth: number,
   exportTheme: ExportTheme,
-  paperSize: ExportPaperSize = 'A4'
+  paperSize: ExportPaperSize = 'A4',
+  marginMm = PAGE_MARGIN
 ): void {
   const chrome = getChromeScale(paperSize)
   const imageSize = REFERENCE_IMAGE_SIZE_MM * chrome
   const colors = getThemeColors(exportTheme)
-  const imageX = pageWidth - PAGE_MARGIN - imageSize
-  const imageY = PAGE_MARGIN
+  const imageX = pageWidth - marginMm - imageSize
+  const imageY = marginMm
   const labelX = imageX + imageSize / 2
   const labelY = imageY + imageSize + (REFERENCE_LABEL_GAP_MM + 1.8) * chrome
 
@@ -168,6 +171,28 @@ function paintPdfPageBackground(
  * Compute reserved zone for the info block (bottom-right). Same scale on all pages:
  * landscape = half usable width; portrait = same physical size (capped by page width).
  */
+/** Writes a page title; extra lines (after "\n") sit below in a smaller regular face and stay inside the title band. */
+function setTitleLines(svgDoc: Document, titleText: Element, title: string, fontSizeMm: number) {
+  const [first = '', ...rest] = title.split('\n')
+  if (rest.length === 0) {
+    titleText.textContent = title
+    return
+  }
+  const svgNs = 'http://www.w3.org/2000/svg'
+  const head = svgDoc.createElementNS(svgNs, 'tspan')
+  head.textContent = first
+  titleText.appendChild(head)
+  rest.forEach((line) => {
+    const tspan = svgDoc.createElementNS(svgNs, 'tspan')
+    tspan.setAttribute('x', titleText.getAttribute('x') ?? '0')
+    tspan.setAttribute('dy', String(fontSizeMm * 1.15))
+    tspan.setAttribute('font-size', String(fontSizeMm * 0.85))
+    tspan.setAttribute('font-weight', 'normal')
+    tspan.textContent = line
+    titleText.appendChild(tspan)
+  })
+}
+
 /**
  * Compose a PDF page from an SVG string
  *
@@ -200,10 +225,12 @@ export async function composePdfPage(
       (page.scene.bounds.width > page.scene.bounds.height ? 'landscape' : 'portrait')
 
     const paperSize: ExportPaperSize = page.pageSize ?? 'A4'
+    // This page's margin: 15 mm, or the compact one when its drawing would print undersized.
+    const pageMargin = page.scene.pageMarginMm ?? PAGE_MARGIN
     const { width: pageWidth, height: pageHeight } = getPageDimensions(orientation, paperSize)
     const themeColors = getThemeColors(exportTheme)
     paintPdfPageBackground(pdf, pageWidth, pageHeight, exportTheme)
-    const usableWidth = pageWidth - PAGE_MARGIN * 2
+    const usableWidth = pageWidth - pageMargin * 2
     const contentWidth = usableWidth
     const contentHeight = getPdfContentHeightMm(orientation, {
       hasInfoBlock: !!infoBlock?.svgString,
@@ -211,12 +238,13 @@ export async function composePdfPage(
       infoBlockNativeWidth: infoBlock?.nativeWidth,
       infoBlockNativeHeight: infoBlock?.nativeHeight,
       paperSize,
+      marginMm: pageMargin,
     })
-    const contentX = PAGE_MARGIN
-    let contentY = PAGE_MARGIN
+    const contentX = pageMargin
+    let contentY = pageMargin
 
     if (panelTitle) {
-      contentY = PAGE_MARGIN + getPanelTitleHeightMm(paperSize)
+      contentY = pageMargin + getPanelTitleHeightMm(paperSize)
     }
 
     const bounds = page.scene.bounds
@@ -229,6 +257,8 @@ export async function composePdfPage(
           infoBlock?.nativeWidth,
           page.scene.eendraadSlice!.schematicTopMm,
           infoBlock?.nativeHeight,
+          page.scene.eendraadSlice!.infoBlockScale,
+          pageMargin,
         )
       : null
     const scale = eendraadPlacement
@@ -260,13 +290,13 @@ export async function composePdfPage(
 
     if (panelTitle) {
       const titleText = svgDoc.createElementNS('http://www.w3.org/2000/svg', 'text')
-      titleText.setAttribute('x', String(PAGE_MARGIN))
-      titleText.setAttribute('y', String(PAGE_MARGIN + 4 * getChromeScale(paperSize)))
+      titleText.setAttribute('x', String(pageMargin))
+      titleText.setAttribute('y', String(pageMargin + 4 * getChromeScale(paperSize)))
       titleText.setAttribute('font-size', String(3.5 * getChromeScale(paperSize)))
       titleText.setAttribute('font-weight', 'bold')
       titleText.setAttribute('font-family', 'sans-serif')
       titleText.setAttribute('fill', themeColors.textColor)
-      titleText.textContent = panelTitle
+      setTitleLines(svgDoc, titleText, panelTitle, 3.5 * getChromeScale(paperSize))
       positionedSvg.appendChild(titleText)
     }
 
@@ -333,10 +363,11 @@ export async function composePdfPage(
         orientation,
         infoBlock.nativeWidth,
         paperSize,
-        infoBlock.nativeHeight
+        infoBlock.nativeHeight,
+        page.scene.eendraadSlice?.infoBlockScale
       )
-      const boxX = pageWidth - PAGE_MARGIN - boxW
-      const boxY = pageHeight - PAGE_MARGIN - boxH
+      const boxX = pageWidth - pageMargin - boxW
+      const boxY = pageHeight - pageMargin - boxH
       const infoBlockSvgDoc = parser.parseFromString(infoBlock.svgString, 'image/svg+xml')
       const infoBlockSvgEl = infoBlockSvgDoc.documentElement
       infoBlockSvgEl.setAttribute('width', `${boxW}`)
@@ -364,7 +395,7 @@ export async function composePdfPage(
     })
 
     if (referenceLink) {
-      addReferenceLinkToPdf(pdf, referenceLink, pageWidth, exportTheme, paperSize)
+      addReferenceLinkToPdf(pdf, referenceLink, pageWidth, exportTheme, paperSize, pageMargin)
     }
 
     return {
@@ -483,9 +514,11 @@ export async function composeLimitedRasterPdfPage(
       (page.scene.bounds.width > page.scene.bounds.height ? 'landscape' : 'portrait')
 
     const paperSize: ExportPaperSize = page.pageSize ?? 'A4'
+    // This page's margin: 15 mm, or the compact one when its drawing would print undersized.
+    const pageMargin = page.scene.pageMarginMm ?? PAGE_MARGIN
     const { width: pageWidth, height: pageHeight } = getPageDimensions(orientation, paperSize)
     const themeColors = getThemeColors(exportTheme)
-    const usableWidth = pageWidth - PAGE_MARGIN * 2
+    const usableWidth = pageWidth - pageMargin * 2
     const contentWidth = usableWidth
     const contentHeight = getPdfContentHeightMm(orientation, {
       hasInfoBlock: !!infoBlock?.svgString,
@@ -493,12 +526,13 @@ export async function composeLimitedRasterPdfPage(
       infoBlockNativeWidth: infoBlock?.nativeWidth,
       infoBlockNativeHeight: infoBlock?.nativeHeight,
       paperSize,
+      marginMm: pageMargin,
     })
-    const contentX = PAGE_MARGIN
-    let contentY = PAGE_MARGIN
+    const contentX = pageMargin
+    let contentY = pageMargin
 
     if (panelTitle) {
-      contentY = PAGE_MARGIN + getPanelTitleHeightMm(paperSize)
+      contentY = pageMargin + getPanelTitleHeightMm(paperSize)
     }
 
     const bounds = page.scene.bounds
@@ -511,6 +545,8 @@ export async function composeLimitedRasterPdfPage(
           infoBlock?.nativeWidth,
           page.scene.eendraadSlice!.schematicTopMm,
           infoBlock?.nativeHeight,
+          page.scene.eendraadSlice!.infoBlockScale,
+          pageMargin,
         )
       : null
     const scale = eendraadPlacement
@@ -537,13 +573,13 @@ export async function composeLimitedRasterPdfPage(
 
     if (panelTitle) {
       const titleText = svgDoc.createElementNS('http://www.w3.org/2000/svg', 'text')
-      titleText.setAttribute('x', String(PAGE_MARGIN))
-      titleText.setAttribute('y', String(PAGE_MARGIN + 4 * getChromeScale(paperSize)))
+      titleText.setAttribute('x', String(pageMargin))
+      titleText.setAttribute('y', String(pageMargin + 4 * getChromeScale(paperSize)))
       titleText.setAttribute('font-size', String(3.5 * getChromeScale(paperSize)))
       titleText.setAttribute('font-weight', 'bold')
       titleText.setAttribute('font-family', 'sans-serif')
       titleText.setAttribute('fill', themeColors.textColor)
-      titleText.textContent = panelTitle
+      setTitleLines(svgDoc, titleText, panelTitle, 3.5 * getChromeScale(paperSize))
       positionedSvg.appendChild(titleText)
     }
 
@@ -591,10 +627,11 @@ export async function composeLimitedRasterPdfPage(
         orientation,
         infoBlock.nativeWidth,
         paperSize,
-        infoBlock.nativeHeight
+        infoBlock.nativeHeight,
+        page.scene.eendraadSlice?.infoBlockScale
       )
-      const boxX = pageWidth - PAGE_MARGIN - boxW
-      const boxY = pageHeight - PAGE_MARGIN - boxH
+      const boxX = pageWidth - pageMargin - boxW
+      const boxY = pageHeight - pageMargin - boxH
       const infoBlockSvgDoc = parser.parseFromString(infoBlock.svgString, 'image/svg+xml')
       const infoBlockSvgEl = infoBlockSvgDoc.documentElement
       const infoGroup = svgDoc.createElementNS('http://www.w3.org/2000/svg', 'g')
@@ -616,7 +653,7 @@ export async function composeLimitedRasterPdfPage(
 
     appendLimitedInspectionStamps(svgDoc, positionedSvg, {
       pageWidthMm: pageWidth,
-      pageMarginMm: PAGE_MARGIN,
+      pageMarginMm: pageMargin,
       chromeScale: getChromeScale(paperSize),
       textColor: themeColors.textColor,
       infoBlock: limitedInfoBlockZone,

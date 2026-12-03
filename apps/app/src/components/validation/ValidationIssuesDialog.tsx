@@ -1,3 +1,4 @@
+import { useValidationScope } from '@/hooks/useValidationScope'
 import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -24,7 +25,6 @@ import {
   resolveLiveWireSegmentsForMinimumCrossSectionFocus,
 } from '@/lib/validation/circuitCableSection'
 import { DefaultQueryAPI } from '@/lib/validation/core/query-api'
-import { getValidationJurisdiction } from '@/lib/validation/core/jurisdiction'
 import { queryOneWireSegments } from '@/lib/projectV2/annotations'
 import { getValidationAreiUrl } from '@/lib/validation/areiLinks'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -184,6 +184,7 @@ export function ValidationRevalidateButton() {
       className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 shadow-sm transition-colors hover:bg-gray-50 hover:text-gray-800 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 dark:hover:text-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
       aria-label={buttonLabel}
       title={buttonLabel}
+      data-testid="validation-revalidate"
     >
       <RotateCcw className="h-4 w-4" />
     </button>
@@ -218,11 +219,7 @@ function ValidationIssuesDialog({
   const openJunctionAsset = useOpenJunctionAsset()
   const eendraadWireSegments = useEendraadWireSegments()
   const storedWireSegments = currentProject ? queryOneWireSegments(currentProject) : []
-  const validationDisabledOutsideBelgium =
-    currentProject != null &&
-    getValidationJurisdiction(
-      getProjectElectricalInstallation(currentProject)?.address.country
-    ) !== 'BE'
+  const { title: validationTitle, unavailable: validationDisabledOutsideBelgium, basicOnly } = useValidationScope()
   const displayKind = validationDisabledOutsideBelgium
     ? 'warning'
     : getValidationDisplayKind({
@@ -1107,7 +1104,7 @@ function ValidationIssuesDialog({
               </div>
             )}
             <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              {t('validation.title', { defaultValue: 'Validation Results' })}
+              {validationTitle}
             </h2>
           </div>
           <div className="flex items-center gap-3">
@@ -1118,6 +1115,7 @@ function ValidationIssuesDialog({
 
       {/* Content */}
       <div data-app-scroll="true" className="flex-1 overflow-y-auto px-2 py-1.5 sm:px-4 sm:py-3">
+        {basicOnly && <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">{t('validation.basicChecksOnly')}</p>}
         {validationDisabledOutsideBelgium ? (
           <div className="flex flex-col items-center justify-center py-10 text-center">
             <AlertTriangle className="mb-3 h-14 w-14 text-yellow-500" />
@@ -1253,7 +1251,7 @@ function ValidationIssuesDialog({
                     )}
                     <div
                       onClick={() => { if (!hasScopeTargets) handleIssueClick(issue) }}
-                      data-validation-rule={issue.ruleId}
+                      data-validation-rule={issue.ruleId} data-help-topic="validationIssue" data-help-label={title}
                       data-validation-severity={issue.severity}
                       className={`w-full rounded-md border border-gray-200 p-2 text-left transition-colors dark:border-gray-700 sm:p-3 ${hasScopeTargets ? '' : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800'}`}
                       role={hasScopeTargets ? undefined : 'button'}
@@ -1318,7 +1316,7 @@ function ValidationIssuesDialog({
                               scopeLabel={(scope) => getScopeLabel(issue, scope)}
                             />
                           )}
-                          <div className="mb-1.5">
+                          {issue.jurisdiction !== 'DE' && <div className="mb-1.5">
                             <a
                               href={getValidationAreiUrl(issue.ruleId, language)}
                               target="_blank"
@@ -1341,7 +1339,7 @@ function ValidationIssuesDialog({
                               />
                               <span>{getAreiLinkLabel(issue.severity)}</span>
                             </a>
-                          </div>
+                          </div>}
                           {(issue.citations.length > 0 ||
                             (import.meta.env.DEV && currentProject)) && (
                             <div className="flex items-center justify-between mt-2">

@@ -1,3 +1,4 @@
+import { countryInstallationDefaults } from '@/lib/installationCountryDefaults'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Installation } from '@/types/schema'
@@ -14,6 +15,7 @@ import {
   clearNewProjectDraft,
   createEmptyNewProjectDraft,
   readNewProjectDraft,
+  withDraftCountry,
   writeNewProjectDraft,
 } from '@/components/home/newProjectDraft'
 
@@ -73,6 +75,7 @@ export default function CommunityNewProjectDialog({
     const installation: Installation = {
       ...DEFAULT_EENDRAAD_INSTALLATION_OPTIONS,
       installationProfile: DEFAULT_INSTALLATION_PROFILE,
+      ...countryInstallationDefaults(address.country),
       address,
       connectionCurrentA,
       nominalVoltage: applyNominalVoltageSystem(
@@ -138,10 +141,11 @@ export default function CommunityNewProjectDialog({
                   <input type="text" value={address.postalCode} onChange={(event) => setDraft((current) => ({ ...current, address: { ...current.address, postalCode: event.target.value } }))} className={inputClass} placeholder={t('installation.postalCode')} />
                   <input type="text" value={address.city} onChange={(event) => setDraft((current) => ({ ...current, address: { ...current.address, city: event.target.value } }))} className={inputClass} placeholder={t('installation.city')} />
                 </div>
-                <select value={address.country} onChange={(event) => setDraft((current) => ({ ...current, address: { ...current.address, country: event.target.value as 'BE' | 'FR' | 'NL' } }))} className={inputClass}>
+                <select value={address.country} onChange={(event) => setDraft((current) => withDraftCountry(current, event.target.value as 'BE' | 'FR' | 'NL' | 'DE'))} className={inputClass}>
                   <option value="BE">{t('installation.countryBelgium')}</option>
                   <option value="FR">{t('installation.countryFrance', 'France')}</option>
                   <option value="NL">{t('installation.countryNetherlands', 'Netherlands')}</option>
+                  <option value="DE">{t('installation.countryGermany', 'Germany')}</option>
                 </select>
               </div>
               <div className="mt-4">

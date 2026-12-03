@@ -10,7 +10,7 @@ import { deriveRcdWires, deriveMcbWires } from './deriveCircuitWires'
 import { getNodeSymbolId, applyNodeWireInset, getNodeConnectionAnchor, findCircuitByIdInPanel } from './circuitWireDerivationSupport'
 export { findCircuitByIdInPanel } from './circuitWireDerivationSupport'
 import { deriveWireAnchorKey } from '@/lib/projectV2/wireRuns'
-import { stampWireSegmentAnchors, applyWireRunsToSegments } from '@/lib/wires/wireIdentity'
+import { stampWireSegmentAnchors, applyWireRunsAndOutputMarkers } from './domoticaOutputWireLabel'
 import type { WireRun } from '@/types/projectV2'
 
 /**
@@ -21,6 +21,8 @@ import type { WireRun } from '@/types/projectV2'
  */
 
 import { generateId } from '@/utils'
+import { getBackupChainNodes } from './trunkDeviceNodes'
+import { getSupplyDrawingCircuitIds } from './layoutTreeOrientation'
 import {
   mirrorInlineSplitBusLayoutNodesHorizontally,
   mirrorLayoutNodeHorizontally,
@@ -124,13 +126,7 @@ export function deriveWires(
 
     const mirrorAxisX = panelNode.horizontalMirrorAxisX
     const mirrorScope = panelNode.horizontalMirrorScope ?? 'panel'
-    const converterBackupCircuitIds = new Set(
-      panel.protections.flatMap((protection) =>
-        (protection.circuits ?? [])
-          .filter((circuit) => circuit.supplySource?.kind === 'converter-backup')
-          .map((circuit) => circuit.id)
-      )
-    )
+    const supplyCircuitIds = getSupplyDrawingCircuitIds(panelNode)
     const mirrorPanelNode = () => {
       if (mirrorAxisX == null) return
       if (mirrorScope === 'panel') mirrorLayoutNodeHorizontally(panelNode, mirrorAxisX, true)
@@ -167,7 +163,7 @@ export function deriveWires(
           segment.supplyConnectionId != null ||
           segment.supplyAssemblyId != null ||
           segment.supplyWireRole != null ||
-          (segment.circuitId != null && converterBackupCircuitIds.has(segment.circuitId))
+          (segment.circuitId != null && supplyCircuitIds.has(segment.circuitId))
         const belongsToInlineSplitBus =
           panelNode.horizontalMirrorInlineSplitBus === true &&
           (segment.type === 'mainBus' || segment.id.startsWith('bus-feed-stub-'))
@@ -190,7 +186,7 @@ export function deriveWires(
   }
 
   stampWireSegmentAnchors(segments, panels, installation, supplyAssemblies)
-  applyWireRunsToSegments(segments, wireRuns, installation?.defaultCableKind, panels, installation)
+  applyWireRunsAndOutputMarkers(segments, wireRuns, installation?.defaultCableKind, panels, installation)
   markCircuitEnclosureTransitions(segments, panels)
   return segments
 }
@@ -2106,14 +2102,12 @@ function derivePanelWires(
             circuit.supplySource.converterId === directConverterNode.domainId
           )
         })
-        const backupLaneBusSideEnd = directBackupProtectionNode
+        const outermost = directBackupProtectionNode && (getBackupChainNodes(directBackupProtectionNode).at(-1) ?? directBackupProtectionNode)
+        const backupLaneBusSideEnd = outermost
           ? applyNodeWireInset(
-              {
-                x: directBackupProtectionNode.bounds.x,
-                y: directBackupProtectionNode.bounds.y,
-              },
+              { x: outermost.bounds.x, y: outermost.bounds.y },
               { x: backupBusX, y: converterY },
-              directBackupProtectionNode
+              outermost
             )
           : converterBackupInset
         const backupSectionEnd = directBackupProtectionNode?.domainId

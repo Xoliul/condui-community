@@ -28,6 +28,9 @@ import ViewLayout from '@/components/ViewLayout'
 import { FloatingLibraryPanel, LibraryPanel } from '@/components/library'
 import ArmedPlacementController from '@/components/library/ArmedPlacementController'
 import PropertiesPanel from '@/components/properties/PropertiesPanel'
+import { EditorHelp } from '@/components/help/EditorHelp'
+import { EditorHelpButton } from '@/components/help/EditorHelpButton'
+import { HelpMenuItems } from '@/components/help/HelpMenuItems'
 import { ExportCanvasPool } from '@/components/export/ExportCanvasPool'
 import { ExportProgress } from '@/components/export/ExportProgress'
 import { downloadCommunityBlob, exportCommunityProject } from './communityProjectPackage'
@@ -388,7 +391,7 @@ export default function CommunityLayout({ demoMode = false }: { demoMode?: boole
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-white dark:bg-slate-950">
       <DocumentImportInput inputRef={documentImportInputRef} />
-      <header
+      <header data-help-topic="menu"
         className={`relative z-[220] flex shrink-0 items-center gap-2 border-b border-slate-200 px-2 py-1.5 sm:justify-between sm:px-4 sm:py-3 dark:border-gray-700 ${eendraChromeHeaderBackgroundClass}`}
       >
         <div
@@ -472,6 +475,7 @@ export default function CommunityLayout({ demoMode = false }: { demoMode?: boole
                 {t('menu.shortcuts')}
               </button>
               <OfflineAppMenuItem onClose={() => setMenuOpen(false)} className={menuItemClass} iconClassName={menuIconClass} />
+              <HelpMenuItems onClose={() => setMenuOpen(false)} className={menuItemClass} disabledClassName={menuItemDisabledClass} iconClassName={menuIconClass} />
             </div>
           ) : null}
           <span className="hidden select-none text-gray-400 sm:inline" aria-hidden>
@@ -530,6 +534,7 @@ export default function CommunityLayout({ demoMode = false }: { demoMode?: boole
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <EditorHelpButton />
           <ValidationStatusIcon />
           <EditorPreferencesToolbar />
         </div>
@@ -543,6 +548,7 @@ export default function CommunityLayout({ demoMode = false }: { demoMode?: boole
             resizePreviewActive={leftDockResizePreviewWidth != null}
           />
           <ArmedPlacementController enabled />
+          <EditorHelp />
           <ExportCanvasPool />
           {libraryWindowOpen ? <FloatingLibraryPanel /> : null}
           {tallyWindowOpen ? <HardwareTallyPanel /> : null}

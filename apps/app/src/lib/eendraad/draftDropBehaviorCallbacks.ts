@@ -1,4 +1,5 @@
 import type { ProjectV2 } from '@/types/projectV2'
+import { setConverterBackupLine } from './converterBackupLine'
 import type { Circuit, ProtectionDevice } from '@/types/schema'
 import type { SitplanPlacementTarget } from '@/lib/eendraad/duplicateSitplanHelpers'
 import {
@@ -142,8 +143,11 @@ export function createDraftDropBehaviorCallbacks(
     updateProtection: (protectionId, updates) => {
       updateProtectionInProject(project, protectionId, updates)
     },
-    deleteProtection: (protectionId) => {
-      deleteProtectionInProject(project, protectionId)
+    deleteProtection: (protectionId, options) => {
+      deleteProtectionInProject(project, protectionId, options)
+    },
+    setConverterBackupLine: (panelId, converterId, line) => {
+      setConverterBackupLine(project, panelId, converterId, line)
     },
     updateInstallation: (updates) => {
       updateInstallationInProject(project, updates)

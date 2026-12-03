@@ -1,14 +1,14 @@
-import { MULTI_SOCKET_OFFSET } from '@/components/canvas/eendraad/canvasSymbols'
+import { MULTI_SOCKET_OFFSET } from '@/lib/canvas/symbolGeometry'
+import { getDomoticaOutputLegs } from '@/lib/eendraad/domoticaForkLegs'
 import { getScopedConductorMarkGap } from './conductorMarkSpacing'
+import { getDomoticaOutputPitch, getDomoticaOutputOffset, getDomoticaOutputSpan, domoticaChainExtra, getDomoticaOutputSpacing } from './domoticaOutputWireLabel'
 import {
   DOMOTICA_BASE_HEIGHT,
-  DOMOTICA_BRANCH_LEAD,
   DOMOTICA_BOX_WIDTH,
+  DOMOTICA_CHILD_LABEL_GAP,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-  DOMOTICA_OUTPUT_SPACING,
-} from '@/components/canvas/eendraad/canvasSymbols'
-import { DOMOTICA_CHILD_LABEL_GAP } from '@/lib/domoticaLayout'
+} from '@/lib/domoticaLayout'
 import { getDomoticaRowDisplayLabel } from '@/lib/eendraad/domoticaRowLabel'
 import { getDomoticaBusRowLabelMetrics } from '@/lib/eendraad/domoticaBusRowLabel'
 import { getVisibleCertificationLabelParts } from '@/lib/certificationLabels'
@@ -21,12 +21,12 @@ import { measureSymbolLabelTextWidth } from '@/lib/symbolLabelTextWidth'
 import type { Endpoint } from '@/types/schema'
 import {
   getHorizontalDomoticaBodyWidth,
-  getHorizontalDomoticaChildOffset,
   getHorizontalDomoticaOutputCount,
-  isChildOfHorizontalDomotica,
-  isHorizontalDomotica,
+  isChildOfDrawnHorizontalDomotica,
+  isDrawnHorizontalDomotica,
   DOMOTICA_HORIZONTAL_COLUMN_WIDTH,
 } from './domoticaHorizontalGeometry'
+import { getHorizontalDomoticaChildPositions, getHorizontalDomoticaColumns } from './domoticaHorizontalColumns'
 
 /** Keeps consecutive inverter/solar labels readable when they are rendered below the branch. */
 export const SOLAR_SEQUENCE_ENDPOINT_SPACING = 50
@@ -224,7 +224,7 @@ export function getEndpointLayoutOffsets(
   const addPaintedRect = (endpoint: Endpoint, x: number, y: number, includeLabel: boolean) => {
     const isModule = endpoint.symbol === 'domotica'
     const variableHeight = isModule
-      ? Math.max(0, getDomoticaEndpointCount(endpoint) - 1) * DOMOTICA_OUTPUT_SPACING
+      ? getDomoticaOutputSpan(endpoint, getDomoticaEndpointCount(endpoint))
       : 0
     const socketExtra =
       endpoint.type === 'socket'
@@ -268,7 +268,7 @@ export function getEndpointLayoutOffsets(
 
     const nextAncestry = new Set(ancestry).add(module.id)
     const count = getDomoticaEndpointCount(module)
-    const firstOutputY = inputY - Math.max(0, count - 1) * DOMOTICA_OUTPUT_SPACING
+    const firstOutputY = inputY - getDomoticaOutputSpan(module, count)
     const directChildren = branchEndpoints.filter(
       (endpoint) => endpoint.domoticaChildProps?.parentEndpointId === module.id
     )
@@ -280,32 +280,37 @@ export function getEndpointLayoutOffsets(
       rows.set(row, rowChildren)
     }
 
-    if (isHorizontalDomotica(module)) {
+    // Wires that show their cable need room; the whole module shares the spacing so its outputs line up.
+    const horizontal = isDrawnHorizontalDomotica(module, branchEndpoints)
+    const outputSpacing = getDomoticaOutputSpacing(rows.values(), horizontal, endpointSpacing)
+
+    if (horizontal) {
       // Outputs run along the top edge: a child stands above its output column and a chain
-      // continues upward, so no row shifting or label clearance applies.
-      for (const [row, rowChildren] of rows) {
-        rowChildren.forEach((child, chainIndex) => {
-          const childIndex = indexById.get(child.id)
-          if (childIndex == null) return
-          const offset = getHorizontalDomoticaChildOffset(row, chainIndex)
-          result[childIndex] = { x: moduleX + offset.x, y: inputY + offset.y }
-          if (child.symbol !== 'domotica') {
-            addPaintedRect(child, moduleX + offset.x, inputY + offset.y, false)
-          }
-        })
+      // continues upward, so no row shifting or label clearance applies. The positions include the
+      // nested horizontal modules (by their anchor) and their own children, so those are not placed again.
+      for (const [id, point] of getHorizontalDomoticaChildPositions(module, branchEndpoints, { x: moduleX, y: inputY })) {
+        const childIndex = indexById.get(id)
+        if (childIndex == null) continue
+        result[childIndex] = point
+        const child = endpointById.get(id)!
+        if (child.symbol !== 'domotica') addPaintedRect(child, point.x, point.y, false)
       }
     }
 
-    for (const [row, rowChildren] of isHorizontalDomotica(module) ? [] : rows) {
-      let rowShiftX = 0
-      rowChildren.forEach((child, chainIndex) => {
+    const shifts = new Map<string, number>()
+    for (const [row, outputChildren] of horizontal ? [] : rows) for (const leg of getDomoticaOutputLegs(outputChildren)) {
+      const rowChildren = leg.members
+      // A leg carries on from where its starting symbol ended up, shifts included.
+      let rowShiftX = shifts.get(leg.afterEndpointId ?? '') ?? 0
+      rowChildren.forEach((child, position) => {
+        const chainIndex = leg.column + position
         const childIndex = indexById.get(child.id)
         if (childIndex == null) return
-        const previous = rowChildren[chainIndex - 1]
+        const previous = rowChildren[position - 1]
         const previousOffset = previous && result[indexById.get(previous.id)!]
         const previousAnnotation = previous && previousOffset && getControlButtonAnnotationBounds(previous, previousOffset.x, previousOffset.y, 0)
-        let childX = moduleX + DOMOTICA_BOX_WIDTH / 2 + DOMOTICA_BRANCH_LEAD + chainIndex * endpointSpacing + rowShiftX
-        const childY = firstOutputY + row * DOMOTICA_OUTPUT_SPACING
+        let childX = moduleX + DOMOTICA_BOX_WIDTH / 2 + outputSpacing.lead + chainIndex * endpointSpacing + domoticaChainExtra(outputSpacing, chainIndex) + rowShiftX
+        const childY = firstOutputY + getDomoticaOutputOffset(module, row) - leg.row * getDomoticaOutputPitch(module)
         const ownAnnotation = getControlButtonAnnotationBounds(child, childX, childY, 0)
         const childTop = childY - symbolSize / 2
         const childBottom = Math.max(childY + symbolSize / 2, ownAnnotation?.bottom ?? -Infinity)
@@ -318,6 +323,7 @@ export function getEndpointLayoutOffsets(
           previousAnnotation ? previousAnnotation.right + DOMOTICA_NESTED_CLEARANCE + halfWidth : -Infinity)
         rowShiftX += shiftedX - childX
         childX = shiftedX
+        shifts.set(child.id, rowShiftX)
         result[childIndex] = { x: childX, y: childY }
       })
       rowChildren.forEach((child, chainIndex) => {
@@ -327,13 +333,21 @@ export function getEndpointLayoutOffsets(
       })
     }
 
-    const nestedModules = directChildren.filter((child) => child.symbol === 'domotica')
+    // An unused output still draws its short wire: a module chained further up must clear it too.
+    for (let row = 0; !horizontal && row < count; row++) {
+      if (rows.has(row)) continue
+      const y = firstOutputY + getDomoticaOutputOffset(module, row)
+      const left = moduleX + DOMOTICA_BOX_WIDTH / 2
+      paintedRects.push({ id: `${module.id}:output:${row}`, hasButtonAnnotation: false, left, right: left + outputSpacing.lead, top: y - 2, bottom: y + 2 })
+    }
+
+    const nestedModules = horizontal ? [] : directChildren.filter((child) => child.symbol === 'domotica')
     for (const nested of nestedModules) {
       const nestedIndex = indexById.get(nested.id)
       if (nestedIndex == null) continue
       const initial = result[nestedIndex]!
       const nestedVariableHeight =
-        Math.max(0, getDomoticaEndpointCount(nested) - 1) * DOMOTICA_OUTPUT_SPACING
+        getDomoticaOutputSpan(nested, getDomoticaEndpointCount(nested))
       const top = initial.y - nestedVariableHeight - DOMOTICA_BASE_HEIGHT / 2
       const nestedNote = getDomoticaNoteBounds(nested, initial.x, initial.y, 0)
       const nestedBusAddress = getControlButtonAnnotationBounds(nested, initial.x, initial.y, 0)
@@ -406,14 +420,14 @@ export function calculateBranchWidth(
           : 0
       const symbolRight =
         offset +
-        (isHorizontalDomotica(endpoint)
-          ? getHorizontalDomoticaBodyWidth(getHorizontalDomoticaOutputCount(endpoint)) -
+        (isDrawnHorizontalDomotica(endpoint, branchEndpoints)
+          ? getHorizontalDomoticaBodyWidth(getHorizontalDomoticaOutputCount(endpoint), getHorizontalDomoticaColumns(endpoint, branchEndpoints)) -
             DOMOTICA_HORIZONTAL_COLUMN_WIDTH / 2
           : endpoint.symbol === 'domotica'
             ? DOMOTICA_BOX_WIDTH / 2
             : 15 + socketExtra)
       const labelRight = endpoint.domoticaChildProps && endpoint.label?.trim() &&
-        !isChildOfHorizontalDomotica(endpoint, branchEndpoints)
+        !isChildOfDrawnHorizontalDomotica(endpoint, branchEndpoints)
         ? endpoint.symbol === 'domotica'
           ? offset -
             DOMOTICA_BOX_WIDTH / 2 +
@@ -427,12 +441,12 @@ export function calculateBranchWidth(
               measureSymbolLabelTextWidth(getDomoticaRowDisplayLabel(endpoint, { code: '', endpoints: branchEndpoints }), 'Figtree', DOMOTICA_LABEL_FONT_SIZE) +
               DOMOTICA_LABEL_SAFETY)
         : symbolRight
-      const noteRight = getDomoticaNoteBounds(endpoint, offset, layoutOffsets[index]?.y ?? 0, 0)?.right ?? symbolRight
+      const noteRight = getDomoticaNoteBounds(endpoint, offset, layoutOffsets[index]?.y ?? 0, 0, branchEndpoints)?.right ?? symbolRight
       const buttonRight = getControlButtonAnnotationBounds(endpoint, offset, layoutOffsets[index]?.y ?? 0, 0)?.right ?? symbolRight
       return Math.max(right, symbolRight, labelRight, noteRight, buttonRight)
     }, leadIn)
     const outputStackHeight =
-      DOMOTICA_BASE_HEIGHT + Math.max(0, endpointCount - 1) * DOMOTICA_OUTPUT_SPACING
+      DOMOTICA_BASE_HEIGHT + getDomoticaOutputSpan(domotica, endpointCount)
     return Math.max(leadIn, maxWireReach, outputStackHeight / 4)
   }
 

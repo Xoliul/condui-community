@@ -49,12 +49,16 @@ import { updateCircuitInProject } from '@/lib/eendraad/circuitMutations'
 import { findTrunkDeviceInProject } from '@/lib/eendraad/findTrunkDeviceInProject'
 import {
   getHorizontalDomoticaSwitchBlock,
+  isDomoticaLayoutLocked,
+  DOMOTICA_LAYOUT_LOCKED_MESSAGE,
   HORIZONTAL_DOMOTICA_NO_NESTING_MESSAGE,
   HORIZONTAL_DOMOTICA_NO_SUPPLY_MESSAGE,
   HORIZONTAL_DOMOTICA_TERMINAL_MESSAGE,
   HORIZONTAL_DOMOTICA_TOP_LEVEL_MESSAGE,
   isEndpointInSupplyAssembly,
 } from '@/lib/eendraad/horizontalDomoticaTerminal'
+import { isDomoticaOutputProtectionSymbolId } from '@/lib/eendraad/domoticaOutputProtection'
+import { checkDomoticaChildEdits } from '@/lib/eendraad/domoticaChildEditRules'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { getPanelSupplyTrunkDevices, queryAllSupplyTrunkDevices } from '@/lib/feedTopology'
 import { assignEndpointsToCircuitInProject } from '@/lib/eendraad/endpointMutations'
@@ -374,10 +378,15 @@ function horizontalSwitchRefusal(
   if (edit.kind !== 'endpoint') return null
   const layout = (edit.set as { domoticaProps?: { oneWireLayout?: string | null } | null }).domoticaProps
     ?.oneWireLayout
-  if (layout !== 'horizontal') return null
+  if (layout === undefined) return null
   for (const id of edit.ids) {
     const found = findEndpoint(project, id)
-    if (!found || isHorizontalDomotica(found.endpoint)) continue
+    if (!found) continue
+    // Several modules on a circuit keep the layout of the first, in both directions.
+    if (found.endpoint.symbol === 'domotica' && !found.endpoint.domoticaChildProps &&
+      (layout === 'horizontal') !== isHorizontalDomotica(found.endpoint) && isDomoticaLayoutLocked(found.circuit, id))
+      return { ok: false, code: 'domotica_layout_locked', message: DOMOTICA_LAYOUT_LOCKED_MESSAGE }
+    if (layout !== 'horizontal' || isHorizontalDomotica(found.endpoint)) continue
     const block = getHorizontalDomoticaSwitchBlock(
       found.circuit,
       id,
@@ -438,6 +447,7 @@ function validateEntity(
       if (has('smokeDetectorProps') && symbol !== 'smoke_detector') return false
       if (has('motionDetectorProps') && symbol !== 'motion_detector') return false
       if (has('relayProps') && symbol !== 'relay') return false
+      if (has('protectionProps') && !isDomoticaOutputProtectionSymbolId(symbol)) return false
       if (has('energyMeterProps') && symbol !== 'energy_meter') return false
       if (has('domoticaProps') && symbol !== 'domotica') return false
       // A horizontal layout needs a top-level circuit module with nothing after it and no nested
@@ -446,6 +456,12 @@ function validateEntity(
       const requestedLayout = (
         set.domoticaProps as { oneWireLayout?: string | null } | null | undefined
       )?.oneWireLayout
+      if (
+        requestedLayout !== undefined && !owner.endpoint.domoticaChildProps &&
+        (requestedLayout === 'horizontal') !== isHorizontalDomotica(owner.endpoint) &&
+        isDomoticaLayoutLocked(owner.circuit, id)
+      )
+        return false
       if (
         requestedLayout != null &&
         !isHorizontalDomotica(owner.endpoint) &&
@@ -1002,6 +1018,8 @@ export const propertiesEdit = defineProjectCommand({
     if (!validateControlLinkEdits(project, input.edits)) {
       return { ok: false, code: 'invalid_control_link', message: 'Control links require an eligible device and cannot form a cycle' }
     }
+    const childRefusal = checkDomoticaChildEdits(getEditableProjectElectricalPanels(project), input.edits)
+    if (childRefusal) return { ok: false, ...childRefusal }
     for (const edit of input.edits) {
       if (
         (edit.kind === 'protection' || edit.kind === 'trunkDevice') &&

@@ -1,7 +1,7 @@
 import type { BottomUpLayoutResult } from './bottomUpLayout'
 import { getPanelDiagramId } from './bottomUpLayout'
 import type { BranchDropTargets } from './branchDropInteraction'
-import { getDrawnSupplyTapCircuitIds } from './supplyTapLayout'
+import { getBranchTargetCircuitIds } from './supplyTapLayout'
 import { isChangeoverSwitchEndpoint } from '@/lib/eendraad/circuitPointNumbering'
 import type { SymbolMetadata } from '@/lib/symbols'
 import { canEditOneWireForks, canForkAfterEndpoint } from '@/lib/eendraad/oneWireForkProject'
@@ -18,7 +18,7 @@ export function collectSavedForkDropTargets(layout: BottomUpLayoutResult, symbol
   const source = layout.panels.flatMap((panel) => panel.circuits).map((column) => column.circuit)
     .find((circuit) => circuit.endpoints.some((endpoint) => movingIds.includes(endpoint.id)))
   for (const panel of layout.panels) {
-    const tapCircuitIds = panel.frameRole === 'supply' ? getDrawnSupplyTapCircuitIds(panel) : null
+    const tapCircuitIds = getBranchTargetCircuitIds(panel)
     if (tapCircuitIds?.size === 0) continue
     const positions = new Map(panel.elements.filter((element) => element.type === 'endpoint').map((element) => [element.endpointId!, element.position]))
     for (const branch of panel.branches) {

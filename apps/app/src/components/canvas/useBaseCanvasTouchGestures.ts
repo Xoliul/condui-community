@@ -19,9 +19,9 @@ import type { KonvaEventObject } from 'konva/lib/Node'
 import type { Point, Selection } from '@/types/ui'
 import { ZOOM_MAX } from '@/constants/canvasConstants'
 
-import { selectMultiple } from '@/utils/selection'
 import type { useCommitSelection } from '@/editions/community/communityHooks'
 import { dismissCanvasOverlays } from '@/lib/ui/canvasOverlayDismiss'
+import { toggleCanvasSelectionItem } from '@/lib/ui/mixedCanvasSelection'
 
 import { isAppDialogOpen } from '@/lib/ui/appModalInteraction'
 
@@ -1067,20 +1067,12 @@ export function useBaseCanvasTouchGestures({
 
         // Toggle element in selection
         const currentSel = viewportUI.getState().selection
-        const isSameType = currentSel.type === elementType
-        const alreadySelected = isSameType && currentSel.ids.includes(elementId)
-
-        if (alreadySelected) {
-          const remainingIds = currentSel.ids.filter((id) => id !== elementId)
-          if (remainingIds.length === 0) {
-            viewportUI.getState().clearSelection()
-          } else {
-            setSelection({ ...currentSel, ids: remainingIds })
-          }
-        } else {
-          const nextIds = isSameType ? [...currentSel.ids, elementId] : [elementId]
-          setSelection(selectMultiple(elementType, nextIds))
-        }
+        setSelection(
+          toggleCanvasSelectionItem(currentSel, {
+            id: elementId,
+            type: elementType as Exclude<Selection['type'], null>,
+          })
+        )
         debugTouchLog('handleTouchEnd long-press toggle selection', {
           elementId,
           elementType,

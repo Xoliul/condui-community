@@ -323,6 +323,7 @@ function panelTitleForEndpoint(endpoint: Endpoint | undefined, t: TFunction): st
   if (sym === 'terminal_strip') return panelT(t, 'symbols.terminal_strip', 'Terminal strip')
   if (sym === 'solar_panel') return panelT(t, 'symbols.solar_panel', 'Solar panel')
   if (sym === 'battery') return panelT(t, 'symbols.battery', 'Battery')
+  if (sym === 'mcb' || sym === 'fuse') return panelT(t, `symbols.${sym}`, sym === 'mcb' ? 'MCB (Circuit Breaker)' : 'Fuse')
   if (isSwitch) return panelT(t, 'endpoints.switch', 'Switch')
   if (endpoint.type === 'light_point') return panelT(t, 'endpoints.light_point', 'Light')
   if (endpoint.type === 'socket') {

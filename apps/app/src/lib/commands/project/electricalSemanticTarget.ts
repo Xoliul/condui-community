@@ -21,6 +21,8 @@ const id = z.string().min(1)
 /** Stable, project-owned identities for callers that don't have canvas hit-zone metadata. */
 export const electricalSemanticDestinationSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('endpoint'), endpointId: id }),
+  /** One output (0-based) of a domotica module: a fuse or breaker goes in front of what is on it. */
+  z.strictObject({ kind: z.literal('domoticaOutput'), moduleId: id, outputIndex: z.number().int().nonnegative() }),
   z.strictObject({
     kind: z.literal('circuit'),
     circuitId: id,
@@ -32,8 +34,11 @@ export const electricalSemanticDestinationSchema = z.discriminatedUnion('kind', 
     branchId: id,
     afterEndpointId: id.optional(),
   }),
-  /** A new branch (leg) starting after this endpoint; only where something already follows it in its run. */
-  z.strictObject({ kind: z.literal('fork'), afterEndpointId: id }),
+  /**
+   * A new branch (leg) starting after this endpoint; only where something already follows it in its run.
+   * On a domotica module output: after a symbol of the output, or after the module with `outputIndex`.
+   */
+  z.strictObject({ kind: z.literal('fork'), afterEndpointId: id, outputIndex: z.number().int().nonnegative().optional() }),
   z.strictObject({
     kind: z.literal('panelBus'),
     panelId: id,
@@ -289,11 +294,29 @@ export function resolveElectricalSemanticTarget(
     }
     return invalid('endpoint_not_found', 'Endpoint not found')
   }
+  if (destination.kind === 'domoticaOutput') {
+    for (const panel of walkPanels(panels)) {
+      for (const circuit of [...panel.circuits, ...panel.protections.flatMap((entry) => entry.circuits ?? [])]) {
+        const module = circuit.endpoints.find((endpoint) => endpoint.id === destination.moduleId)
+        if (!module) continue
+        if (module.symbol !== 'domotica') return invalid('not_a_domotica_module', 'That endpoint is not a domotica module')
+        if (destination.outputIndex >= (module.domoticaProps?.endpointCount ?? 1))
+          return invalid('output_not_found', `That module has ${module.domoticaProps?.endpointCount ?? 1} output(s); widen it first`)
+        return { ok: true, target: {
+          type: 'endpoint', panelId: panel.id, circuitId: circuit.id, endpointId: module.id,
+          branchEndpoints: circuit.branches?.find((branch) => branch.endpointIds.includes(module.id))?.endpointIds ?? [module.id],
+          insertAfterEndpointId: module.id,
+          domoticaOutput: { group: 'endpoint', index: destination.outputIndex },
+        } }
+      }
+    }
+    return invalid('endpoint_not_found', 'Domotica module not found')
+  }
   if (destination.kind === 'fork') {
     for (const panel of walkPanels(panels)) {
       for (const circuit of [...panel.circuits, ...panel.protections.flatMap((entry) => entry.circuits ?? [])]) {
         if (circuit.endpoints.some((endpoint) => endpoint.id === destination.afterEndpointId))
-          return forkAfterEndpointTarget(panel.id, circuit, destination.afterEndpointId)
+          return forkAfterEndpointTarget(panel.id, circuit, destination.afterEndpointId, destination.outputIndex)
       }
     }
     return invalid('endpoint_not_found', 'Endpoint not found')

@@ -2,6 +2,7 @@ import {
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_MIN_ENDPOINT_OUTPUTS,
 } from '@/lib/domoticaLayout'
+import { getDomoticaLineKey, getDomoticaNumberedRows } from './domoticaForkLegs'
 import type { Circuit, Endpoint } from '@/types/schema'
 import { clamp } from '@/lib/geometry'
 import {
@@ -9,6 +10,7 @@ import {
   resolveDomoticaRowLabel,
 } from '@/lib/eendraad/domoticaRowLabel'
 import { resolveSymbolPortsForWire } from '@/lib/symbols'
+import { moveIntoDomoticaModuleBranch } from '@/lib/eendraad/domoticaBranchMembership'
 import type { ElectricalDomain } from '@/types/schema'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 
@@ -193,14 +195,10 @@ export function relabelDomoticaChildRows(circuit: Circuit): Endpoint[] {
     const baseLabel = getDomoticaOutputBaseLabel(parent, circuit.code)
     const nestedChildIds: string[] = []
 
+    const numbered = getDomoticaNumberedRows(circuit.endpoints, parent.id)
     const labelRowsForGroup = (ids: string[] | undefined, group: DomoticaOutputGroup) => {
       (ids ?? []).forEach((rootChildId, outputIndex) => {
         if (!rootChildId) return
-        const rowLabel = resolveDomoticaRowLabel(
-          baseLabel,
-          outputIndex,
-          nextById.get(rootChildId)?.domoticaRowLabel,
-        )
         const rowChildren = circuit.endpoints.filter(
           (child) =>
             child.domoticaChildProps?.parentEndpointId === parent.id &&
@@ -216,6 +214,9 @@ export function relabelDomoticaChildRows(circuit: Circuit): Endpoint[] {
           if (!child) continue
           // A board's label is its name; the output reference belongs to the
           // module row and must not overwrite it, even when it looks like A1.
+          const line = numbered.byEndpoint.get(childId)
+          const rowLabel = resolveDomoticaRowLabel(baseLabel, line?.index ?? numbered.index(outputIndex),
+            nextById.get(line?.rootId ?? rootChildId)?.domoticaRowLabel)
           if (child.symbol !== 'panel_distribution') child.label = rowLabel
           if (child.symbol === 'domotica' && child.domoticaProps) nestedChildIds.push(child.id)
         }
@@ -248,6 +249,8 @@ export function domoticaChildRefForBranchInsert(
   circuit: Circuit,
   insertAfterEndpointId: string | null | undefined,
   branchEndpointIds: string[] | null | undefined,
+  /** The symbol the drop pointed at, which may end up behind the new one. */
+  namedEndpointId?: string | null,
 ): DomoticaChildRef | null {
   if (!branchEndpointIds?.length) return null
 
@@ -258,10 +261,14 @@ export function domoticaChildRefForBranchInsert(
       : typeof insertAfterEndpointId === 'string'
         ? branchEndpointIds.indexOf(insertAfterEndpointId) + 1
         : branchEndpointIds.length
-  if (typeof insertAfterEndpointId === 'string') {
-    const ref = endpointsById.get(insertAfterEndpointId)?.domoticaChildProps
-    if (ref) return { ...ref }
-  }
+  const previous = typeof insertAfterEndpointId === 'string'
+    ? endpointsById.get(insertAfterEndpointId)?.domoticaChildProps : undefined
+  // A device placed in front of the named symbol joins that symbol's line. The stored row mixes legs
+  // with the main run, so the row neighbour may be on another line.
+  const behind = typeof namedEndpointId === 'string' && branchEndpointIds.indexOf(namedEndpointId) >= insertIndex
+    ? endpointsById.get(namedEndpointId)?.domoticaChildProps : undefined
+  if (behind && !(previous && isSameOutputLine(previous, behind))) return { ...behind }
+  if (previous) return { ...previous }
 
   // When an in-between device is clamped before the first child on a Domotica
   // output, inherit that child's row. Otherwise the new endpoint remains on
@@ -276,6 +283,12 @@ export function domoticaChildRefForBranchInsert(
     if (ref) return { ...ref }
   }
   return null
+}
+
+function isSameOutputLine(left: DomoticaChildRef, right: DomoticaChildRef): boolean {
+  return left.parentEndpointId === right.parentEndpointId && left.outputGroup === right.outputGroup &&
+    left.outputIndex === right.outputIndex &&
+    getDomoticaLineKey({ domoticaChildProps: left }) === getDomoticaLineKey({ domoticaChildProps: right })
 }
 
 export function domoticaChildRefForEndpoint(
@@ -362,6 +375,8 @@ export function insertDomoticaChildEndpoint(
   targetParentEndpointId: string,
   targetGroup: DomoticaOutputGroup,
   targetIndex: number,
+  /** Symbols chained behind the child on its output that travel with it. */
+  followerIds: readonly string[] = [],
 ): Circuit | null {
   const targetParent = circuit.endpoints.find((endpoint) => endpoint.id === targetParentEndpointId)
   const child = circuit.endpoints.find((endpoint) => endpoint.id === childEndpointId)
@@ -410,23 +425,22 @@ export function insertDomoticaChildEndpoint(
   const childOutputIndex = inserted.indexOf(childEndpointId)
   if (childOutputIndex < 0) return null
 
+  const childRef: DomoticaChildRef = {
+    parentEndpointId: targetParentEndpointId,
+    outputGroup: normalizedGroup,
+    outputIndex: childOutputIndex,
+  }
+  const movedIds = [childEndpointId, ...followerIds]
+  const endpoints = updateEndpointsForDomoticaParents(
+    circuit,
+    updatedParents,
+    outputIndexRemaps,
+    new Map(movedIds.map((id) => [id, childRef])),
+  )
   const nextCircuit = {
     ...circuit,
-    endpoints: updateEndpointsForDomoticaParents(
-      circuit,
-      updatedParents,
-      outputIndexRemaps,
-      new Map([
-        [
-          childEndpointId,
-          {
-            parentEndpointId: targetParentEndpointId,
-            outputGroup: normalizedGroup,
-            outputIndex: childOutputIndex,
-          },
-        ],
-      ]),
-    ),
+    endpoints,
+    branches: moveIntoDomoticaModuleBranch({ endpoints, branches: circuit.branches }, movedIds, targetParentEndpointId),
   }
   return {
     ...nextCircuit,
@@ -445,9 +459,39 @@ export function reorderDomoticaChildEndpoint(
   targetParentEndpointId: string,
   targetGroup: DomoticaOutputGroup,
   targetIndex: number,
+  followerIds: readonly string[] = [],
 ): Circuit | null {
   const child = circuit.endpoints.find((endpoint) => endpoint.id === childEndpointId)
   const sourceRef = child?.domoticaChildProps
   if (!child || !sourceRef) return null
-  return insertDomoticaChildEndpoint(circuit, childEndpointId, targetParentEndpointId, targetGroup, targetIndex)
+  return insertDomoticaChildEndpoint(circuit, childEndpointId, targetParentEndpointId, targetGroup, targetIndex, followerIds)
+}
+
+/**
+ * Next unique label for a domotica output child: base.1, base.2, … (base = parent label, e.g. D1).
+ * Uses a single sequence for all children of this parent (control and output wires), so the first
+ * control switch is D1.1 and the first output light is D1.2, not both D1.1.
+ */
+export function getNextDomoticaChildLabel(
+  circuit: Circuit,
+  parent: Endpoint,
+  _group: 'endpoint' | 'control',
+  outputIndex?: number
+): string {
+  const base = parent.label?.trim() || `${circuit.code}1`
+  let rowLabelIndex = 1
+  const scanRows = (ids: string[] | undefined, rowGroup: 'endpoint' | 'control'): string | null => {
+    for (let index = 0; index < (ids?.length ?? 0); index++) {
+      const id = ids?.[index]
+      if (!id) continue
+      const label = `${base}.${rowLabelIndex}`
+      if (rowGroup === 'endpoint' && index === outputIndex) return label
+      rowLabelIndex += 1
+    }
+    return null
+  }
+  return (
+    scanRows(parent.domoticaProps?.endpointChildEndpointIds, 'endpoint') ??
+    `${base}.${rowLabelIndex}`
+  )
 }

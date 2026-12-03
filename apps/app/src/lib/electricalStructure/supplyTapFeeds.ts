@@ -55,7 +55,7 @@ export function collectSupplyTapFeeds(project: ProjectV2): SupplyTapFeed[] {
   for (const owner of walkPanels(getProjectElectricalPanels(project))) {
     for (const entry of listSupplyTaps(owner)) {
       const anchor = entry.anchor ?? { leg: 'grid-run' as const }
-      const origin = getSupplyTapOrigin(getSupplyTapUpstreamDevicesForOwner(installation, owner.id, anchor))
+      const origin = getSupplyTapOrigin(getSupplyTapUpstreamDevicesForOwner(installation, owner, anchor))
       if (!origin) continue
       const feed: SupplyTapFeed = { originDeviceId: origin.id, target: { kind: entry.kind, id: entry.item.id } }
       if (origin.symbol === 'terminal_strip') {

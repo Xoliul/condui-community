@@ -23,17 +23,22 @@ export function isEnergyConversionEndpointSymbol(symbol: string | undefined): bo
   )
 }
 
-/** In-between devices dropped on a Domotica child belong before it, never in its replace slot. */
+/**
+ * In-between devices dropped on a Domotica child belong before it, never in its replace slot. So does a
+ * transformer or driver dropped on a lamp: it feeds that lamp, it does not replace it.
+ */
 export function normalizeDomoticaChildDropIntent(
   circuit: Circuit,
   target: DropTarget,
   symbol: SymbolMetadata,
 ): DropTarget {
-  if (target.domoticaChildDropIntent !== 'replace' || !target.endpointId || !isInBetweenDevice(symbol)) {
-    return target
-  }
+  if (target.domoticaChildDropIntent !== 'replace' || !target.endpointId) return target
   const endpoint = circuit.endpoints.find((candidate) => candidate.id === target.endpointId)
   if (!endpoint?.domoticaChildProps) return target
+  const feedsLamp = isEnergyConversionEndpointSymbol(symbol.id) && endpoint.type === 'light_point'
+  // Dropping on a symbol never removes it: anything else is added after it.
+  if (!isInBetweenDevice(symbol) && !feedsLamp)
+    return { ...target, domoticaChildDropIntent: 'insertAfter', insertAfterEndpointId: endpoint.id }
 
   const branchEndpointIds = target.branchEndpoints ?? circuit.branches?.find((branch) =>
     branch.endpointIds.includes(endpoint.id)
@@ -48,8 +53,8 @@ export function normalizeDomoticaChildDropIntent(
   }
 }
 
-/** Lights may be chained after other lights on a branch, including after its switches. */
-export function canChainLightOnLightBranch(
+/** Lights may follow sockets and other lights on a branch, including after its switches. */
+export function canChainLightOnTerminalBranch(
   branchIds: string[],
   circuit: Circuit,
   symbol: SymbolMetadata,
@@ -62,7 +67,9 @@ export function canChainLightOnLightBranch(
 
   return (
     terminalEndpoints.length > 0 &&
-    terminalEndpoints.every((endpoint) => endpoint?.type === 'light_point')
+    terminalEndpoints.every(
+      (endpoint) => endpoint?.type === 'light_point' || endpoint?.type === 'socket',
+    )
   )
 }
 
@@ -97,7 +104,9 @@ export function computeEndpointInsertAfter(
   const inBetween = isInBetweenDevice(symbol) || lightingConverter
   const actualEndpoint = isActualEndpointSymbol(symbol)
 
-  if (target.type === 'circuit' && (typeof target.branchInsertIndex === 'number' || getRiserTargetFields(target).newRiser)) {
+  // A drop on a riser's own cable (a stem without a row index) starts a new row on that riser.
+  const onRiserCable = typeof getRiserTargetFields(target).stem === 'number' && !branchIds
+  if (target.type === 'circuit' && (typeof target.branchInsertIndex === 'number' || getRiserTargetFields(target).newRiser || onRiserCable)) {
     return { insertAfterEndpointId: undefined, createNewBranch: true }
   }
 
@@ -130,7 +139,14 @@ export function computeEndpointInsertAfter(
       if (insertIdx >= 0) {
         const ep = circuit.endpoints.find((e) => e.id === insertAfterId)
         const isDomoticaAfterConversion = symbol.id === 'domotica' && isEnergyConversionEndpointSymbol(ep?.symbol)
-        if (ep && (lightingConverter ? ep.type === 'light_point' : isActualEndpoint(ep)) && !isDomoticaAfterConversion) {
+        const switchAfterSocket =
+          getEndpointTypeFromSymbol(symbol) === 'switch' && ep?.type === 'socket'
+        if (
+          ep &&
+          (lightingConverter ? ep.type === 'light_point' : isActualEndpoint(ep)) &&
+          !isDomoticaAfterConversion &&
+          !switchAfterSocket
+        ) {
           insertAfterId = insertIdx > 0 ? branchIds[insertIdx - 1] : null
         }
       }
@@ -164,7 +180,7 @@ export function computeEndpointInsertAfter(
     }
 
     if (branchIds?.length) {
-      if (canChainLightOnLightBranch(branchIds, circuit, symbol)) {
+      if (canChainLightOnTerminalBranch(branchIds, circuit, symbol)) {
         return {
           insertAfterEndpointId: branchIds[branchIds.length - 1],
           createNewBranch: false,

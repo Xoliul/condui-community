@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger'
+import { getSymbolImageSource } from '@/lib/symbolImageSource'
 /**
  * SVG Symbol Loading with currentColor-based theme
  *
@@ -148,6 +149,21 @@ export function applySymbolThemeToSvgText(
   return resolveCurrentColorLiterals(text, color)
 }
 
+async function fetchSvgText(svgPath: string): Promise<string> {
+  const res = await fetch(svgPath, { credentials: 'same-origin', cache: 'no-cache' })
+  if (!res.ok) throw new Error(`Failed to fetch SVG: ${svgPath} (${res.status})`)
+  return res.text()
+}
+
+async function readInlinedSvgText(
+  read: (svgPath: string) => string | undefined,
+  svgPath: string
+): Promise<string> {
+  const text = read(svgPath)
+  if (text === undefined) throw new Error(`SVG is not inlined: ${svgPath}`)
+  return text
+}
+
 /**
  * Load SVG as text and apply export/canvas theme colors.
  */
@@ -158,13 +174,8 @@ export async function fetchThemedSymbolSvgText(
 ): Promise<string> {
   let rawSvgPromise = rawSvgTextCache.get(svgPath)
   if (!rawSvgPromise) {
-    rawSvgPromise = fetch(svgPath, {
-      credentials: 'same-origin',
-      cache: 'no-cache',
-    }).then(async (res) => {
-      if (!res.ok) throw new Error(`Failed to fetch SVG: ${svgPath} (${res.status})`)
-      return res.text()
-    })
+    const readInlined = getSymbolImageSource()?.readSvgText
+    rawSvgPromise = readInlined ? readInlinedSvgText(readInlined, svgPath) : fetchSvgText(svgPath)
     rawSvgTextCache.set(svgPath, rawSvgPromise)
     rawSvgPromise.catch(() => {
       if (rawSvgTextCache.get(svgPath) === rawSvgPromise) {
@@ -184,6 +195,8 @@ async function fetchThemedSvgBlobUrl(
   color?: string
 ): Promise<string> {
   const text = await fetchThemedSymbolSvgText(svgPath, isDark, color)
+  const toImageUrl = getSymbolImageSource()?.toImageUrl
+  if (toImageUrl) return toImageUrl(text)
   const blob = new Blob([text], { type: 'image/svg+xml' })
   return URL.createObjectURL(blob)
 }

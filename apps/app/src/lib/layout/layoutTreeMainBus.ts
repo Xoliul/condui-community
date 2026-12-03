@@ -9,11 +9,15 @@ import {
   horizontalSupplyHitNode,
   isChangeoverGridRailDrawn,
   resolveChangeoverGridRailStartX,
+  resolveDirectSplitFeedRisers,
   resolveDrawnChangeoverElbowX,
   resolveGroundWireTopY,
   resolveSupplyBusRunStubX,
+  supplyBusRiserHitNode,
   verticalSupplyHitNode,
+  type SupplyWireHitZone,
 } from './supplyHitZoneGeometry'
+import { buildConverterBackupSlots } from './converterBackupSlots'
 import { isSupplyTapNode, markSupplyTapNodes } from './layoutTreeSupplyTaps'
 import { getSupplyConverterBodyGeometry } from './circuitConverterGeometry'
 import { getSupplyConverterDcConnectionIndex } from '@/lib/supplyAssembly/converterDcConnections'
@@ -37,6 +41,19 @@ export function resolveFeedStubGapEndY(
   const branches = panelLayout.supplyChangeoverBranches
   if (isLastGap && branches && isBackup) return Math.max(endY, branches.y)
   return endY - (isLastGap ? 0 : 13)
+}
+
+/**
+ * A board frame that draws the inverter or changeover supply itself (empty split rails): the
+ * section risers are that supply's wires and take its drops. Panel input stubs belong to a board
+ * whose supply stands in its own frame; offering them here would store a device that hides the
+ * whole supply drawing. A frame that already holds stub devices or feeders keeps its stubs.
+ */
+export function drawsSupplyAssemblyRisers(panelLayout: BottomUpPanelLayout): boolean {
+  if (!panelLayout.supplyConverterBranch && !panelLayout.supplyChangeoverBranches) return false
+  return (panelLayout.panelLocalFeedStubStacks ?? []).every(
+    (stack) => stack.devices.length === 0 && !stack.feeders?.length && !stack.sourcePanelId
+  )
 }
 
 export function buildMainBusNode(
@@ -110,6 +127,7 @@ export function buildMainBusNode(
   const backupBusStubX = panelLayout.supplyChangeoverBranches
     ? resolveSupplyBusRunStubX(busSegmentNodes, panelLayout.panel, 'backup')
     : undefined
+  const splitFeed = resolveDirectSplitFeedRisers(panelLayout, busSegmentNodes)
 
   // Supply wire: drop target for inserting energy meters and protection devices.
   // The wire goes from main bus down to the bend point, then optionally horizontal to the supply symbol.
@@ -163,6 +181,14 @@ export function buildMainBusNode(
               device.converterAcConnection === 'separate'
           )
         : undefined
+      // Where the serial lane meets its bus. With split risers that is the load side's own riser:
+      // the backup output for separate AC ports, else the grid section.
+      const busEndX = splitFeed
+        ? separateConverter
+          ? splitFeed.backupX
+          : splitFeed.gridX
+        : bendX
+      let busEndHitZone: SupplyWireHitZone | undefined
       const pushSupplySegment = (
         id: string,
         x1: number,
@@ -175,13 +201,24 @@ export function buildMainBusNode(
         // behind on the former centerline after its source-side symbols move down.
         if (panelLayout.supplyChangeoverBranches) return
         if (x2 <= x1) return
+        // A split feed accepts the changeover on any grid segment, so only the canonical one is
+        // marked: a drop on a marked segment always resolves to the canonical position.
         const isDirectChangeoverSlot =
-          supplyConverterChangeoverSlot ||
+          (supplyConverterChangeoverSlot && !splitFeed) ||
           (scope === 'root' && insertIndex === directChangeoverInsertIndex)
-        const compactChangeoverSlot = isDirectChangeoverSlot && !separateConverter
+        const compactChangeoverSlot = isDirectChangeoverSlot && !separateConverter && !splitFeed
         const segmentX1 = compactChangeoverSlot
           ? Math.max(x1, x2 - LAYOUT_CONSTANTS.SUPPLY_CHANGEOVER_RENDER_SIZE)
           : x1
+        const hitZone: SupplyWireHitZone = {
+          type: 'supplyWire',
+          padding: 0,
+          supplyFeedScope: scope,
+          supplyInsertIndex: insertIndex,
+          supplyPanelId: panelLayout.panel.id,
+          supplyConverterChangeoverSlot: isDirectChangeoverSlot,
+        }
+        if (x1 === busEndX) busEndHitZone = hitZone
         children.unshift({
           id,
           type: 'wire',
@@ -195,14 +232,7 @@ export function buildMainBusNode(
             width: x2 - segmentX1 + pad * 2,
             height: pad * 2,
           },
-          hitZone: {
-            type: 'supplyWire',
-            padding: 0,
-            supplyFeedScope: scope,
-            supplyInsertIndex: insertIndex,
-            supplyPanelId: panelLayout.panel.id,
-            supplyConverterChangeoverSlot: isDirectChangeoverSlot,
-          },
+          hitZone,
           children: [],
         })
       }
@@ -219,18 +249,21 @@ export function buildMainBusNode(
           width: pad * 2,
           height: (separateConverter?.y ?? bendY) - mainBusElement.position.y,
         },
-        hitZone: {
-          type: 'supplyWire',
-          padding: 0,
-          supplyFeedScope: 'root',
-          supplyInsertIndex:
-            continuationRootInsertBase != null
-              ? continuationRootInsertBase + rootCount
-              : rootCount > 0 || sharedCount > 0
-                ? rootCount
-                : sharedCount,
-          supplyPanelId: panelLayout.panel.id,
-        },
+        // With split risers nothing is drawn at the bend; deriveWires still reads this node's x.
+        hitZone: splitFeed
+          ? undefined
+          : {
+              type: 'supplyWire',
+              padding: 0,
+              supplyFeedScope: 'root',
+              supplyInsertIndex:
+                continuationRootInsertBase != null
+                  ? continuationRootInsertBase + rootCount
+                  : rootCount > 0 || sharedCount > 0
+                    ? rootCount
+                    : sharedCount,
+              supplyPanelId: panelLayout.panel.id,
+            },
         children: [],
       })
 
@@ -278,10 +311,10 @@ export function buildMainBusNode(
       } else if (hasSupplyDevices) {
         if (leftmostDevice) {
           if (rootCount === 0 && leftmostSharedDevice) {
-            const separatorX = (bendX + leftmostSharedDevice.x) / 2
+            const separatorX = (busEndX + leftmostSharedDevice.x) / 2
             pushSupplySegment(
               `supply-wire-segment-${diagramId}-entry-root`,
-              bendX,
+              busEndX,
               separatorX,
               'root',
               0
@@ -296,7 +329,7 @@ export function buildMainBusNode(
           } else {
             pushSupplySegment(
               `supply-wire-segment-${diagramId}-entry`,
-              bendX,
+              busEndX,
               leftmostDevice.x,
               leftmostDevice.feedScope,
               leftmostDevice.feedIndex + 1,
@@ -383,10 +416,10 @@ export function buildMainBusNode(
         )
       } else {
         const supplyEndX = supply.x + LAYOUT_CONSTANTS.SYMBOL_SIZE / 2
-        const separatorX = (bendX + supplyEndX) / 2
+        const separatorX = (busEndX + supplyEndX) / 2
         pushSupplySegment(
           `supply-wire-segment-${diagramId}-stub-root`,
-          bendX,
+          busEndX,
           separatorX,
           'root',
           0
@@ -398,6 +431,19 @@ export function buildMainBusNode(
           'shared',
           0
         )
+      }
+
+      if (splitFeed && busEndHitZone) {
+        // The riser is the same section as the lane's bus end, so it inserts at the same spot.
+        const riser = supplyBusRiserHitNode(
+          // The supply-wire- prefix keeps it mirrored with the rest of the supply assembly.
+          `supply-wire-split-riser-${diagramId}`,
+          busEndX,
+          { y: mainBusElement.position.y, height: mainBusElement.height },
+          separateConverter?.y ?? bendY,
+          busEndHitZone
+        )
+        if (riser) children.unshift(riser)
       }
     } else {
       // Sub-panel / no bend metadata: single vertical hit zone at the feeder X
@@ -1024,7 +1070,8 @@ export function buildMainBusNode(
       // Modular changeovers expose their own lane-aware AC hit zones above. The direct-converter
       // AC zones describe different sections and must not overlap those changeover targets.
       const backup = panelLayout.supplyConverterBackup
-      if (!converterGridInputConnected) {
+      // A split feed's grid line already takes drops along its whole length, below the converter too.
+      if (!converterGridInputConnected && !splitFeed) {
         children.unshift({
           id: `supply-direct-converter-load-slot-${panelLayout.panel.id}`,
           type: 'wire',
@@ -1044,27 +1091,18 @@ export function buildMainBusNode(
           children: [],
         })
       }
-      if (!changeoverBranches && backup && backup.x2 > backup.x1) {
-        children.unshift({
-          id: `supply-direct-converter-backup-slot-${panelLayout.panel.id}`,
-          type: 'wire',
-          bounds: {
-            x: backup.x1 - pad,
-            y: backup.y - pad,
-            width: backup.x2 - backup.x1 + pad * 2,
-            height: pad * 2,
-          },
-          hitZone: {
-            type: 'supplyConverterBackupWire',
-            padding: 0,
-            supplyFeedScope: 'root',
-            supplyPanelId: panelLayout.panel.id,
-          },
-          children: [],
-        })
+      // Shared ports on a split feed: the backup section hangs off the converter through its own
+      // riser, and the lane beside the grid riser is the grid section's ordinary serial run.
+      const sharedPortSplitFeed =
+        splitFeed && converter.device.converterAcConnection !== 'separate' ? splitFeed : undefined
+      if (!changeoverBranches && backup) {
+        children.unshift(
+          ...buildConverterBackupSlots(panelLayout, mainBusElement, sharedPortSplitFeed?.backupX)
+        )
       }
-      const directGridDevices =
-        changeoverBranches || !converterGridInputConnected ? [] : gridDevices
+      const offersGridInlineSlots =
+        !changeoverBranches && converterGridInputConnected && !sharedPortSplitFeed
+      const directGridDevices = offersGridInlineSlots ? gridDevices : []
       let previousGridX =
         converter.device.converterAcConnection === 'separate'
           ? converter.x
@@ -1091,7 +1129,7 @@ export function buildMainBusNode(
         })
         previousGridX = candidate.x
       }
-      if (!changeoverBranches && converterGridInputConnected && converter.x > previousGridX) {
+      if (offersGridInlineSlots && converter.x > previousGridX) {
         const converterGridEndX = converter.x - LAYOUT_CONSTANTS.SUPPLY_CHANGEOVER_RENDER_SIZE - 2
         if (converterGridEndX > previousGridX) {
           children.unshift({

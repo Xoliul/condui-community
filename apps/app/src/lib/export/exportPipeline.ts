@@ -11,6 +11,7 @@ import type {
   ExportOptions,
   ExportResult,
   ExportPage,
+  PlannedExportPage,
   ExportScene,
   ExportContext,
   ExportDiagnostic,
@@ -26,6 +27,10 @@ import {
 } from './symbolSvgInject'
 import { embedExternalImagesInExportSvg } from './exportSvgImageEmbed'
 import { renderSvgFromScene } from './renderSvgFromScene'
+import {
+  buildSitplanFloorGroupPages, isSitplanFloorGroupPage, isSitplanSheetPage,
+  prepareSitplanFloorGroup, prepareSitplanSheetPage,
+} from './sitplanFloorGroup'
 import { fixEendraadWireLineCapsInExportSvg } from './eendraadWireSvgFix'
 import {
   composePdfPage,
@@ -35,9 +40,10 @@ import {
 } from './pdfComposer'
 import { preparePanelScene } from './sceneProviders/panelSceneProvider'
 import { prepareSitplanScene } from './sceneProviders/sitplanSceneProvider'
+import { resolveFloorPageMarginMm } from './sceneProviders/sitplanSheetScenes'
 import { prepareEendraadScene } from './sceneProviders/eendraadSceneProvider'
 import { calculateEendraadSlices } from './slicing/eendraadSlicing'
-import { A4_LANDSCAPE, A4_PORTRAIT, getPageDimensions, type ExportPaperSize } from './pageSizes'
+import { A4_LANDSCAPE, A4_PORTRAIT, getPageDimensions, PAGE_MARGIN, type ExportPaperSize } from './pageSizes'
 import { buildInfoBlockSvg } from './infoBlockSvg'
 import { prepareSignatureImage } from '@/lib/image/signatureImage'
 import { getInfoBlockColumns, getInfoBlockTotalWidth } from '@/lib/infoBlockLayout'
@@ -55,6 +61,7 @@ import {
   getTextOverlaysForSlice,
   drawEendraadTextOverlaysOnPdf,
 } from './eendraadLabelOverlay'
+import { applyNotePlacementsToOverlays } from './eendraadNoteOverlays'
 import { addExportFontToPdf } from './pdfFontRegistration'
 import { getInstallerProfile, type InstallerProfile } from '@/lib/installerProfile'
 import { getInfoBlockBrandForCurrentDomain } from '@/utils/language'
@@ -119,8 +126,8 @@ function getEendraadPaperSize(options: Pick<ExportOptions, 'eendraadPaperSize'>)
   return options.eendraadPaperSize === 'A3' ? 'A3' : 'A4'
 }
 
-function buildExportPlan(options: ExportOptions, context: ExportContext): ExportPage[] {
-  const pages: ExportPage[] = []
+function buildExportPlan(options: ExportOptions, context: ExportContext): PlannedExportPage[] {
+  const pages: PlannedExportPage[] = []
   const { project, eendraadLayout } = context
 
   if (options.includeEendraad === true && eendraadLayout) {
@@ -135,10 +142,6 @@ function buildExportPlan(options: ExportOptions, context: ExportContext): Export
         scene: {
           id: `eendraad-${diagramId}`,
           kind: 'eendraad',
-          // rootNode and bounds will be set by scene provider
-          rootNode: null as unknown as ExportScene['rootNode'], // Temporary, will be set during preparation
-          bounds: { x: 0, y: 0, width: 0, height: 0, space: 'scene' }, // Temporary
-          preferredOrientation: 'landscape',
         },
         pageSize: getEendraadPaperSize(options),
         orientation: 'landscape',
@@ -146,15 +149,18 @@ function buildExportPlan(options: ExportOptions, context: ExportContext): Export
     }
   }
 
-  if (options.includeSitplan === true) {
+  if (options.includeSitplan === true && options.splitLargePlans !== false && !context.focusedScene) {
+    // Floors that print too small are split in an overview plus one set of pages per building,
+    // which is only known once the floor is prepared; its detail pages are queued then.
+    const floorNames = new Map(selectProjectBuildingFloors(project).map((floor) => [floor.id, floor.name?.trim() || null]))
+    pages.push(...buildSitplanFloorGroupPages(project, options, (floorId) => floorNames.get(floorId) ?? null))
+  } else if (options.includeSitplan === true) {
     for (const target of buildSitplanExportTargets(project, options.mergePlanPages)) {
       pages.push({
         id: target.id,
         scene: {
           id: target.id,
           kind: 'sitplan',
-          rootNode: null as unknown as ExportScene['rootNode'], // Temporary
-          bounds: { x: 0, y: 0, width: 0, height: 0, space: 'scene' }, // Temporary
           metadata: {
             floorId: target.floorId,
             ...(target.panelId ? { panelId: target.panelId } : {}),
@@ -174,9 +180,6 @@ function buildExportPlan(options: ExportOptions, context: ExportContext): Export
         scene: {
           id: target.id,
           kind: 'panel',
-          rootNode: null as unknown as ExportScene['rootNode'],
-          bounds: { x: 0, y: 0, width: 0, height: 0, space: 'scene' },
-          preferredOrientation: target.orientation,
           metadata:
             target.mode.kind === 'overview'
               ? { exportMode: 'overview' }
@@ -215,9 +218,10 @@ interface EendraadOverlayCache {
 
 /** Prepare one board's full artwork once and acquire its render slices lazily. */
 async function prepareSceneForPage(
-  page: ExportPage,
+  page: PlannedExportPage,
   options: ExportOptions,
   context: ExportContext,
+  firstPageNumber: number,
 ): Promise<PreparedExportPage> {
   switch (page.scene.kind) {
     case 'eendraad': {
@@ -238,6 +242,12 @@ async function prepareSceneForPage(
           panelLayout, fullScene, undefined, getEendraadPaperSize(options),
           getEendraadPackingTitle(context.project, panelLayout.panel)
         )
+        if (import.meta.env.DEV && options.packingDebug === true) {
+          const { buildEendraadPackingDebug } = await import('./slicing/eendraadPackingDebug')
+          slicing.packingDebug = buildEendraadPackingDebug(
+            slicing, getEendraadPaperSize(options), panelLayout.circuits,
+          )
+        }
         return createSlicedExportPage(fullScene, diagramId, slicing)
       } catch (error) {
         fullScene.rootNode.destroy()
@@ -259,12 +269,15 @@ async function prepareSceneForPage(
       return createSingleSceneExportPage(scene)
     }
     case 'sitplan': {
+      if (isSitplanFloorGroupPage(page)) return prepareSitplanFloorGroup(page, options, context, firstPageNumber)
+      if (isSitplanSheetPage(page)) return prepareSitplanSheetPage(page, options)
       const floorId = page.scene.metadata?.floorId ?? page.scene.id.replace('sitplan-', '')
       const panelId = page.scene.metadata?.panelId ?? null
       const scene = await prepareSitplanScene(floorId, options, panelId)
       if (page.scene.metadata) {
         scene.metadata = { ...(scene.metadata ?? {}), ...page.scene.metadata }
       }
+      scene.pageMarginMm = resolveFloorPageMarginMm(scene, floorId)
       return createSingleSceneExportPage(scene)
     }
     default:
@@ -468,6 +481,8 @@ export async function exportToPDF(
 
       // Create PDF
       let pdf: ReturnType<typeof createPdfDocument> | null = null
+      // Margin of each drawing page (1-based page number), so the page number clears the info box.
+      const pageMarginsMm = new Map<number, number>()
       let successfulPages = 0
       let isFirstPage = true
 
@@ -487,10 +502,16 @@ export async function exportToPDF(
           preparedPage = await prepareSceneForPage(
             page,
             { ...options, theme: exportTheme },
-            context
+            context,
+            successfulPages + 1
           )
           completedOperations++
           updateProgress()
+
+          if (preparedPage.followUpPages?.length) {
+            pages.splice(pageIndex + 1, 0, ...preparedPage.followUpPages)
+            totalOperations += preparedPage.followUpPages.length * 3
+          }
 
           // Update total operations based on actual scene count
           const additionalScenes = preparedPage.sceneCount - 1
@@ -589,6 +610,8 @@ export async function exportToPDF(
               pdf.addPage([pageWidthMm, pageHeightMm], orientation)
               exportLog(`[Export] Added new page (${orientation})`)
             }
+
+            pageMarginsMm.set(pdf.getNumberOfPages(), scene.pageMarginMm ?? PAGE_MARGIN)
 
             // Create page descriptor for this scene
             const scenePage: ExportPage = {
@@ -690,12 +713,15 @@ export async function exportToPDF(
               const allOverlays = eendraadOverlayCache.byPanelId.get(diagramId) ?? []
               const sliceCircuitIds = (scene.metadata?.circuitIds ?? '').split(',').filter(Boolean)
               const clipRect = scene.contentClipRect ?? scene.bounds
-              const sliceOverlays = getTextOverlaysForSlice(
-                allOverlays,
-                scene.bounds,
-                sliceCircuitIds,
-                4,
-                clipRect
+              const sliceOverlays = applyNotePlacementsToOverlays(
+                getTextOverlaysForSlice(
+                  allOverlays,
+                  scene.bounds,
+                  sliceCircuitIds,
+                  4,
+                  clipRect
+                ),
+                scene.eendraadSlice?.notePlacements
               )
               const secondaryBusReferenceOverlays = collectEendraadSecondaryBusReferenceOverlays(
                 context.eendraadWireSegments ?? [],
@@ -708,6 +734,15 @@ export async function exportToPDF(
               if (overlays.length > 0) {
                 drawEendraadTextOverlaysOnPdf(pdf, overlays, placement, exportTheme)
               }
+            }
+            if (
+              import.meta.env.DEV &&
+              !isLimitedRasterExport &&
+              placement &&
+              scene.eendraadSlice?.packingDebug
+            ) {
+              const { drawEendraadPackingDebug } = await import('./eendraadPackingDebugDraw')
+              drawEendraadPackingDebug(pdf, scene.eendraadSlice.packingDebug, placement)
             }
             completedOperations++
             updateProgress()
@@ -950,7 +985,7 @@ export async function exportToPDF(
       /* @project-documents-strip-end */
 
       // Number the final assembled PDF so attached document pages are included too.
-      blob = new Blob([await numberPdfPages(await blob.arrayBuffer())], { type: 'application/pdf' })
+      blob = new Blob([await numberPdfPages(await blob.arrayBuffer(), pageMarginsMm)], { type: 'application/pdf' })
 
       // Final progress update
       progressCallbacks?.onProgress?.(1)

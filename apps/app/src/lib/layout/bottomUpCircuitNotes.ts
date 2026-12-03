@@ -1,11 +1,12 @@
 /** Column-aware circuit note stacking and label collision clearance. */
+import { getPositionZeroStack, getTrunkDeviceStem } from '@/lib/eendraad/trunkDeviceStems'
 import { LAYOUT_CONSTANTS } from './bottomUpLayoutConstants'
 
 import { getProtectionAnchorOffset } from './bottomUpPanelTransforms'
 
 import type { TrunkDevice } from '@/types/schema'
 
-import { getTrunkDeviceBranchGapY } from './bottomUpBranchPass'
+import { getRiserTrunkDevicePlacement, getTrunkDeviceBranchGapY } from './bottomUpBranchPass'
 import { getTrunkOwnBranches } from './circuitColumns'
 
 import {
@@ -36,6 +37,7 @@ import {
   getCircuitLineTopY,
 } from './bottomUpCircuitGeometry'
 
+import { getLayoutRowAboveDevice } from './trunkDeviceRows'
 import type { BottomUpCircuitLayoutPass } from './bottomUpCircuitLayout'
 
 import type { BottomUpSupplyMetadataPass } from './bottomUpSupplyMetadata'
@@ -151,6 +153,8 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
       if (!trunkDevices.includes(device)) return undefined
 
       const circuitBranches = branches.filter((branch) => branch.circuitId === cl.circuit.id)
+      const onRiser = getRiserTrunkDevicePlacement(cl.circuit, circuitBranches, device, LAYOUT_CONSTANTS)
+      if (onRiser) return onRiser.y
       let mcbYForDevices = cl.parentRcd
         ? (trunks.find((trunk) => trunk.protectionId === cl.parentRcd!.id)?.y ??
             mainBusY - LAYOUT_CONSTANTS.RCD_TRUNK_OFFSET) - LAYOUT_CONSTANTS.MCB_Y_OFFSET
@@ -203,9 +207,7 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
 
       if (terminalDcBusBranch) return terminalDcBusBranch.branchY
       if (device.trunkPosition === 0) {
-        const devicesAtPositionBefore = trunkDevices
-          .filter((candidate) => candidate.trunkPosition === 0)
-          .indexOf(device)
+        const devicesAtPositionBefore = getPositionZeroStack({ branches: cl.circuit.branches, trunkDevices }, 0).indexOf(device)
         return (
           mcbYForDevices -
           getTrunkDeviceMcbGap(cl.circuit, LAYOUT_CONSTANTS.TRUNK_DEVICE_MCB_GAP) -
@@ -214,12 +216,12 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
         )
       }
 
-      const branchAbove = circuitBranches[device.trunkPosition - 1]
+      const branchAbove = getLayoutRowAboveDevice(cl.circuit, circuitBranches, device)
       const gapY = getTrunkDeviceBranchGapY(device, trunkDevices, circuitBranches, LAYOUT_CONSTANTS)
       if (gapY != null) return gapY
       if (branchAbove) {
         const devicesAtSamePositionBefore = trunkDevices
-          .filter((candidate) => candidate.trunkPosition === device.trunkPosition)
+          .filter((candidate) => candidate.trunkPosition === device.trunkPosition && getTrunkDeviceStem(candidate) === getTrunkDeviceStem(device))
           .indexOf(device)
         return (
           branchAbove.branchY -

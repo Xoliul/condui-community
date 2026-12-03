@@ -15,11 +15,11 @@ const inputSchema = z.strictObject({
     .describe('ID of the tap: the top-level protection or unprotected circuit in the panel supply-taps board.'),
   anchor: z
     .strictObject({
-      leg: z.enum(['grid-run', 'changeover-grid', 'converter-input']),
+      leg: z.enum(['grid-run', 'changeover-grid', 'converter-input', 'converter-backup']),
       afterTrunkDeviceId: z.string().min(1).optional(),
       order: z.number().finite().optional(),
     })
-    .describe('New place on the grid wire, as for supply_create_tap.'),
+    .describe('New place on the supply, as for supply_create_tap.'),
 })
 
 function findTapItem(board: Panel | undefined, itemId: string) {

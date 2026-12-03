@@ -1,3 +1,4 @@
+import { circuitHasRootStems, compareTrunkDevicesAlongFeed, createTrunkFeedResolver, getTrunkDevicePath, getTrunkDeviceStems } from '@/lib/eendraad/trunkDeviceStems'
 import type { Circuit, ElectricalDomain, Panel, TrunkDevice } from '@/types/schema'
 import { resolveSymbolPortsForWire } from '@/lib/symbols'
 import { getDomoticaEndpointInputDomain } from '@/lib/eendraad/domoticaOutputOrdering'
@@ -117,21 +118,32 @@ export function circuitWireDomains(panels: Panel[]): Map<string, ElectricalDomai
     ]) {
       const converterEndpoints = circuitConverterEndpointConnections(circuit)
       const converterDevices = circuitConverterDeviceConnections(circuit)
+      const stemmed = circuitHasRootStems(circuit)
       const orderedTrunks = [...(circuit.trunkDevices ?? [])].sort(
-        (a, b) => (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0))
+        (a, b) => stemmed ? compareTrunkDevicesAlongFeed(a, b, true) : (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0))
       let domain: ElectricalDomain = circuit.dcBusSource ? 'DC' : 'AC'
       // The stored array breaks equal-position ties, as it does in one-wire.
-      for (const device of orderedTrunks) {
+      for (const device of stemmed ? [] : orderedTrunks) {
         result.set(`${circuit.id}:${device.id}`, converterDevices.has(device.id) ? 'DC' : domain)
         if (!converterDevices.has(device.id)) domain = domainAfterWireDevice(domain, device)
+      }
+      // With risers every stem is its own cable: AC before its converter, DC after it, on that stem only.
+      if (stemmed) for (const stem of getTrunkDeviceStems(circuit)) {
+        let stemDomain: ElectricalDomain = circuit.dcBusSource ? 'DC' : 'AC'
+        for (const device of getTrunkDevicePath(circuit, stem)) {
+          result.set(`${circuit.id}:${device.id}`, converterDevices.has(device.id) ? 'DC' : stemDomain)
+          if (!converterDevices.has(device.id)) stemDomain = domainAfterWireDevice(stemDomain, device)
+          if (stem === 0) domain = stemDomain
+        }
       }
       result.set(`${circuit.id}:secondary-bus:${circuit.id}`, domain)
       for (const endpoint of circuit.endpoints)
         result.set(`${circuit.id}:${endpoint.id}`, converterEndpoints.has(endpoint.id) ? 'DC' : domain)
+      const feedsBranch = createTrunkFeedResolver(circuit)
       for (const [branchIndex, branch] of (circuit.branches ?? []).entries()) {
         let branchDomain: ElectricalDomain = circuit.dcBusSource ? 'DC' : 'AC'
         for (const device of orderedTrunks) {
-          if ((device.trunkPosition ?? 0) <= branchIndex && !converterDevices.has(device.id)) {
+          if (feedsBranch(device, branchIndex) && !converterDevices.has(device.id)) {
             branchDomain = domainAfterWireDevice(branchDomain, device)
           }
         }

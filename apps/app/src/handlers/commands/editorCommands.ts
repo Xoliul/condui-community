@@ -26,6 +26,7 @@ import { fitView } from './fitView'
 import { toggleViewportPanelFocus, zoomVisibleCanvases } from './viewport'
 import { createProjectPaletteCommands } from './projectPaletteCommands'
 import { openFindPanel } from './findPanel'
+import { openHelp } from '@/handlers/help/helpActions'
 import { openMaterialListExport } from './exportMaterialList'
 import { SettingsBuildInfo, SettingsPanel } from '@/components/settings/SettingsPanel'
 import { openLabelSchemeDialog } from '@/handlers/eendraad/openLabelSchemeDialog'
@@ -184,6 +185,13 @@ export function createEditorCommands(registry: CommandRegistry): CommandDefiniti
           content: createElement(SitplanVisibilityPanel),
         })
       },
+    },
+    {
+      id: 'ui.help',
+      labelKey: 'help.button',
+      searchKey: 'help.searchAliases',
+      isEnabled: () => useProjectStore.getState().currentProject != null,
+      run: () => openHelp('palette'),
     },
     {
       id: 'ui.settings',

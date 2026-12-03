@@ -1,3 +1,4 @@
+import { useInstallationCountry } from '@/hooks/useInstallationCountry'
 import { useMemo, useRef, useEffect } from 'react'
 import { useInstallationProfile } from '@/hooks/useInstallationProfile'
 import { getProtectionCurveOptions } from './protectionCurveOptions'
@@ -9,6 +10,7 @@ import { DebouncedTextInput, DebouncedTextarea } from '@/components/forms'
 import { useEendraadWireSegments } from '@/hooks/eendraad'
 import {
   applyCableKindChange,
+  cableOptionsForCountry,
   getAcWireTypeOptions,
   getDcWireTypeOptions,
   getWireSectionOptions,
@@ -859,6 +861,7 @@ type WireTarget = {
 }
 
 function WireMultiEditor({ selection }: { selection: Selection }) {
+  const country = useInstallationCountry()
   const installationProfile = useInstallationProfile()
   const { t } = useTranslation()
   const segments = useEendraadWireSegments()
@@ -937,7 +940,7 @@ function WireMultiEditor({ selection }: { selection: Selection }) {
       ? getDcWireTypeOptions(t('wires.other', 'Other'), {
           batteryCable: t('wires.batteryCable', 'Battery cable'),
         })
-      : getAcWireTypeOptions(t('wires.other', 'Other'))
+      : cableOptionsForCountry(getAcWireTypeOptions(t('wires.other', 'Other')), country, target.state.cable.kind)
   )
   const sharedWireTypeOptions = wireTypeOptionsByTarget[0]!.filter((option) =>
     wireTypeOptionsByTarget.every((options) =>

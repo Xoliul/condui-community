@@ -1502,7 +1502,7 @@ export function TrunkDeviceProperties({
               sensitivityMa={device.sensitivityMa}
               residualCurrentType={device.residualCurrentType}
               selective={device.selective}
-              superImmunized={device.superImmunized}
+              superImmunized={device.superImmunized} arcFaultDetection={device.arcFaultDetection}
               breakingCapacityKa={device.breakingCapacityKa}
               breakingCapacityOption={device.breakingCapacityOption}
               surgeProtectionKind={device.surgeProtectionKind}

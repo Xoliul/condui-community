@@ -6,6 +6,11 @@ export const SYMBOL_SIZE = 20
 /** Horizontal distance between repeated socket symbols, in one-wire units. */
 export const MULTI_SOCKET_OFFSET = 10
 
+/** Extra width added by repeated sockets in the one-wire diagram. */
+export function getSocketExtraWidth(socketCount: number): number {
+  return Math.max(0, socketCount - 1) * MULTI_SOCKET_OFFSET
+}
+
 /** Panel symbol dimensions (respects the 88.2:48 aspect ratio of the SVG). */
 export const PANEL_SYMBOL_WIDTH = 22
 export const PANEL_SYMBOL_HEIGHT = 12

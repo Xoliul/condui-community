@@ -352,7 +352,7 @@ function FloorPlanTools({
             <FloatingControl
               key={control.key}
               icon={control.icon}
-              label={control.label}
+              label={control.label} helpTopic="drawPlan"
               tooltipDescription={'description' in control ? control.description : undefined}
               variant="tool"
               side="left"
@@ -387,7 +387,7 @@ function FloorPlanTools({
             >
               <FloatingControl
                 icon={<GraphicElementsIcon className="w-6 h-6" />}
-                label={t('floorPlanTools.graphicElements')}
+                label={t('floorPlanTools.graphicElements')} helpTopic="drawPlan"
                 variant="tool"
                 side="left"
                 active={activeTool === 'drawGraphicElement'}

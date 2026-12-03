@@ -17,7 +17,9 @@ import {
   canEnableDirectInverterPanelBackup,
   disableDirectInverterPanelBackup,
   enableDirectInverterPanelBackup,
+  reconcileDirectInverterPanelFeed,
 } from '@/lib/supplyAssembly/directInverterPanelBackup'
+import { reconcileDirectBackupRailFeed } from '@/lib/supplyAssembly/directBackupRailFeed'
 import {
   buildDirectConverterSupplyAssembly,
   reconcileChangeoverSupplyAssembly,
@@ -285,6 +287,8 @@ export function reconcileInvalidPanelFeedOrganizationsInProject(
       }
     }
     changed = repairedPanelHandoff || changed
+    changed = reconcileDirectInverterPanelFeed(project, panel.id) || changed
+    changed = reconcileDirectBackupRailFeed(project, panel.id) || changed
     if (
       panel.isMain !== false &&
       hasExplicitPanelBusSections(panel) &&
@@ -349,7 +353,11 @@ function retargetPanelAssemblyHandoffs(
   for (const assembly of assemblies) {
     if (!assemblyTargetsPanel(project, assembly, panelId)) continue
     assembly.loadHandoffs = assembly.loadHandoffs.map((handoff) => {
-      if (!assemblyAttachmentTargetsPanel(project, handoff.target, panelId)) {
+      // A circuit handoff feeds that circuit; on a rail it would supply the rail a second time.
+      if (
+        handoff.target.kind === 'circuit-input' ||
+        !assemblyAttachmentTargetsPanel(project, handoff.target, panelId)
+      ) {
         return handoff
       }
       return {
@@ -471,6 +479,7 @@ function applyPanelFeedOrganization(
     )
     retargetPanelAssemblyHandoffs(project, assemblies, panelId, undefined)
     disableDirectInverterPanelBackup(assemblies, panelId)
+    reconcileDirectInverterPanelFeed(project, panelId)
     return true
   }
 
@@ -505,6 +514,8 @@ function applyPanelFeedOrganization(
   const gridFeed = panelFeeds[0]
   if (gridFeed) gridFeed.busSectionId = grid.id
   retargetPanelAssemblyHandoffs(project, assemblies, panelId, backup.id)
+  reconcileDirectInverterPanelFeed(project, panelId, { requireBackupFeed: true })
+  reconcileDirectBackupRailFeed(project, panelId)
   syncPanelBackupBusPhaseOrderInProject(project, panelId)
   return true
 }

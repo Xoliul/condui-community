@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { moveSupplyTrunkDeviceAtDropTarget } from '@/lib/eendraad/supplyTrunkDeviceMove'
+import { moveOnConverterBackupLine } from '@/lib/eendraad/converterBackupLine'
 import { mutateTrunkDeviceRelocation } from '@/lib/layout/eendraadPreviewSimulation'
 import {
   findCircuitById,
@@ -91,6 +92,20 @@ function circuitRelocationContext(project: ProjectV2, circuitId: string, deviceI
   return owner && result && device ? { panel: owner, circuit: result.circuit, device } : null
 }
 
+/** Reorders an inverter backup line, where the moved device may be or become its first breaker. */
+function runBackupLineMove(project: ProjectV2, input: z.output<typeof circuitMoveInput>) {
+  const { panelId, supplyDeviceInsertIndex } = input.target
+  if (!panelId || supplyDeviceInsertIndex == null) return null
+  const moved = moveOnConverterBackupLine(project, input.deviceId, panelId, supplyDeviceInsertIndex)
+  if (!moved || moved.circuitId !== input.sourceCircuitId) return null
+  return {
+    panels: [panelId],
+    relatedCircuits: [moved.circuitId],
+    resultKind: moved.kind,
+    changed: moved.changed,
+  }
+}
+
 function runCircuitMove(
   project: ProjectV2,
   input: z.output<typeof circuitMoveInput>,
@@ -98,9 +113,10 @@ function runCircuitMove(
 ): {
   panels: string[]
   relatedCircuits: string[]
-  resultKind: 'endpoint' | 'trunkDevice'
+  resultKind: 'endpoint' | 'trunkDevice' | 'protection'
   changed: boolean
 } | null {
+  if (input.target.type === 'supplyConverterBackupWire') return runBackupLineMove(project, input)
   const source = circuitRelocationContext(project, input.sourceCircuitId, input.deviceId)
   const symbol = source && getSymbolById(source.device.symbol)
   if (!source || !symbol) return null
@@ -181,7 +197,8 @@ function validateCircuitTarget(
 ) {
   const result = checkTarget(project, target)
   if (!result.ok) return result
-  if (!['circuit', 'endpoint', 'supplyConverterDcWire'].includes(target.type ?? '')) {
+  const accepted = ['circuit', 'endpoint', 'supplyConverterDcWire', 'supplyConverterBackupWire']
+  if (!accepted.includes(target.type ?? '')) {
     return {
       ok: false as const,
       code: 'unsupported_relocation_target',
@@ -238,7 +255,8 @@ export const electricalMoveCircuitTrunkDevice = defineProjectCommand({
   check(project, input) {
     const targetCheck = validateCircuitTarget(project, input.target)
     if (!targetCheck.ok) return targetCheck
-    if (!circuitRelocationContext(project, input.sourceCircuitId, input.deviceId)) {
+    const onBackupLine = input.target.type === 'supplyConverterBackupWire'
+    if (!onBackupLine && !circuitRelocationContext(project, input.sourceCircuitId, input.deviceId)) {
       return {
         ok: false,
         code: 'trunk_device_not_found',

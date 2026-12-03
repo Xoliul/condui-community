@@ -9,11 +9,16 @@
 import { isEnergyConversionEndpointSymbol } from '@/lib/eendraad/endpointInsertAfter'
 import { getBranchConverterMetadataCalloutHeight } from './circuitConverterMetadataCallouts'
 import { isCircuitConverterDcChild, supportsCircuitConverterDcConnections } from './circuitConverterGeometry'
+import { isRiserConverterDevice } from '@/lib/eendraad/oneWireRiserDevices'
 import { getBranchStem, circuitHasRootStems } from '@/lib/wires/riserStems'
 import type { Circuit, Endpoint, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { BranchLayout } from './wireSegments'
+import { getStandardCircuitBranches } from './endpointChains'
+import { isHorizontalDomotica } from './domoticaHorizontalGeometry'
+import { getDomoticaExtraRows } from './domoticaExtraRows'
 
-export const CIRCUIT_COLUMN_MAX_ROWS = 16
+import { CIRCUIT_COLUMN_MAX_ROWS } from '@/lib/eendraad/columnRowLimit'
+export { CIRCUIT_COLUMN_MAX_ROWS }
 
 let overrideForTests: boolean | null = null
 
@@ -33,18 +38,24 @@ export interface CircuitColumnPlanOptions {
   circuitMap?: ReadonlyMap<string, Circuit>
 }
 
-function isExcludedEndpoint(endpoint: Endpoint): boolean {
+/** `stemConverters`: a circuit with risers may carry a trunk converter per stem, with solar panels on its DC outputs. */
+function isExcludedEndpoint(endpoint: Endpoint, stemConverters = false): boolean {
   const symbol = endpoint.symbol ?? ''
+  // A transformer on a module output is an ordinary link of that output's chain.
+  const outputTransformer = symbol === 'transformer' && !!endpoint.domoticaChildProps
   return (
-    symbol === 'panel_distribution' || symbol === 'domotica' || symbol === 'solar_panel' ||
-    symbol === 'battery' || !!endpoint.domoticaChildProps || isEnergyConversionEndpointSymbol(symbol) ||
-    isCircuitConverterDcChild(endpoint) || getBranchConverterMetadataCalloutHeight(endpoint) > 0
+    // A horizontal module is the last row of its trunk, so only a circuit with risers draws it in runs.
+    symbol === 'panel_distribution' || false || (symbol === 'solar_panel' && !stemConverters) ||
+    symbol === 'battery' || (isEnergyConversionEndpointSymbol(symbol) && !outputTransformer) ||
+    (isCircuitConverterDcChild(endpoint) && !stemConverters) || getBranchConverterMetadataCalloutHeight(endpoint) > 0
   )
 }
 
-function isExcludedTrunkDevice(device: TrunkDevice): boolean {
+/** A device between rows only stays on the stack of a circuit with manual risers (`allowBetweenRows`): see `oneWireRiserDevices`. */
+function isExcludedTrunkDevice(device: TrunkDevice, allowBetweenRows: boolean): boolean {
+  if (allowBetweenRows && isRiserConverterDevice(device)) return false
   return (
-    device.trunkPosition !== 0 || device.type === 'dc_bus' || !!device.supplyPath ||
+    (device.trunkPosition !== 0 && !allowBetweenRows) || device.type === 'dc_bus' || !!device.supplyPath ||
     !!device.converterDcConnection || supportsCircuitConverterDcConnections(device) ||
     isEnergyConversionEndpointSymbol(device.symbol)
   )
@@ -65,14 +76,47 @@ function isNestedInSupplyTap(circuit: Circuit, circuitMap: ReadonlyMap<string, C
 /** Structural eligibility for runs (automatic columns and manual risers); forks are fine, legs move with their root. */
 export function isCircuitColumnEligible(circuit: Circuit, options: CircuitColumnPlanOptions = {}): boolean {
   if (
-    (circuit.subCircuitIds?.length ?? 0) > 0 || circuit.code === 'PANEL' ||
+    circuit.code === 'PANEL' ||
     circuit.dcBusSource || circuit.supplySource || circuit.supplyTap || options.protection?.supplyTap ||
     circuit.branches?.some((branch) => !!branch.dcBusId) ||
-    circuit.endpoints.some(isExcludedEndpoint) || (circuit.trunkDevices ?? []).some(isExcludedTrunkDevice)
+    circuit.endpoints.some((endpoint) => isExcludedEndpoint(endpoint, circuitHasRootStems(circuit))) || (circuit.trunkDevices ?? []).some((device) => isExcludedTrunkDevice(device, circuitHasRootStems(circuit)))
   ) {
     return false
   }
   return !(options.circuitMap && isNestedInSupplyTap(circuit, options.circuitMap))
+}
+
+/**
+ * Start index of `columns` balanced consecutive runs over rows of the given weights. A row is never split,
+ * and no cut is made before row `minCut`.
+ */
+export function splitRowsByWeight(weights: readonly number[], columns: number, minCut = 1): number[] {
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  const base = Math.floor(total / columns)
+  const extra = total % columns
+  const boundaries = [0]
+  for (const weight of weights) boundaries.push(boundaries.at(-1)! + weight)
+  const starts = [0]
+  for (let column = 1; column < columns; column++) {
+    const ideal = column * base + Math.min(column, extra)
+    let best = Math.max(starts.at(-1)! + 1, minCut)
+    for (let index = best; index < weights.length; index++) {
+      if (Math.abs(boundaries[index]! - ideal) < Math.abs(boundaries[best]! - ideal)) best = index
+    }
+    if (best < weights.length && best > starts.at(-1)!) starts.push(best)
+  }
+  return starts
+}
+
+/**
+ * How many rows each branch counts for. A domotica module counts one row per output, so two 8-output
+ * modules are as long as 16 plain rows.
+ */
+export function getCircuitRowWeights(circuit: Circuit): number[] {
+  return getStandardCircuitBranches(circuit).map((endpoints) => {
+    // Legs after a junction are left out, so drawing one never moves a module to another column.
+    return 1 + getDomoticaExtraRows(endpoints.filter((endpoint) => !endpoint.domoticaChildProps?.fork), true)
+  })
 }
 
 /** Start row of every column (balanced consecutive runs), or null when the circuit stays one stack. */
@@ -81,9 +125,12 @@ export function planCircuitColumns(
   rowCount: number,
   options: CircuitColumnPlanOptions = {}
 ): number[] | null {
-  if (rowCount <= CIRCUIT_COLUMN_MAX_ROWS || !oneWireColumnsEnabled()) return null
+  if (!oneWireColumnsEnabled()) return null
+  const hasModule = circuit.endpoints.some((endpoint) => endpoint.symbol === 'domotica')
+  if (!hasModule && rowCount <= CIRCUIT_COLUMN_MAX_ROWS) return null
   // Circuits with stems are planned by `planCircuitRuns`; one that cannot draw them stays one stack.
   if (circuitHasRootStems(circuit) || !isCircuitColumnEligible(circuit, options)) return null
+  if (hasModule) return planModuleColumns(circuit, rowCount)
   const columns = Math.ceil(rowCount / CIRCUIT_COLUMN_MAX_ROWS)
   const base = Math.floor(rowCount / columns)
   const extra = rowCount % columns
@@ -94,6 +141,25 @@ export function planCircuitColumns(
     row += base + (column < extra ? 1 : 0)
   }
   return starts
+}
+
+/** Modules fold from the limit on (two 8-output modules), and each module stays whole in one column. */
+function planModuleColumns(circuit: Circuit, rowCount: number): number[] | null {
+  // Horizontal modules are wide: from the second on, each one gets a column of its own, side by side.
+  const rows = getStandardCircuitBranches(circuit)
+  const horizontal = rows.map((endpoints) => endpoints.some((endpoint) => isHorizontalDomotica(endpoint)))
+  if (rows.length === rowCount && horizontal.filter(Boolean).length >= 2) {
+    const starts = [0]
+    horizontal.forEach((isHorizontal, index) => {
+      if (index > 0 && (isHorizontal || horizontal[index - 1]) && starts.at(-1) !== index) starts.push(index)
+    })
+    return starts.length > 1 ? starts : null
+  }
+  const weights = getCircuitRowWeights(circuit)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  if (weights.length !== rowCount || total < CIRCUIT_COLUMN_MAX_ROWS) return null
+  const starts = splitRowsByWeight(weights, Math.max(2, Math.ceil(total / CIRCUIT_COLUMN_MAX_ROWS)))
+  return starts.length > 1 ? starts : null
 }
 
 /** Rows of the circuit's own trunk: everything except the extra columns. */

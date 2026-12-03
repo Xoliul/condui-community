@@ -541,38 +541,46 @@ export function normalizeNestedSupplyDcConverterGrowth(node: LayoutNode): void {
 export function mirrorSupplyAssemblyLayoutNodesHorizontally(
   node: LayoutNode,
   axisX: number,
-  converterBackupCircuitIds?: Set<string>,
+  supplyCircuitIds?: Set<string>,
   mirrorSymbolRotation = false
 ): void {
-  const backupCircuitIds =
-    converterBackupCircuitIds ??
-    (node.type === 'panel'
-      ? new Set(
-          ((node.domainRef as Panel | undefined)?.protections ?? []).flatMap((protection) =>
-            (protection.circuits ?? [])
-              .filter((circuit) => circuit.supplySource?.kind === 'converter-backup')
-              .map((circuit) => circuit.id)
-          )
-        )
-      : new Set<string>())
-  if (isConverterBackupCircuitRoot(node)) {
+  const circuitIds =
+    supplyCircuitIds ?? (node.type === 'panel' ? getSupplyDrawingCircuitIds(node) : new Set<string>())
+  if (isConverterBackupCircuitRoot(node) || node.supplyTapLaneY != null) {
     mirrorLayoutNodeHorizontally(node, axisX, mirrorSymbolRotation)
     return
   }
   if (
     isSupplyAssemblyLayoutNode(node) ||
-    (node.id.startsWith('label-') && backupCircuitIds.has(node.id.slice('label-'.length)))
+    (node.id.startsWith('label-') && circuitIds.has(node.id.slice('label-'.length)))
   ) {
     mirrorLayoutNodeSelfHorizontally(node, axisX, mirrorSymbolRotation)
   }
   node.children.forEach((child) =>
-    mirrorSupplyAssemblyLayoutNodesHorizontally(
-      child,
-      axisX,
-      backupCircuitIds,
-      mirrorSymbolRotation
+    mirrorSupplyAssemblyLayoutNodesHorizontally(child, axisX, circuitIds, mirrorSymbolRotation)
+  )
+}
+
+/**
+ * The circuits a frame's supply drawing owns: an inverter's backup line and the supply taps,
+ * which are laid out above their lane and marked on their tree nodes.
+ */
+export function getSupplyDrawingCircuitIds(panelNode: LayoutNode): Set<string> {
+  const panel = panelNode.domainRef as Panel | undefined
+  const ids = new Set(
+    (panel?.protections ?? []).flatMap((protection) =>
+      (protection.circuits ?? [])
+        .filter((circuit) => circuit.supplySource?.kind === 'converter-backup')
+        .map((circuit) => circuit.id)
     )
   )
+  const visit = (node: LayoutNode, inTap: boolean) => {
+    const tapped = inTap || node.supplyTapLaneY != null
+    if (tapped && node.circuitIdForWires) ids.add(node.circuitIdForWires)
+    node.children.forEach((child) => visit(child, tapped))
+  }
+  visit(panelNode, false)
+  return ids
 }
 
 /** Mirror only the empty split rails and their panel-side drop targets. */

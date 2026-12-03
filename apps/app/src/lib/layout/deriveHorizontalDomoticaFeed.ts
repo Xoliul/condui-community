@@ -2,21 +2,27 @@ import type { LayoutNode } from './layoutTree'
 import {
   getHorizontalDomoticaAnchorFromBounds,
   getHorizontalDomoticaGeometry,
-  isHorizontalDomotica,
+  getHorizontalDomoticaInset,
+  isDrawnHorizontalDomotica,
   type HorizontalDomoticaGeometry,
 } from './domoticaHorizontalGeometry'
+import { getHorizontalDomoticaColumns } from './domoticaHorizontalColumns'
 import type { Endpoint, WireSegment } from '@/types/schema'
 
 /** Body geometry of a horizontal module node, or null for the vertical module. */
 export function getHorizontalDomoticaBody(
   node: LayoutNode,
   branchY: number,
-  outputCount: number
+  outputCount: number,
+  endpoints: readonly Endpoint[]
 ): HorizontalDomoticaGeometry | null {
-  if (!isHorizontalDomotica(node.domainRef as Endpoint | undefined)) return null
+  const module = node.domainRef as Endpoint | undefined
+  if (!module || !isDrawnHorizontalDomotica(module, endpoints)) return null
   return getHorizontalDomoticaGeometry(
-    { x: getHorizontalDomoticaAnchorFromBounds(node.bounds).x, y: branchY },
-    outputCount
+    { x: getHorizontalDomoticaAnchorFromBounds(node.bounds, getHorizontalDomoticaInset(module)).x, y: branchY },
+    outputCount,
+    getHorizontalDomoticaColumns(module, endpoints),
+    getHorizontalDomoticaInset(module)
   )
 }
 

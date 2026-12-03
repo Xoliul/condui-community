@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useInstallationCountry } from '@/hooks/useInstallationCountry'
+import { useId, useState, type ReactNode, useContext } from 'react'
 import { useInstallationProfile } from '@/hooks/useInstallationProfile'
 import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff } from 'lucide-react'
@@ -8,11 +9,13 @@ import type { CableSpec, CircuitPhaseAssignment, Installation } from '@/types/sc
 import {
   applyCableKindChange,
   COMB_BUSBAR_SECTION_OPTIONS,
+  cableOptionsForCountry,
   getAcWireTypeOptions,
   getDcWireTypeOptions,
   getWireSectionOptions,
 } from '@/lib/wires/cableWireTypes'
-import { getWireConductorOptions, resolveConductorDropdownValue } from '@/lib/wireConductorOptions'
+import { getExtendedWireConductorOptions, getWireConductorOptions, resolveConductorDropdownValue } from '@/lib/wireConductorOptions'
+import { ExtendedCableChoicesContext } from './extendedCableChoices'
 import {
   formatPhaseAssignment,
   getPhaseAssignmentForOptionValue,
@@ -302,6 +305,7 @@ export function WireRouteAndCableForm({
   t: (key: string, defaultValue?: string) => string
 }) {
   const installationProfile = useInstallationProfile()
+  const country = useInstallationCountry()
   const phaseFeatureEnabled =
     showPhaseAssignment && !isDC && !!phaseSystem && supportsExplicitPhaseSelection(phaseSystem)
   const phaseOptions =
@@ -322,6 +326,7 @@ export function WireRouteAndCableForm({
     !!phaseSystem &&
     !!effectivePhaseAssignment &&
     !!getPhaseAssignmentLabel(effectivePhaseAssignment, phaseSystem)
+  const extended = useContext(ExtendedCableChoicesContext)
   const conductorOptions = busbar
     ? [...new Set([1, 2, 3, 4, state.cable.conductors])]
         .filter((count) => Number.isInteger(count) && count > 0)
@@ -334,16 +339,16 @@ export function WireRouteAndCableForm({
         }))
     : groundConductor
       ? [{ value: '1G', label: 'PE', conductors: 1, hasPE: true }]
-      : getWireConductorOptions(isDC)
+      : extended ? getExtendedWireConductorOptions() : getWireConductorOptions(isDC)
   const selectedConductorValue = busbar
     ? String(state.cable.conductors)
     : resolveConductorDropdownValue(state.cable, isDC)
 
-  const cableTypes = isDC
+  const cableTypes = isDC || extended
     ? getDcWireTypeOptions(t('wires.other', 'Other'), {
         batteryCable: t('wires.batteryCable', 'Battery cable'),
       })
-    : getAcWireTypeOptions(t('wires.other', 'Other'))
+    : cableOptionsForCountry(getAcWireTypeOptions(t('wires.other', 'Other')), country, state.cable.kind)
   const wireTypes = onMediumChange
     ? [...cableTypes, { value: 'busbar', label: t('structure.busbar', 'Busbar') }]
     : busbar
@@ -360,7 +365,7 @@ export function WireRouteAndCableForm({
   }
   const thicknessOptions = busbar
     ? [...new Set([...COMB_BUSBAR_SECTION_OPTIONS, state.cable.sectionMm2])].sort((a, b) => a - b)
-    : getWireSectionOptions(isDC, installationProfile)
+    : getWireSectionOptions(isDC || extended, installationProfile)
   const fireClassOptions: Array<NonNullable<CableSpec['fireClass']>> = [
     'Aca',
     'B1ca',

@@ -141,6 +141,7 @@ export function SupplySymbol({ x, y, panelId }: SupplySymbolProps) {
       
       {voltageLabel && (
         <Text
+          name="supply-voltage-label"
           x={-SYMBOL_SIZE / 2 - voltageLabelWidth - 6}
           y={-4}
           width={voltageLabelWidth}

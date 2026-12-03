@@ -1,4 +1,6 @@
-import { Text } from 'react-konva'
+import { Line, Text } from 'react-konva'
+import { useDetailedProtectionSymbols } from '@/hooks/useProtectionSymbolSvgPath'
+import { getSymbolLabelPosition } from '@/lib/symbolLabels'
 import { SymbolTextLabels } from './SymbolTextLabels'
 import {
   getProtectionOneWireAnchorLineIndex,
@@ -58,6 +60,7 @@ export function ProtectionOneWireLabels({
   splitResidualLine = false,
   onLabelClick,
 }: ProtectionOneWireLabelsProps) {
+  const detailed = useDetailedProtectionSymbols()
   const wireLines = getProtectionOneWireLabelLines(source, { splitResidualLine })
   if (wireLines.length === 0 && !phaseLabel) return null
 
@@ -69,15 +72,25 @@ export function ProtectionOneWireLabels({
     (phaseLabel?.length ?? 0) * phaseLabelFontSize * 0.65
   )
 
+  const config = mergeProtectionLabelConfig(source, { position: defaultPosition })
+  const side = getSymbolLabelPosition(config)
+  const arcFaultLink = wireLines.some((line) => line.role === 'afdd') && (side === 'right' || side === 'left')
+  // From the middle of the drawn switch blade to the edge of the AFDD box.
+  const bladeX = -resolvedSymbolWidth * (detailed ? 0.1 : 0.165)
+  const boxX = (side === 'left' ? -1 : 1) * (resolvedSymbolWidth / 2 + 3.5)
+
   return (
     <>
+      {arcFaultLink && (
+        <Line points={[bladeX, 0, boxX, 0]} stroke={textColor} strokeWidth={1} dash={[3, 2]} listening={false} />
+      )}
       {wireLines.length > 0 && (
         <SymbolTextLabels
           items={[]}
           lines={wireLines.map((line) => line.text)}
           lineFrames={wireLines.map((line) => line.frame ?? false)}
           anchorLineIndex={getProtectionOneWireAnchorLineIndex(wireLines)}
-          config={mergeProtectionLabelConfig(source, { position: defaultPosition })}
+          config={config}
           textColor={textColor}
           fontFamily={fontFamily}
           fontSize={fontSize}

@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { getInfoBlockContent } from '@/lib/infoBlockContent'
 /**
  * Renders the info block (installer, installation address, general) as SVG for PDF export.
@@ -141,7 +142,7 @@ export function buildInfoBlockSvg(options: InfoBlockSvgOptions): string {
   const eanText = project?.project?.meterEanCode ?? ''
   const updatedAt = project?.project?.updatedAt
   const dateText = updatedAt
-    ? new Date(updatedAt).toLocaleDateString(undefined, {
+    ? new Date(updatedAt).toLocaleDateString(i18n.language, {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',

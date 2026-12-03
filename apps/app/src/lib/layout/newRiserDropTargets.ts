@@ -10,8 +10,8 @@ import type { DropTarget } from './findDropTarget'
 import { getDropZoneCentre, getRiserDropZone } from './newLineDropZone'
 import { getDrawnRiserSplitY } from './circuitRiserSplit'
 import { LAYOUT_CONSTANTS } from './bottomUpLayoutConstants'
-import { getDrawnSupplyTapCircuitIds } from './supplyTapLayout'
-import { canEditOneWireRisers } from '@/lib/eendraad/oneWireRisers'
+import { getBranchTargetCircuitIds } from './supplyTapLayout'
+import { canEditOneWireRisers, hasRiserTrunkContent } from '@/lib/eendraad/oneWireRisers'
 import { checkForkRunMove } from '@/lib/eendraad/forkRunMove'
 import { isTerminalPanelFeederCircuit } from '@/lib/eendraad/panelSupplyLink'
 import type { Circuit } from '@/types/schema'
@@ -28,14 +28,14 @@ export function collectNewRiserDropTargets(
   const source: Circuit | undefined = movingIds.length
     ? allCircuits.find((circuit) => circuit.endpoints.some((endpoint) => moving.has(endpoint.id))) : undefined
   for (const panel of layout.panels) {
-    const tapCircuitIds = panel.frameRole === 'supply' ? getDrawnSupplyTapCircuitIds(panel) : null
+    const tapCircuitIds = getBranchTargetCircuitIds(panel)
     if (tapCircuitIds?.size === 0) continue
     const diagramId = getPanelDiagramId(panel)
     const circuitIds = [...new Set(panel.branches.map((branch) => branch.circuitId))]
     for (const circuitId of circuitIds) {
       const circuit = panel.circuits.find((column) => column.circuit.id === circuitId)?.circuit
       if (!circuit || (tapCircuitIds && !tapCircuitIds.has(circuit.id))) continue
-      if (!circuit.endpoints.length || !canEditOneWireRisers(circuit) || panel.panel.protections.some((protection) =>
+      if (!hasRiserTrunkContent(circuit) || !canEditOneWireRisers(circuit) || panel.panel.protections.some((protection) =>
         isTerminalPanelFeederCircuit(protection, circuit) && protection.circuits?.some((entry) => entry.id === circuit.id))) continue
       const roots = panel.branches.filter((branch) => branch.circuitId === circuitId && !branch.forkFrom)
       if (!roots.length) continue

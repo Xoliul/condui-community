@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@/stores/uiStore'
+import { useValidationScope } from '@/hooks/useValidationScope'
 import ValidationIssuesDialog, { ValidationRevalidateButton } from './ValidationIssuesDialog'
 import { useDraggableFloatingWindow } from '@/hooks/useDraggableFloatingWindow'
 import { DockablePanelShell } from '@/components/panels/DockablePanelShell'
 
 export function ValidationIssuesPanel() {
-  const { t } = useTranslation()
+  const { title } = useValidationScope()
   const setValidationWindowOpen = useUIStore((s) => s.setValidationWindowOpen)
   const setLeftDockPanel = useUIStore((s) => s.setLeftDockPanel)
   const setLeftDockCollapsed = useUIStore((s) => s.setLeftDockCollapsed)
@@ -44,7 +44,7 @@ export function ValidationIssuesPanel() {
     createPortal(
       <DockablePanelShell
         panelId="validation"
-        title={t('validation.title', { defaultValue: 'Validation Results' })}
+        title={title}
         mode="floating"
         panelRef={containerRef}
         floatingCollapsed={collapsed}

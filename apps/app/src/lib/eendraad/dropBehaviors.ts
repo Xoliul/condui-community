@@ -1,4 +1,6 @@
+import { isNewRiserMeterDrop } from './trunkSlotPosition'
 import { captureForkPlacementBranches, insertSavedForkEndpoint } from './forkSymbolPlacement'
+import { getDomoticaLegStart } from './domoticaLegTargets'
 import { getRiserTargetFields, insertRootBranch } from './oneWireRisers'
 import { isSupplyTapsPanel } from '@/lib/supplyTaps/virtualPanel'
 import { isStripLedSupplyTapCircuit } from '@/lib/supplyTaps/stripTapLoads'
@@ -69,7 +71,14 @@ import {
   resolveDomoticaConversionDropTarget,
   domoticaChildRefForBranchInsert,
   insertDomoticaChildEndpoint,
+  getNextDomoticaChildLabel,
+  relabelDomoticaChildRows,
 } from '@/lib/eendraad/domoticaOutputOrdering'
+import {
+  getDomoticaOutputProtectionFields,
+  isDomoticaOutputDropTarget,
+  isDomoticaOutputProtectionSymbolId,
+} from '@/lib/eendraad/domoticaOutputProtection'
 import {
   circuitAcceptsTrunkSwitch,
   createCircuitTrunkSwitchDevice,
@@ -85,6 +94,7 @@ import type {
   Circuit,
   Panel,
   TrunkDevice,
+  SymbolKey,
   Branch,
 } from '@/types/schema'
 
@@ -99,8 +109,7 @@ import {
 } from '@/lib/eendraad/smartSwitchDrop'
 import {
   computeEndpointInsertAfter,
-  shouldDefaultRelayToImpulse,
-} from '@/lib/eendraad/endpointInsertAfter'
+  shouldDefaultRelayToImpulse, normalizeDomoticaChildDropIntent } from '@/lib/eendraad/endpointInsertAfter'
 import { promoteDcBusConverterEndpoint } from '@/lib/eendraad/resizeConverterDcConnections'
 
 import { clamp } from '@/lib/geometry'
@@ -119,8 +128,9 @@ import {
 import {
   directConverterBackupInlineDevicesToTrunkDevices,
   findDirectConverterBackupProtection,
+  panelHasPopulatedDirectConverterBackup,
   getDirectConverterOutputChainForChangeover,
-  resolveDirectConverterChangeoverInsertIndex,
+  getChangeoverRequestedSlot, resolveDirectConverterChangeoverInsertIndex,
 } from '@/lib/supplyAssembly/directConverterBackupUpgrade'
 import {
   type DropBehaviorProject,
@@ -213,8 +223,15 @@ const protectionBehavior: DropBehavior = {
     'supplyConverterGridWire',
     'supplyConverterBackupWire',
     'supplyConverterDcWire',
+    'endpoint', // only a fuse or breaker on a domotica output; anything else on an endpoint is ignored
   ],
-  execute: (target, project, symbol, _t, callbacks) => {
+  execute: (target, project, symbol, t, callbacks) => {
+    if (target.type === 'endpoint') {
+      const circuit = target.circuitId ? callbacks.getCircuitById(target.circuitId) ?? undefined : undefined
+      if (isDomoticaOutputProtectionSymbolId(symbol.id) && isDomoticaOutputDropTarget(circuit, target))
+        endpointBehavior.execute(target, project, symbol, t, callbacks)
+      return
+    }
     const requestedProtectionType = PROTECTION_SYMBOL_ID_TO_TYPE[symbol.id] ?? 'MCB'
     if (target.dcBusId) {
       addDcBusBranchProtectionDevice(target, project, symbol, callbacks)
@@ -643,35 +660,6 @@ function insertProtectionBetweenNestedCircuits(
 }
 
 /**
- * Next unique label for a domotica output child: base.1, base.2, … (base = parent label, e.g. D1).
- * Uses a single sequence for all children of this parent (control and output wires), so the first
- * control switch is D1.1 and the first output light is D1.2, not both D1.1.
- */
-function getNextDomoticaChildLabel(
-  circuit: Circuit,
-  parent: Endpoint,
-  _group: 'endpoint' | 'control',
-  outputIndex?: number
-): string {
-  const base = parent.label?.trim() || `${circuit.code}1`
-  let rowLabelIndex = 1
-  const scanRows = (ids: string[] | undefined, rowGroup: 'endpoint' | 'control'): string | null => {
-    for (let index = 0; index < (ids?.length ?? 0); index++) {
-      const id = ids?.[index]
-      if (!id) continue
-      const label = `${base}.${rowLabelIndex}`
-      if (rowGroup === 'endpoint' && index === outputIndex) return label
-      rowLabelIndex += 1
-    }
-    return null
-  }
-  return (
-    scanRows(parent.domoticaProps?.endpointChildEndpointIds, 'endpoint') ??
-    `${base}.${rowLabelIndex}`
-  )
-}
-
-/**
  * Endpoint drop behavior (sockets, lights, static devices, and in-between devices).
  * - Actual endpoints: one per branch, always at the end; a static device may follow a socket.
  * - In-between (switches, relay, domotica, energy_meter): any number, always between trunk and endpoint.
@@ -711,6 +699,7 @@ const endpointBehavior: DropBehavior = {
 
     const circuit = callbacks.getCircuitById(circuitId)
     if (!circuit) return
+    target = normalizeDomoticaChildDropIntent(circuit, target, symbol)
 
     if (!target.dcBusId && symbolSupportsWireDomain(symbol.id, 'DC')) {
       const existingBus = findOrdinaryCircuitDcBusForOutput(circuit, target.converterDcConnection)
@@ -732,9 +721,10 @@ const endpointBehavior: DropBehavior = {
     initializeBranchesIfNeeded(circuit)
 
     const endpointId = callbacks.existingEndpointId ?? callbacks.newId?.() ?? generateId()
-    const endpointType = getEndpointTypeFromSymbol(symbol)
+    const outputProtection = isDomoticaOutputProtectionSymbolId(symbol.id) // reached only from protectionBehavior, on a domotica output
+    const endpointType = outputProtection ? 'fixed_appliance' : getEndpointTypeFromSymbol(symbol)
     if (!endpointType) return
-    const symbolKey = getSymbolKeyFromSymbol(symbol)
+    const symbolKey = outputProtection ? (symbol.id as SymbolKey) : getSymbolKeyFromSymbol(symbol)
     const terminalStripProps = symbol.id === 'terminal_strip'
       ? getTerminalStripCreationProps(
           project,
@@ -759,8 +749,6 @@ const endpointBehavior: DropBehavior = {
               candidate.domoticaChildProps.outputIndex === target.domoticaOutput!.index
           )
         : undefined
-    const isDomoticaChildReplace =
-      target.domoticaChildDropIntent === 'replace' && !!target.endpointId
 
     const endpoint: Endpoint = {
       id: endpointId,
@@ -775,6 +763,7 @@ const endpointBehavior: DropBehavior = {
       ...(symbol.id === 'domotica'
         ? { domoticaProps: { endpointCount: 1, endpointChildEndpointIds: [] } }
         : {}),
+      ...(outputProtection ? getDomoticaOutputProtectionFields(symbol.id, project) : {}),
     }
     if (isDomoticaOutputDrop) {
       const parent = circuit.endpoints.find((e: Endpoint) => e.id === target.endpointId)
@@ -867,11 +856,21 @@ const endpointBehavior: DropBehavior = {
       endpoint.relayProps = { ...endpoint.relayProps, control: 'impulse' }
     }
 
+    const legStart = target.domoticaLegAfter ? getDomoticaLegStart(circuit, target.domoticaLegAfter, target.domoticaLegOutput) : null
+    if (target.domoticaLegAfter) {
+      if (!legStart || symbol.id === 'domotica') return
+      insertAfterEndpointId = target.domoticaLegAfter
+      createNewBranch = false
+      // The leg lives in the module's row; the drop spot itself names no row.
+      const row = circuit.branches?.find((branch) => branch.endpointIds.includes(target.domoticaLegAfter!))
+      if (row) target = { ...target, branchEndpoints: [...row.endpointIds] }
+    }
+
     if (!isDomoticaOutputDrop) {
-      const chainRef =
-        isDomoticaChildReplace || target.domoticaChildDropIntent === 'insertBefore'
+      const chainRef = legStart ??
+        (target.domoticaChildDropIntent === 'insertBefore'
           ? domoticaChildRefForEndpoint(circuit, target.endpointId)
-          : domoticaChildRefForBranchInsert(circuit, insertAfterEndpointId, target.branchEndpoints)
+          : domoticaChildRefForBranchInsert(circuit, insertAfterEndpointId, target.branchEndpoints, target.insertAfterEndpointId))
       if (chainRef) {
         endpoint.domoticaChildProps = chainRef
         const parent = circuit.endpoints.find((e: Endpoint) => e.id === chainRef.parentEndpointId)
@@ -899,16 +898,18 @@ const endpointBehavior: DropBehavior = {
     // Branch point labels are synced after addEndpoint / updateCircuit (sequential A1…n in branch order).
     callbacks.addEndpoint(circuitId, endpoint, insertAfterEndpointId)
 
+    // A leg is a numbered line of its own, so the output's other lines move up or down a number.
+    if (legStart) {
+      const afterAdd = callbacks.getCircuitById(circuitId)
+      if (afterAdd) callbacks.updateCircuit(circuitId, { endpoints: relabelDomoticaChildRows(afterAdd) })
+    }
+
     if (target.domoticaChildDropIntent === 'insertBefore') {
       const afterAdd = callbacks.getCircuitById(circuitId)
       if (afterAdd)
         callbacks.updateCircuit(circuitId, {
           endpoints: updateDomoticaChainHeadAfterInsert(afterAdd, endpointId, target.endpointId),
         })
-    }
-
-    if (isDomoticaChildReplace && target.endpointId && target.endpointId !== endpointId) {
-      callbacks.deleteEndpoint(target.endpointId)
     }
 
     // Ordinary output insertion shifts existing occupants down. A board-fed
@@ -943,8 +944,6 @@ const endpointBehavior: DropBehavior = {
 
     if (forkBranches) {
       callbacks.updateCircuit(circuitId, { branches: insertSavedForkEndpoint(forkBranches, target, endpointId) })
-    } else if (isDomoticaChildReplace) {
-      // addEndpoint/deleteEndpoint already replaced the target in endpoints, branches and slots.
     } else if (isDomoticaOutputDrop) {
       // Fully handled by insertDomoticaChildEndpoint; skip branch bookkeeping on stale data.
     } else if (createNewBranch) {
@@ -1744,7 +1743,7 @@ const energyMeterBehavior: DropBehavior = {
 
     // Circuit trunk targets have no branch context. An empty branch still has
     // branch context and should receive an endpoint rather than a trunk device.
-    if (target.type === 'circuit' && target.circuitId && target.branchEndpoints === undefined) {
+    if (target.type === 'circuit' && target.circuitId && (target.branchEndpoints === undefined || isNewRiserMeterDrop(callbacks.getCircuitById(target.circuitId), target))) {
       if (circuitIsTerminalPanelFeeder(project, target.circuitId)) {
         return
       }
@@ -1974,7 +1973,7 @@ const sourceChangeoverBehavior: DropBehavior = {
       targetPanel && getPanelFeedOrganization(project, targetPanel) === 'split-backup'
     )
     const deviceAtRequestedSlot = supplyDevices.find(
-      (device) => device.trunkPosition === target.supplyDeviceInsertIndex
+      (device) => device.trunkPosition === getChangeoverRequestedSlot(target)
     )
     if (
       !acceptsAnyGridFeedSegment &&
@@ -1985,7 +1984,7 @@ const sourceChangeoverBehavior: DropBehavior = {
       return
     const normalizedInsertIndex = resolveDirectConverterChangeoverInsertIndex(
       supplyDevices,
-      target.supplyDeviceInsertIndex,
+      getChangeoverRequestedSlot(target),
       acceptsAnyGridFeedSegment
     )
     const converterOutputChain = getDirectConverterOutputChainForChangeover(
@@ -1999,9 +1998,8 @@ const sourceChangeoverBehavior: DropBehavior = {
       target.panelId,
       directConverter.id
     )
-    // A terminal load cannot be represented by the switched supply branch without changing
-    // ownership. Keep the existing standalone topology intact instead of partially upgrading it.
-    if (directBackup?.circuit.endpoints.length) return
+    // Loads and taps cannot move to the switched supply branch: keep the standalone line.
+    if (panelHasPopulatedDirectConverterBackup(project, target.panelId!)) return
     if (directBackup && !callbacks.deleteProtection) return
 
     const directAssembly = findAssemblyForDirectConverter(project, directConverter.id)
@@ -2035,7 +2033,8 @@ const sourceChangeoverBehavior: DropBehavior = {
       ? directConverterBackupInlineDevicesToTrunkDevices(directBackup)
       : []
     if (directBackup) {
-      callbacks.deleteProtection?.(directBackup.protection.id)
+      // The whole line moves behind the changeover, so no breaker takes over the circuit.
+      callbacks.deleteProtection?.(directBackup.protection.id, { removeBackupLine: true })
       migratedBackupDevices.forEach((device) => {
         callbacks.addSupplyTrunkDevice(device, undefined, {
           panelId: target.panelId,

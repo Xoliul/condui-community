@@ -17,7 +17,7 @@ import { useViewportWindowStore } from '@/components/viewport/ViewportWindowStor
 import { symbolCategories } from '@/lib/symbols'
 import SymbolItem from './SymbolItem'
 import type { SymbolMetadata } from '@/lib/symbols'
-import { canSymbolAppearOnSituationPlan } from '@/lib/plan/situationPlanSymbolEligibility'
+import { canSymbolBeAddedFromSituationPlanLibrary } from '@/lib/plan/situationPlanSymbolEligibility'
 import { getSymbolLibraryTooltip } from '@/lib/symbolTooltips'
 import { MODULAR_SOCKET_LIBRARY_ID } from '@/lib/socket/modularSocket'
 import { isLibraryPresetEntryId } from '@/lib/library/libraryPresets'
@@ -174,7 +174,7 @@ function LibraryPanel({
       return symbols.filter((s) => s.scope === 'eendraad' || s.scope === 'both')
     }
     if (viewMode === 'plan') {
-      return symbols.filter((s) => canSymbolAppearOnSituationPlan(s.id))
+      return symbols.filter((s) => canSymbolBeAddedFromSituationPlanLibrary(s.id))
     }
     if (viewMode === 'panel') {
       // Presets with their own entry (horizontal domotica) are one-wire only.
@@ -310,10 +310,10 @@ function LibraryPanel({
                       : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
                   }`}
                   title={
-                    tab === 'all' ? 'All' : tab === 'recent' ? t('symbols.recent') : t('symbols.favorites')
+                    tab === 'all' ? t('symbols.rail.all') : tab === 'recent' ? t('symbols.recent') : t('symbols.favorites')
                   }
                 >
-                  {tab === 'all' ? 'All' : tab === 'recent' ? <Clock className="h-4 w-4" /> : <Star className="h-4 w-4" />}
+                  {tab === 'all' ? t('symbols.rail.all') : tab === 'recent' ? <Clock className="h-4 w-4" /> : <Star className="h-4 w-4" />}
                 </button>
               ))}
             </div>
@@ -376,9 +376,9 @@ function LibraryPanel({
                     ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900'
                     : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
                 }`}
-                title={tab === 'all' ? 'All' : tab === 'recent' ? t('symbols.recent') : t('symbols.favorites')}
+                title={tab === 'all' ? t('symbols.rail.all') : tab === 'recent' ? t('symbols.recent') : t('symbols.favorites')}
               >
-                {tab === 'all' ? 'All' : tab === 'recent' ? <Clock className="h-4 w-4" /> : <Star className="h-4 w-4" />}
+                {tab === 'all' ? t('symbols.rail.all') : tab === 'recent' ? <Clock className="h-4 w-4" /> : <Star className="h-4 w-4" />}
               </button>
             ))}
           </div>

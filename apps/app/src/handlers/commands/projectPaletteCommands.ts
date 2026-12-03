@@ -16,6 +16,15 @@ import {
   openSelectedJunctionEditorForEdition,
 } from '@/lib/junction/junctionEditorUiHooks'
 
+/** Palette commands that place a library symbol. */
+const PLACING_COMMAND_IDS: ReadonlySet<string> = new Set([
+  'electrical.addSupplyTransformer',
+  'electrical.addPanelAtDomoticaOutput',
+  'electrical.addBreakerAtDomoticaOutput',
+  'electrical.addFuseAtDomoticaOutput',
+  'electrical.addDomoticaHorizontal',
+])
+
 const bindings = [
   ['electrical.createFork', 'createFork'],
   ['electrical.deleteEmptyFork', 'deleteEmptyFork'],
@@ -25,6 +34,8 @@ const bindings = [
   ['electrical.deleteEmptyRiser', 'deleteEmptyRiser'],
   ['electrical.addSupplyTransformer', 'addSupplyTransformer'],
   ['electrical.addPanelAtDomoticaOutput', 'addPanelAtDomoticaOutput'],
+  ['electrical.addBreakerAtDomoticaOutput', 'addBreakerAtDomoticaOutput'],
+  ['electrical.addFuseAtDomoticaOutput', 'addFuseAtDomoticaOutput'],
   ['electrical.addDomoticaHorizontal', 'addDomoticaHorizontal'],
   ['electrical.assignEndpoints', 'moveToCircuit'],
   ['electrical.reorderBranch', 'reorderBranch'],
@@ -176,7 +187,7 @@ export function createProjectPaletteCommands(): CommandDefinition[] {
                 : undefined,
           isEnabled: (ctx) =>
             ctx.capabilities.canEditProject &&
-            (!['electrical.addSupplyTransformer', 'electrical.addPanelAtDomoticaOutput', 'electrical.addDomoticaHorizontal'].includes(id) || ctx.capabilities.canPlaceSymbols) &&
+            (!PLACING_COMMAND_IDS.has(id) || ctx.capabilities.canPlaceSymbols) &&
             actions().some((action) => action.id === id),
           run: () => {
             const action = actions().find((action) => action.id === id)

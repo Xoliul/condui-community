@@ -20,6 +20,9 @@ export function getSupplyTapLegOfDevice(
       return 'changeover-grid'
     case 'converter-grid':
       return 'converter-input'
+    // Only an inverter without a changeover takes taps here, see `getSupplyTapOwnerSupply`.
+    case 'backup-output':
+      return 'converter-backup'
     default:
       return undefined
   }
@@ -37,7 +40,8 @@ export function getSupplyTapLegDevices(
  * Devices of one grid-side leg a tap may leave from, in supply order. On the grid run these are
  * the serial devices up to the source changeover: devices stored after it are on its load side,
  * where a tap would be fed from the backup, and devices handed off to the panel are not part of
- * the supply wire. Other legs list every device on that leg.
+ * the supply wire. The same holds behind an inverter with separate AC ports, whose later devices
+ * stand on its output. Other legs list every device on that leg.
  */
 export function getGridSideTapDevices(
   devices: readonly TrunkDevice[] | undefined,
@@ -47,10 +51,18 @@ export function getGridSideTapDevices(
   const changeoverIndex = all.findIndex(
     (device) => device.type === 'changeover' || device.symbol === 'source_changeover'
   )
+  const separateIndex = all.findIndex(
+    (device) =>
+      device.supplyPath === 'converter-branch' && device.converterAcConnection === 'separate'
+  )
+  // Where the grid run stops: at the changeover, or at an inverter that keeps its output apart.
+  const gridEnd = changeoverIndex >= 0 ? changeoverIndex : separateIndex
   return all.filter(
     (device, index) =>
       getSupplyTapLegOfDevice(device) === leg &&
       !device.supplyPanelInput &&
-      (leg !== 'grid-run' || changeoverIndex < 0 || index < changeoverIndex)
+      (leg !== 'grid-run' || gridEnd < 0 || index < gridEnd) &&
+      // A changeover's backup output takes no taps.
+      (leg !== 'converter-backup' || changeoverIndex < 0)
   )
 }

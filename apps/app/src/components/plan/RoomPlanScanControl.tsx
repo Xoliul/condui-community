@@ -32,7 +32,7 @@ export default function RoomPlanScanControl({ enabled = true }: { enabled?: bool
             />
           </svg>
         }
-        label={t('nativeRoomScan.start')}
+        label={t('nativeRoomScan.start')} helpTopic="drawPlan"
         variant="tool"
         side="left"
         primary

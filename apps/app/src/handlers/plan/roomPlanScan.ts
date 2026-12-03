@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { resolveSitplanSymbolSizeCm } from '@/lib/plan/sitplanSymbolMetrics'
 import { Capacitor } from '@capacitor/core'
 import i18n from '@/i18n'
 import { ensureRoomPlanSupport, useRoomPlanSupport } from '@/lib/native/roomPlanSupport'
@@ -75,7 +76,7 @@ export function prepareRoomPlanImport(scan: RoomPlanScanResult, floorId: string,
   let id = 0
   const geometry = convertRoomPlanScan(validatedScan, {
     floorId, origin, quarterTurns, pxPerMeter: roomPlanImportScale(project),
-    symbolSizeCm: floor.sitplanSymbolSizeCm,
+    symbolSizeCm: resolveSitplanSymbolSizeCm(floor),
     masterWallThickness: selectProjectFloorPlan(project, floorId)?.masterWallThickness,
     newId: () => `scan-preview-${id++}`,
   })

@@ -8,6 +8,8 @@ import { isCableRoutesEnabled } from '@/lib/cableRouting/availability'
 import { estimateCableRoutesCached } from '@/lib/cableRouting/cableRoutePlanWires'
 import { selectedCableBounds } from '@/lib/cableRouting/cableRouteSelection'
 import { resolvePanelForDistributionEndpoint } from '@/lib/plan/panelDistributionEndpoint'
+import { getCanvasSelectionIdsOfType, hasCanvasSelectionItem } from '@/lib/ui/mixedCanvasSelection'
+import { parseStairPointIds, parseWallPointIds } from '@/lib/plan/planCanvasPointSelection'
 import {
   selectProjectElectricalInstallation,
   selectProjectElectricalPanels,
@@ -65,22 +67,76 @@ export function usePlanCanvasSelectionBounds({
       let maxY = -Infinity
       let found = false
 
-      if (selection.type === 'graphicElement') {
+      const selectedGraphicElementIds = new Set(
+        getCanvasSelectionIdsOfType(selection, 'graphicElement')
+      )
+      if (selectedGraphicElementIds.size > 0) {
         const floor = store.getFloorById(floorIdForPlacements)
         for (const element of floor?.floorPlan?.graphicElements ?? []) {
-          if (!selection.ids.includes(element.id)) continue
-          minX = Math.min(minX, element.pos.x - element.width / 2)
-          minY = Math.min(minY, element.pos.y - element.height / 2)
-          maxX = Math.max(maxX, element.pos.x + element.width / 2)
-          maxY = Math.max(maxY, element.pos.y + element.height / 2)
+          if (!selectedGraphicElementIds.has(element.id)) continue
+          const angle = ((element.rotationDeg ?? 0) * Math.PI) / 180
+          const halfWidth = element.width / 2
+          const halfHeight = element.height / 2
+          const corners = [
+            [-halfWidth, -halfHeight],
+            [halfWidth, -halfHeight],
+            [halfWidth, halfHeight],
+            [-halfWidth, halfHeight],
+          ].map(([x, y]) => ({
+            x: element.pos.x + (x ?? 0) * Math.cos(angle) - (y ?? 0) * Math.sin(angle),
+            y: element.pos.y + (x ?? 0) * Math.sin(angle) + (y ?? 0) * Math.cos(angle),
+          }))
+          minX = Math.min(minX, ...corners.map((corner) => corner.x))
+          minY = Math.min(minY, ...corners.map((corner) => corner.y))
+          maxX = Math.max(maxX, ...corners.map((corner) => corner.x))
+          maxY = Math.max(maxY, ...corners.map((corner) => corner.y))
           found = true
         }
-        if (!found) return null
-        return {
-          x: minX,
-          y: minY,
-          width: maxX - minX,
-          height: maxY - minY,
+      }
+
+      const selectedWallPointIds = getCanvasSelectionIdsOfType(selection, 'wallPoint')
+      const selectedWallPoints = parseWallPointIds(selectedWallPointIds)
+      const selectedWallIds = new Set([
+        ...getCanvasSelectionIdsOfType(selection, 'wall'),
+        ...selectedWallPoints.keys(),
+      ])
+      const selectedStairPointIds = [
+        ...getCanvasSelectionIdsOfType(selection, 'stairPoint'),
+        ...selectedWallPointIds.filter((id) => id.startsWith('s|')),
+      ]
+      const selectedStairPoints = parseStairPointIds(selectedStairPointIds)
+      const selectedStairIds = new Set([
+        ...getCanvasSelectionIdsOfType(selection, 'stair'),
+        ...selectedStairPoints.keys(),
+      ])
+      const floorGeometry = store.getFloorById(floorIdForPlacements)?.floorPlan
+      for (const wall of floorGeometry?.walls ?? []) {
+        if (!selectedWallIds.has(wall.id)) continue
+        const halfThickness = (wall.thickness ?? 0) / 2
+        const pointIndices = selectedWallPoints.get(wall.id)
+        const points = pointIndices?.length
+          ? wall.points.filter((_, index) => pointIndices.includes(index))
+          : wall.points
+        for (const point of points) {
+          minX = Math.min(minX, point.x - halfThickness)
+          minY = Math.min(minY, point.y - halfThickness)
+          maxX = Math.max(maxX, point.x + halfThickness)
+          maxY = Math.max(maxY, point.y + halfThickness)
+          found = true
+        }
+      }
+      for (const stair of floorGeometry?.stairs ?? []) {
+        if (!selectedStairIds.has(stair.id)) continue
+        const pointIndices = selectedStairPoints.get(stair.id)
+        const points = pointIndices?.length
+          ? stair.points.filter((_, index) => pointIndices.includes(index))
+          : stair.points
+        for (const point of points) {
+          minX = Math.min(minX, point.x)
+          minY = Math.min(minY, point.y)
+          maxX = Math.max(maxX, point.x)
+          maxY = Math.max(maxY, point.y)
+          found = true
         }
       }
 
@@ -106,10 +162,6 @@ export function usePlanCanvasSelectionBounds({
         return null
       }
 
-      // Helper: true if any of the candidateIds is in the current selection
-      const isAnyIdSelected = (candidateIds: string[]) =>
-        candidateIds.some((id) => id && selection.ids.includes(id))
-
       floorPlacements.forEach((row: Placement) => {
         const placement = row as Placement & {
           endpointId?: string
@@ -120,7 +172,7 @@ export function usePlanCanvasSelectionBounds({
         const pos = tempDragPositions.get(placement.id) ?? placement.pos
 
         if (placement.isEarthing) {
-          if (!selection.ids.includes('ground')) return
+          if (!hasCanvasSelectionItem(selection, { id: 'ground', type: 'ground' })) return
           const bounds = getPlacementWorldBoundsMemo(
             pos,
             placement.rotationDeg,
@@ -139,7 +191,9 @@ export function usePlanCanvasSelectionBounds({
         // Junction panels: selection may contain trunkDevice ids (device ids) and/or the placement id.
         if (placement.junctionPanelLabel != null) {
           const jpLabel = placement.junctionPanelLabel
-          const candidateIds: string[] = [placement.id]
+          const candidateItems: Array<{ id: string; type: 'placement' | 'trunkDevice' }> = [
+            { id: placement.id, type: 'placement' },
+          ]
 
           if (currentInst) {
             const labelMatchesJunction = (d: { type: string; label: string }) =>
@@ -147,10 +201,10 @@ export function usePlanCanvasSelectionBounds({
 
             currentInst.mainSupply?.supplyTrunkDevices
               ?.filter(labelMatchesJunction)
-              .forEach((d: { id: string }) => candidateIds.push(d.id))
+              .forEach((d: { id: string }) => candidateItems.push({ id: d.id, type: 'trunkDevice' }))
             currentInst.groundTrunkDevices
               ?.filter(labelMatchesJunction)
-              .forEach((d: { id: string }) => candidateIds.push(d.id))
+              .forEach((d: { id: string }) => candidateItems.push({ id: d.id, type: 'trunkDevice' }))
             ;(store.currentProject
               ? selectProjectElectricalPanels(store.currentProject)
               : []
@@ -162,12 +216,12 @@ export function usePlanCanvasSelectionBounds({
               circuits.forEach((c) =>
                 c.trunkDevices
                   ?.filter(labelMatchesJunction)
-                  .forEach((d: { id: string }) => candidateIds.push(d.id))
+                  .forEach((d: { id: string }) => candidateItems.push({ id: d.id, type: 'trunkDevice' }))
               )
             })
           }
 
-          if (!isAnyIdSelected(candidateIds)) return
+          if (!candidateItems.some((item) => hasCanvasSelectionItem(selection, item))) return
 
           const bounds = getPlacementWorldBoundsMemo(
             pos,
@@ -194,15 +248,23 @@ export function usePlanCanvasSelectionBounds({
         if (!owner) return
 
         const { endpoint, selectionIds, socketCount, symbol } = owner
-        const candidateIds = [...selectionIds]
+        const candidateItems: Array<{
+          id: string
+          type: 'placement' | 'endpoint' | 'trunkDevice' | 'panel'
+        }> = selectionIds.map((id) => ({
+          id,
+          type: id === placement.id ? 'placement' as const
+            : id === placement.endpointId ? 'endpoint' as const
+              : 'trunkDevice' as const,
+        }))
 
         // Panel symbols: also include panel id so panel selection contributes to bounds
         if (endpoint?.symbol === 'panel_distribution' && store.currentProject) {
           const panel = resolvePanelForDistributionEndpoint(store.currentProject, endpoint)
-          if (panel) candidateIds.push(panel.id)
+          if (panel) candidateItems.push({ id: panel.id, type: 'panel' })
         }
 
-        if (!isAnyIdSelected(candidateIds)) return
+        if (!candidateItems.some((item) => hasCanvasSelectionItem(selection, item))) return
 
         const bounds = getPlacementWorldBoundsMemo(
           pos,

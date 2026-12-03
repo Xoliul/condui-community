@@ -51,7 +51,7 @@ export const electricalAssignEndpoints = defineProjectCommand({
       return { ok: false, code: 'endpoint_not_found', message: 'An endpoint no longer exists' }
     }
     if (hasOneWireForks(target.circuit) || endpoints.some((entry) => hasOneWireForks(entry!.circuit)))
-      return { ok: false, code: 'fork_run_required', message: 'Move the complete run to preserve its forks' }
+      return { ok: false, code: 'fork_run_required', message: 'Symbols cannot be reassigned to or from a circuit with forks or risers; move the complete run to its new place instead (electrical.moveEndpoints)' }
     if (endpoints.some((owner) => owner && isDomoticaPanelFeedEndpoint(owner.endpoint) &&
       owner.circuit.id !== input.targetCircuitId)) {
       return { ok: false, code: 'output_feed', message: 'A domotica output feeding a panel cannot be moved to another circuit.' }

@@ -1,11 +1,11 @@
+import { MULTI_SOCKET_OFFSET } from '@/lib/canvas/symbolGeometry'
+import { getDomoticaOutputSpan } from '@/lib/layout/domoticaOutputWireLabel'
 import {
   DOMOTICA_BASE_HEIGHT,
   DOMOTICA_BOX_WIDTH,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-  DOMOTICA_OUTPUT_SPACING,
-  MULTI_SOCKET_OFFSET,
-} from '@/components/canvas/eendraad/canvasSymbols'
+} from '@/lib/domoticaLayout'
 import {
   LAYOUT_CONSTANTS,
   PROTECTION_LABEL_FONT_SIZE,
@@ -13,10 +13,9 @@ import {
 } from '@/lib/layout/bottomUpLayout'
 import { collectDomoticaRowLabelPlacements } from '@/lib/layout/domoticaRowLabelPlacement'
 import {
-  getHorizontalDomoticaGeometry,
-  getHorizontalDomoticaOutputCount,
-  isHorizontalDomotica,
+  isDrawnHorizontalDomotica,
 } from '@/lib/layout/domoticaHorizontalGeometry'
+import { getHorizontalDomoticaModuleGeometry } from '@/lib/layout/domoticaHorizontalColumns'
 import { measureSymbolLabelTextWidth } from '@/lib/symbolLabelTextWidth'
 import type { Endpoint, Frame, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { ResolvedFrameItem } from '@/lib/eendraad/frameContent'
@@ -160,11 +159,10 @@ export function computeEendraadFrameBounds({
         if (labelExtents) extents.push(labelExtents)
       }
 
-      if (isDomoticaParent && endpoint && isHorizontalDomotica(endpoint)) {
-        const body = getHorizontalDomoticaGeometry(
-          el.position,
-          getHorizontalDomoticaOutputCount(endpoint)
-        )
+      const branchEndpoints = (panelLayout.branches ?? []).find((candidate) =>
+        candidate.endpoints.some((branchEndpoint) => branchEndpoint.id === id))?.endpoints ?? (endpoint ? [endpoint] : [])
+      if (isDomoticaParent && endpoint && isDrawnHorizontalDomotica(endpoint, branchEndpoints)) {
+        const body = getHorizontalDomoticaModuleGeometry(endpoint, el.position, branchEndpoints)
         extents.push({ left: body.left, right: body.right, top: body.top, bottom: el.position.y })
       } else if (isDomoticaParent) {
         const endpointCount = Math.max(
@@ -175,7 +173,7 @@ export function computeEendraadFrameBounds({
           ),
         )
         const domoticaHeight =
-          DOMOTICA_BASE_HEIGHT + Math.max(0, endpointCount - 1) * DOMOTICA_OUTPUT_SPACING
+          DOMOTICA_BASE_HEIGHT + getDomoticaOutputSpan(endpoint, endpointCount)
 
         const boxTop = el.position.y - domoticaHeight + DOMOTICA_BASE_HEIGHT / 2
         const boxBottom = boxTop + domoticaHeight

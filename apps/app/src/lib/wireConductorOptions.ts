@@ -52,3 +52,9 @@ export function resolveConductorDropdownValue(cable: CableSpec, isDC: boolean): 
     display
   )
 }
+
+/** Every AC and DC choice once, fewest cores first, for wires that may be either. */
+export function getExtendedWireConductorOptions(): WireConductorOption[] {
+  const all = new Map([...DC_WIRE_CONDUCTOR_OPTIONS, ...AC_WIRE_CONDUCTOR_OPTIONS].map((option) => [option.value, option]))
+  return [...all.values()].sort((a, b) => a.conductors - b.conductors || Number(a.hasPE) - Number(b.hasPE))
+}

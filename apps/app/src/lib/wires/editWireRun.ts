@@ -18,6 +18,7 @@ import { isProjectDefaultCableAnchor, resolveProjectDefaultCableKind } from './c
 import { isRailFeederAnchor, sharedRailRun } from './railWireRuns'
 import { buildWireBusIndex } from './wireBusIndex'
 import type { Circuit, Panel } from '@/types/schema'
+import { refitAuthoredCores } from './refitCoreRoles'
 
 export interface WireRunChanges {
   medium?: WireRun['medium']
@@ -258,6 +259,7 @@ export function editWireRunAtAnchor(
       fireClass: undefined }
   }
   if (changes.cable && !(joinsRail && changes.medium === 'busbar')) {
+    const previousKind = run.cable.kind
     run.cable = run.medium === 'busbar'
       ? { ...changes.cable, kind: 'other', customKind: 'busbar', hasPE: false, fireClass: undefined }
       : { ...changes.cable,
@@ -265,6 +267,7 @@ export function editWireRunAtAnchor(
             ? { customKind: undefined } : {}) }
     if (!run.conductorsOverridden)
       run.conductors = reconcileConductors(run.conductors, deriveSeedConductors(run.cable))
+    else refitAuthoredCores(run, previousKind)
     delete run.followsDefaultCable
     if (run.cable.fireClass) delete run.fireClassNone
   }

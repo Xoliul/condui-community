@@ -9,8 +9,11 @@ import { getSymbolById } from '@/lib/symbols'
 
 export function checkForkSymbolPlacement(circuit: Circuit, target: DropTarget, symbolId: string): boolean {
   const symbol = getSymbolById(symbolId)
-  if (!symbol || !getEndpointTypeFromSymbol(symbol) ||
-    ['domotica', 'panel_distribution', 'junction_panel', 'solar_panel', 'battery', 'transformer', 'rectifier', 'inverter', 'dc_dc_converter'].includes(symbolId) ||
+  // A domotica module is a row of its own: it may fill an empty riser, never a leg.
+  const fillsEmptyRiser = !!target.forkBranchId && !!circuit.branches?.some((item) => item.id === target.forkBranchId &&
+    item.keepEmpty && !item.forkFrom && !!item.stem && !item.endpointIds.length)
+  if (!symbol || !getEndpointTypeFromSymbol(symbol) || (symbolId === 'domotica' && !fillsEmptyRiser) ||
+    ['panel_distribution', 'junction_panel', 'solar_panel', 'battery', 'transformer', 'rectifier', 'inverter', 'dc_dc_converter'].includes(symbolId) ||
     !canEditOneWireForks(circuit) || (!!target.forkAfterEndpointId === !!target.forkBranchId)) return false
   if (target.releaseForkLegsOf) return false
   // Branches holding a converter endpoint stay specialized: no fork leg, tap or series insert.

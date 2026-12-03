@@ -1,4 +1,5 @@
 /** Supply and earthing topology projected into positioned converter, changeover and DC devices. */
+import { getConverterBackupChain, getConverterBackupLine } from '@/lib/eendraad/converterBackupChain'
 import type { TrunkDevice } from '@/types/schema'
 import { withSupplyTransformerOutputs } from '@/lib/electrical/feedNominalVoltage'
 import {
@@ -81,6 +82,8 @@ import {
   type SupplyTapPlacement,
   type SupplyTapRunPlan,
 } from './supplyTapLayout'
+import { getBusSideSupplyTaps, planBusSideTapRun } from './supplyTapBusSide'
+import { getBackupTapSupplyY, planBackupTapRun } from './supplyTapBackupRun'
 
 export type SupplyDevicePosition = {
   device: TrunkDevice
@@ -396,9 +399,12 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
   // Supply taps leave the grid lane upward between two devices. Each gap that carries taps is
   // widened (devices on its outer side move out) and the lane drops below the converter row
   // when a tap is taller than the free space under that row.
+  // Taps on an inverter's backup line rise from that line, the others from the grid lane.
+  const backupTaps = supplyTaps.filter((tap) => tap.anchor.leg === 'converter-backup')
+  const gridLaneTaps = supplyTaps.filter((tap) => tap.anchor.leg !== 'converter-backup')
   const tapLaneClearance =
-    supplyTaps.length > 0 && (hasSupplyChangeover || hasDirectConverter)
-      ? SUPPLY_TAP_ROW_CLEARANCE + Math.max(...supplyTaps.map((tap) => tap.height))
+    gridLaneTaps.length > 0 && (hasSupplyChangeover || hasDirectConverter)
+      ? SUPPLY_TAP_ROW_CLEARANCE + Math.max(...gridLaneTaps.map((tap) => tap.height))
       : 0
   const tapHalf = LAYOUT_CONSTANTS.SYMBOL_SIZE / 2 + 24
   const planTapRun = (
@@ -445,9 +451,14 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
             inlineRunDevices.some((device) => device.id === tap.anchor.afterTrunkDeviceId))
       )
     : []
-  const gridRunTaps = supplyTaps.filter(
+  const busSideTaps = hasDirectConverter
+    ? getBusSideSupplyTaps(panel, supplyTrunkDevices, directConverterIndex, supplyTaps)
+    : []
+  const gridRunTaps = gridLaneTaps.filter(
     (tap) =>
-      !(hasSupplyChangeover && tap.anchor.leg === 'changeover-grid') && !inlineRunTaps.includes(tap)
+      !(hasSupplyChangeover && tap.anchor.leg === 'changeover-grid') &&
+      !inlineRunTaps.includes(tap) &&
+      !busSideTaps.includes(tap)
   )
   const changeoverGridLegTaps = hasSupplyChangeover
     ? supplyTaps.filter((tap) => tap.anchor.leg === 'changeover-grid')
@@ -664,6 +675,9 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
       supplyY,
       mainBusY + MAIN_BUS_RENDER_STROKE_WIDTH / 2 + nameplateHeight + 8
     )
+  }
+  if (hasDirectConverter && backupTaps.length > 0) {
+    supplyY = Math.max(supplyY, getBackupTapSupplyY(mainBusY, backupTaps))
   }
   let supplySourceY = hasSupplyChangeover
     ? supplyY + changeoverLaneOffset
@@ -1093,7 +1107,7 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
               isConverterGridLegPlacement(device.converterGridPlacement)
           )
         )
-        const lowerLanePositions = [...loadSerialPositions, ...directGridPositions].sort(
+        const storedLaneOrder = [...loadSerialPositions, ...directGridPositions].sort(
           (left, right) => {
             const leftIndex = supplyTrunkDevices.findIndex(
               (candidate) => candidate.id === left.device.id
@@ -1104,13 +1118,32 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
             return leftIndex - rightIndex
           }
         )
+        // Left to right here is bus to inverter. Serial devices are wired from the supply towards
+        // the bus, so on a split board's grid line they fill their places last stored first. A
+        // single board keeps the stored order, which its older drop zones expect.
+        const hasSplitRails = ['normal', 'backup'].every((role) =>
+          panel.busSections?.some((section) => section.role === role)
+        )
+        const loadSerialBusFirst = storedLaneOrder
+          .filter((position) => loadSerialPositions.includes(position))
+          .reverse()
+        const lowerLanePositions = storedLaneOrder.map((position) =>
+          hasSplitRails && loadSerialPositions.includes(position)
+            ? loadSerialBusFirst.shift()!
+            : position
+        )
         const lowerGridDeviceCount = lowerLanePositions.length
         const lowerLaneWidth =
           lowerGridDeviceCount > 0
             ? lowerGridDeviceCount * LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING + busSideDeviceClearance
             : LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING
+        const backupChainSpan = backupCircuitLayout
+          ? getConverterBackupChain(backupCircuitLayout.circuit).length *
+            LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING
+          : 0
         const upperBackupLaneWidth = backupCircuitLayout
           ? LAYOUT_CONSTANTS.SUPPLY_DIRECT_CONVERTER_PROTECTION_SPACING +
+            backupChainSpan +
             backupHorizontalWidth +
             LAYOUT_CONSTANTS.SUPPLY_DIRECT_CONVERTER_BACKUP_LEFT_CLEARANCE
           : 0
@@ -1124,6 +1157,30 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
         converterPosition.x =
           supplyBendX +
           (hasSeparateAcPorts ? outputLaneWidth : Math.max(lowerLaneWidth, upperBackupLaneWidth))
+        // Taps between the grid riser and the tee push the inverter and its lane outwards.
+        const teeX = converterPosition.x
+        const busSidePlan = busSideTaps.length
+          ? planBusSideTapRun(
+              lowerLanePositions.map(({ device }) => device),
+              teeX - supplyBendX,
+              busSideTaps
+            )
+          : undefined
+        const backupRun = backupTaps.length
+          ? planBackupTapRun({
+              line: backupCircuitLayout?.protection
+                ? getConverterBackupLine({
+                    protection: backupCircuitLayout.protection,
+                    circuit: backupCircuitLayout.circuit,
+                  })
+                : [],
+              teeOffset: teeX - supplyBendX,
+              endsInLoads: backupBranches.some((branch) => branch.endpoints.length > 0),
+              taps: backupTaps,
+            })
+          : undefined
+        const teeShift = Math.max(busSidePlan?.shifts.at(-1) ?? 0, backupRun?.teeShift ?? 0)
+        converterPosition.x += teeShift
         sourceSerialPositions.forEach((position, index) => {
           position.x =
             converterPosition.x +
@@ -1131,9 +1188,12 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
         })
         lowerLanePositions.forEach((position, index) => {
           position.x =
-            converterPosition.x -
-            (lowerLanePositions.length - index) * LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING
+            teeX -
+            (lowerLanePositions.length - index) * LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING +
+            (busSidePlan?.shifts[index] ?? 0)
         })
+        placeTaps(busSideTaps, busSidePlan, supplyBendX)
+        placeTaps(backupTaps, backupRun?.plan, supplyBendX)
         converterPosition.y = supplyY
         if (hasSeparateAcPorts) {
           // The load leaves the inverter's backup terminal, not its grid tap.
@@ -1169,6 +1229,13 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
             (directSourceSerialByX.at(-1)?.x ?? converterPosition.x + directSeparateGridOffset) +
             serialRunTapPlan.trailingNeed +
             LAYOUT_CONSTANTS.SYMBOL_SIZE
+        }
+        // The supply symbol stays beyond an inverter that taps moved outwards.
+        if (teeShift > 0) {
+          supplyTapMinSupplyX = Math.max(
+            supplyTapMinSupplyX,
+            converterPosition.x + LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING
+          )
         }
         directGridInputLegPositions.forEach((position, index) => {
           position.x = converterPosition.x
@@ -1211,9 +1278,12 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
           })
 
         const converterLeftX = converterPosition.x - LAYOUT_CONSTANTS.SYMBOL_SIZE / 2
-        const protectionX =
-          converterPosition.x - LAYOUT_CONSTANTS.SUPPLY_DIRECT_CONVERTER_PROTECTION_SPACING
+        const baseProtectionX = teeX - LAYOUT_CONSTANTS.SUPPLY_DIRECT_CONVERTER_PROTECTION_SPACING
+        const protectionX = baseProtectionX + (backupRun?.ownerShift ?? 0)
+        // Where the line leaves its last breaker; taps do not move it.
+        const lineEndX = baseProtectionX - backupChainSpan
         if (backupCircuitLayout) {
+          backupCircuitLayout.backupLineOffsets = backupRun?.chainOffsets
           const backupY =
             converterPosition.y -
             (converterPosition.device.converterAcConnection === 'separate'
@@ -1232,14 +1302,14 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
                 LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING
               )
             }
-            branch.trunkX = protectionX
+            branch.trunkX = lineEndX
             branch.trunkY = backupY
-            branch.branchX = protectionX - branch.branchWidth
+            branch.branchX = branch.trunkX - branch.branchWidth
             branch.branchY = backupY
           })
           directConverterBackup = {
             converterId: converterPosition.device.id,
-            x1: protectionX,
+            x1: lineEndX,
             x2:
               converterPosition.device.converterAcConnection === 'separate'
                 ? (protectionX + converterLeftX) / 2
@@ -1251,7 +1321,10 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
         } else if (converterPosition.device.converterAcConnection !== 'separate') {
           directConverterBackup = {
             converterId: converterPosition.device.id,
-            x1: converterPosition.x - LAYOUT_CONSTANTS.SUPPLY_CONVERTER_DC_SLOT_LENGTH,
+            x1: Math.min(
+              converterPosition.x - LAYOUT_CONSTANTS.SUPPLY_CONVERTER_DC_SLOT_LENGTH,
+              backupRun ? supplyBendX : Number.POSITIVE_INFINITY
+            ),
             x2: converterLeftX,
             y: converterPosition.y,
           }
@@ -1341,7 +1414,11 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
     supplyConverterInputTap,
     supplyTapPlacements: supplyTapPlacements.map((placement) => {
       const measure = supplyTaps.find((tap) => tap.id === placement.id)
-      return { ...placement, laneY: supplySourceY, topY: supplySourceY - (measure?.height ?? 0) }
+      const laneY =
+        placement.anchor.leg === 'converter-backup' && directConverterBackup
+          ? directConverterBackup.y
+          : supplySourceY
+      return { ...placement, laneY, topY: laneY - (measure?.height ?? 0) }
     }),
   }
 }

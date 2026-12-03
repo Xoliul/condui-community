@@ -30,9 +30,16 @@ const UPRIGHT_SYMBOL_IDS: ReadonlySet<string> = new Set([
   'energy_meter',
   'relay',
   'note',
+  'mcb', // a fuse or breaker is drawn upright on a vertical wire
+  'fuse',
   'earthing',
   'earthing_separator',
 ])
+
+/** Rotation for an output child of a vertical module, whose chains run sideways: only a fuse or breaker turns, to lie on its wire. */
+export function getVerticalDomoticaChildRotationDeg(endpoint: Pick<Endpoint, 'symbol'>): number | undefined {
+  return endpoint.symbol === 'mcb' || endpoint.symbol === 'fuse' ? HORIZONTAL_DOMOTICA_CHILD_ROTATION_DEG : undefined
+}
 
 /** Rotation for an output child of a horizontal module, or undefined when it stays upright. */
 export function getHorizontalDomoticaChildRotationDeg(

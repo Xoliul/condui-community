@@ -38,14 +38,17 @@ export function drawsHostedFeederStubs(
 }
 
 /**
- * A bus-feed symbol (grid/backup feed) dropped on the bare frame of a detached supply
- * board behaves like a drop at the start of its main bus. Other drops pass through.
+ * A bus-feed symbol (grid/backup feed) dropped anywhere on a supply drawing changes that
+ * panel's feed organization. Keep its target canonical even when hit testing resolves an
+ * overlapping supply wire instead of the bus itself. `drawsSupply` comes from
+ * `isSupplyDrawingDiagram`, which also covers a supply drawn inside its board.
  */
-export function normalizeBusFeedSupplyFrameDrop(
+export function normalizeBusFeedSupplyDrop(
   target: DropTarget,
-  symbol: { busFeedKind?: 'grid' | 'backup' }
+  symbol: { busFeedKind?: 'grid' | 'backup' },
+  drawsSupply: boolean
 ): DropTarget {
-  if (symbol.busFeedKind && target.type === null && target.panelId && isSupplyDiagramId(target.diagramId)) {
+  if (symbol.busFeedKind && target.panelId && drawsSupply) {
     return { ...target, type: 'mainBus', mainBusInsertIndex: 0 }
   }
   return target

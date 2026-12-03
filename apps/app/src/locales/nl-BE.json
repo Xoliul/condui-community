@@ -1,7 +1,7 @@
 {
   "oneWireFork": {
     "invalidConnection": "De aansluiting van de vertakking is onduidelijk.",
-    "invalidRiser": "Stijgers zijn niet mogelijk op dit circuit."
+    "invalidRiser": "Vorken zijn niet mogelijk op dit circuit."
   },
   "forkLab": {
     "title": "Vertakkingen testen",
@@ -33,9 +33,9 @@
     "rejected": "Deze bewerking kan de takstructuur niet behouden."
   },
   "findPanel": {
-    "title": "Bord zoeken",
-    "placeholder": "Borden zoeken…",
-    "empty": "Geen borden gevonden",
+    "title": "Zoeken",
+    "placeholder": "Borden of componentlabels zoeken…",
+    "empty": "Geen borden of componenten gevonden",
     "oneWire": "Eendraadschema",
     "panelView": "Kastindeling",
     "planView": "Situatieplan",
@@ -165,7 +165,9 @@
   "terminalStrip": {
     "pin": "Klemnummer",
     "circuitConflict": "{{label}} is aan verschillende kringen toegewezen.",
-    "circuitConflictRemediation": "Gebruik voor elke kring een apart klemnummer."
+    "circuitConflictRemediation": "Gebruik voor elke kring een apart klemnummer.",
+    "component": "Klemmenstrook",
+    "pinCount": "Aantal klemmen"
   },
   "appUpdate": {
     "banner": "Er is een nieuwe versie van de app beschikbaar.",
@@ -215,7 +217,16 @@
     "confirm": "Bevestigen",
     "moreActions": "Meer acties",
     "none": "Geen",
-    "mixed": "Gemengd"
+    "mixed": "Gemengd",
+    "hide": "Verbergen op schema",
+    "show": "Tonen op schema",
+    "label": "Label",
+    "loading": "Laden...",
+    "name": "Naam",
+    "no": "Nee",
+    "noResults": "Geen resultaten",
+    "saving": "Opslaan...",
+    "select": "Selecteren"
   },
   "home": {
     "footerCopyright": "© {{year}} {{brand}}",
@@ -265,6 +276,10 @@
       "used_few": "{{used}} van {{count}} gratis cloudprojecten gebruikt",
       "used_many": "{{used}} van {{count}} gratis cloudprojecten gebruikt",
       "blocked": "Gratis cloudproject weer beschikbaar op {{date}}"
+    },
+    "cloudSessionRequired": {
+      "title": "Cloudsessie niet beschikbaar",
+      "body": "Je lokale projecten konden niet naar de cloud worden gekopieerd omdat je sessie ontbreekt of is verlopen. Meld je opnieuw aan en probeer het nog eens."
     }
   },
   "dialog": {
@@ -328,11 +343,13 @@
   "commandPalette": {
     "createFork": "Vertakking toevoegen",
     "deleteEmptyFork": "Lege vertakking verwijderen",
-    "addRiser": "Stijger toevoegen",
-    "moveToOwnRiser": "Naar eigen stijger verplaatsen",
+    "addRiser": "Vork toevoegen",
+    "moveToOwnRiser": "Naar eigen vork verplaatsen",
     "joinRisers": "Op één stam samenvoegen",
-    "deleteEmptyRiser": "Lege stijger verwijderen",
+    "deleteEmptyRiser": "Lege vork verwijderen",
     "addPanelAtDomoticaOutput": "Bord toevoegen op uitgang",
+    "addBreakerAtDomoticaOutput": "Automaat toevoegen op uitgang",
+    "addFuseAtDomoticaOutput": "Smeltveiligheid toevoegen op uitgang",
     "addSupplyTransformer": "Voedingstransformator toevoegen",
     "placeholder": "Opdrachten zoeken",
     "empty": "Geen opdrachten gevonden",
@@ -871,7 +888,7 @@
     "createFirst": "Creëer je eerste project",
     "deleteConfirmTitle": "{{name}} verwijderen?",
     "deleteConfirmMessage": "Weet je zeker dat je {{name}} wilt verwijderen? Deze actie kan niet ongedaan worden gemaakt.",
-    "deleteConfirmCooldown": "Daarna kun je pas vanaf {{date}} een nieuw cloudproject maken.",
+    "deleteConfirmCooldown": "Als je dit project verwijdert, kun je tot {{date}} geen gratis project meer naar de cloud verplaatsen. Daarna kun je dit of een ander gratis project opnieuw naar de cloud verplaatsen.",
     "deleteConfirmIrreversible": "Verwijderen kan niet ongedaan worden gemaakt.",
     "importDownloaded": "Gedownload project importeren",
     "importDownloadedInvalidFile": "Selecteer een .zip- of .pdf-projectexport.",
@@ -903,6 +920,28 @@
     "openExampleProject": "Voorbeeldproject openen",
     "exampleTitle": "Probeer een voorbeeldproject",
     "exampleDescription": "Zie hoe een afgewerkt project eruitziet.",
+    "examples": {
+      "demo": {
+        "title": "Gezinswoning",
+        "description": "Eengezinswoning met eendraadschema en plan."
+      },
+      "demo_backup": {
+        "title": "Backupvoeding",
+        "description": "Woning aan het net met omvormer en batterij als noodvoeding."
+      },
+      "demo_offgrid": {
+        "title": "Off-grid",
+        "description": "Zonnepanelen, batterij en omvormer zonder netaansluiting."
+      },
+      "demo_domotica": {
+        "title": "Slimme villa",
+        "description": "KNX- en DALI-verlichting, rolluiken, poolhouse, zon en laadpaal."
+      },
+      "demo_industrial": {
+        "title": "Werkplaats",
+        "description": "Driefasige houtwerkplaats met machines en kantoor."
+      }
+    },
     "view": "Bekijken",
     "create": "Project aanmaken",
     "download": "Project downloaden",
@@ -935,7 +974,8 @@
       "overwrite": "Mijn versie behouden"
     },
     "serverReloaded": "Bijgewerkt met elders opgeslagen wijzigingen",
-    "deleteConfirmFreeProject": "Dit is je gratis cloudproject. Ook de versies worden verwijderd. Wil je terug naar een eerdere versie? Open dan Versies.",
+    "deleteConfirmNotRecommended": "We raden af om je cloudproject te verwijderen.",
+    "deleteConfirmFreeProject": "Alles gaat verloren, ook alle versies. Oudere versie nodig? Gebruik Versies.",
     "versionsHint": "Op zoek naar een veilige back-up? Je cloudproject bewaart automatisch versies.",
     "versionsHintDismiss": "Niet meer tonen",
     "localBadge": "Lokaal · geen back-up",
@@ -954,7 +994,14 @@
       "syncedMessage": "“{{name}}” is geïmporteerd en staat in de cloud.",
       "deviceOnlyTitle": "Alleen op dit apparaat bewaard",
       "cloudFailedMessage": "Kon niet naar de cloud. Het project staat op dit apparaat."
-    }
+    },
+    "demoFailedBody": "Het meegeleverde voorbeeldproject kon niet worden geladen. Probeer het later opnieuw.",
+    "demoFailedTitle": "Demoproject kon niet worden geopend",
+    "demoOpeningBody": "Het voorbeeld wordt rechtstreeks in demomodus geladen.",
+    "demoOpeningTitle": "Demoproject openen",
+    "notFound": "Geen project geladen",
+    "renameHint": "Dubbelklik om te hernoemen",
+    "template": "Sjabloon"
   },
   "infoBlock": {
     "drawingSettings": "Projecttekening",
@@ -1005,7 +1052,11 @@
     "lineToNeutral": "Fase-Nul (V)",
     "lineToLine": "Fase-Fase (V)",
     "notes": "Notities",
-    "earthResistance": "Spreidingsweerstand"
+    "earthResistance": "Spreidingsweerstand",
+    "countryGermany": "Duitsland",
+    "notFound": "Installatie niet gevonden",
+    "openInGoogleMaps": "Openen in Google Maps",
+    "streetPlaceholder": "Straat en nummer"
   },
   "panels": {
     "title": "Borden",
@@ -1049,7 +1100,8 @@
     "diagramEarthingSystemGrid": "Aardingssysteem (net): {{earthing}}",
     "diagramEarthingSystemBackup": "Aardingssysteem (backup): {{earthing}}",
     "expectedShortCircuit": "Verwachte max. kortsluitstroom",
-    "diagramShortCircuit": "Ik max: {{ka}} kA"
+    "diagramShortCircuit": "Ik max: {{ka}} kA",
+    "notFound": "Bord niet gevonden"
   },
   "panel": {
     "deleteConfirmTitle": "Bord(en) verwijderen?",
@@ -1104,7 +1156,10 @@
     "deleteLinkedPanelMessage": "Gekoppeld bord: {{panelNames}}",
     "deleteLinkedPanelAction": "Bord ook verwijderen",
     "deleteProtectionAction": "Alleen beveiliging verwijderen",
-    "labelTextHint": "Korte tekst voor het kastlabel; komt in de plaats van de notities op het label."
+    "labelTextHint": "Korte tekst voor het kastlabel; komt in de plaats van de notities op het label.",
+    "arcFaultDetection": "Vlamboogdetectie (AFDD)",
+    "label": "Label",
+    "notFound": "Beveiligingstoestel niet gevonden"
   },
   "circuits": {
     "title": "Stroombanen",
@@ -1143,7 +1198,8 @@
     "notesShow": "Tonen op schema",
     "notesVertical": "Notities verticaal tekenen",
     "notesHorizontal": "Notities horizontaal tekenen",
-    "notesHint": "Wat deze kring voedt, zichtbaar op het eendraadschema."
+    "notesHint": "Wat deze kring voedt, zichtbaar op het eendraadschema.",
+    "notFound": "Stroombaan niet gevonden"
   },
   "planDrop": {
     "dialogTitle": "Toevoegen aan kring",
@@ -1363,8 +1419,11 @@
       "layout_horizontal": "Horizontaal",
       "bodyDefault": "Domotica",
       "labelText": "Labeltekst",
+      "layout_locked": "Vast: alle modules van de kring hebben dezelfde layout",
       "layout_horizontal_blocked_last": "Moet laatste op de kring zijn",
       "layout_horizontal_blocked_nested": "Bevat modules",
+      "layout_horizontal_blocked_nested_last": "Een module op een uitgang moet als laatste op zijn lijn staan",
+      "layout_horizontal_blocked_legs": "Heeft aftakkingen op een uitgang",
       "layout_horizontal_blocked_supply": "Niet aan de voedingszijde",
       "control_programmed": "Program.",
       "control_wireless": "Draadloos",
@@ -1406,7 +1465,8 @@
       "brand": "Merk",
       "model": "Model",
       "serialNumber": "Serienummer",
-      "power": "Vermogen"
+      "power": "Vermogen",
+      "title": "Toestelgegevens"
     },
     "energyConversion": {
       "groupTitle": "Energieomzetting"
@@ -1425,14 +1485,22 @@
       "safety_open_short": "Open",
       "shortCircuitProtected": "Kortsluitvast",
       "protective": "Beschermingstransformator",
-      "overlayLabel": "Transformatorlabel"
+      "overlayLabel": "Transformatorlabel",
+      "overlayLabelPlaceholder": "Kort label op het symbool"
     },
     "conversion": {
       "pMaxPrimary": "Pmax U prim (VA)",
       "pMaxSecondary": "Pmax U sec (VA)",
       "dcOutputVoltage": "DC-uitgang (V)",
       "dcInputMinVoltage": "DC min. ingang (V)"
-    }
+    },
+    "socketRating": "Stroomsterkte",
+    "accumulating": "Accumulerend",
+    "notFound": "Eindpunt niet gevonden",
+    "switchPoles4": "4 polen",
+    "switchVerklikkerlamp": "Verklikkerlamp",
+    "waterproof": "Waterdicht",
+    "withFan": "Met ventilator"
   },
   "frames": {
     "title": "Kader",
@@ -1569,12 +1637,21 @@
     "labelAlignCenter": "Centreren",
     "labelAlignRight": "Rechts uitlijnen",
     "labelAlignJustify": "Tekst spreiden",
-    "panelLayout": "Bordindeling"
+    "panelLayout": "Bordindeling",
+    "autoArrangeVisibleConfirm": "Dit vervangt de huidige indeling van de zichtbare borden volledig. Doorgaan?",
+    "rewirePickTarget": "Selecteer doelmodule"
   },
   "panelFilter": {
     "title": "Bordfilter",
     "allPanels": "Alle borden",
     "syncWithPanelView": "Sync met Bordweergave"
+  },
+  "mcpViewer": {
+    "openInCondui": "Openen in Condui",
+    "loading": "Project laden…",
+    "loadFailed": "Project laden mislukt",
+    "fullscreen": "Volledig scherm",
+    "exitFullscreen": "Volledig scherm sluiten"
   },
   "canvas": {
     "detachView": "Canvas losmaken",
@@ -1582,7 +1659,7 @@
     "popupBlocked": "Sta pop-ups toe voor Condui en probeer opnieuw.",
     "enclosureTransition": "{{from}} → {{to}}",
     "grid": "Raster Tonen",
-    "snap": "Uitlijnen",
+    "snap": "Uitlijnen (snap)",
     "projectedSnap": "Projectie-uitlijning",
     "gridSize": "Rastergrootte",
     "gridOpacity": "Rasterintensiteit",
@@ -1689,7 +1766,11 @@
         "terminalNumberingCable": "Per kabel",
         "terminalFormat": "Notatie"
       }
-    }
+    },
+    "maximizeView": "Canvas maximaliseren",
+    "restoreView": "Indeling herstellen",
+    "selectPathItem": "Selecteer {{type}}",
+    "selectionPath": "Selectiepad"
   },
   "planImport": {
     "collabTooLarge": "Dit grondplan is te groot om samen te bewerken. Probeer een kleinere afbeelding of importeer minder pagina’s tegelijk.",
@@ -1785,6 +1866,11 @@
     "grayscalePreview": "Grijswaardenvoorbeeld"
   },
   "wallScan": {
+    "start": "Muren scannen",
+    "startTooltip": "Muren detecteren uit het planbeeld",
+    "confirmTitle": "Muren scannen?",
+    "confirmMessage": "Zoekt muren, deuren, ramen en trappen. Je ziet eerst een voorbeeld.",
+    "confirmStart": "Scan starten",
     "scanning": "Muren herkennen…",
     "found_one": "{{count}} muur gevonden",
     "found_few": "{{count}} muren gevonden",
@@ -1817,7 +1903,8 @@
       "topPairBottomWide": "Twee boven, één onder",
       "topWideBottomPair": "Eén boven, twee onder",
       "grid": "Twee bij twee"
-    }
+    },
+    "compactPanelSelector": "Bord"
   },
   "floorPlanTools": {
     "drawMode": "Tekenmodus",
@@ -2177,7 +2264,9 @@
       "light_sensor": "Schemerschakelaar",
       "contact": "Contact",
       "domotica_horizontal": "Domotica (horizontaal)"
-    }
+    },
+    "noSymbols": "Geen symbolen",
+    "symbols": "symbolen"
   },
   "earthing": {
     "deleteConfirmTitle": "Aarding verwijderen?"
@@ -2317,8 +2406,8 @@
       }
     },
     "title": "AREI Validatie",
-    "disabledOutsideBelgium": "Validatie uitgeschakeld buiten België.",
-    "belgianRulesOnly": "De app controleert momenteel alleen AREI-regels voor België.",
+    "disabledOutsideBelgium": "Geen controleregels voor dit land.",
+    "belgianRulesOnly": "Controles zijn er voor België (AREI) en, in basisvorm, voor Duitsland.",
     "errors": "Fouten",
     "warnings": "Waarschuwingen",
     "info": "Info",
@@ -2617,6 +2706,43 @@
           "message": "Gegevens van de voedingstransformator onvolledig",
           "details": "Niet-huishoudelijke schema's vermelden de kenmerken van de bronnen, waaronder het schijnbaar vermogen en de kortsluitspanning van een voedingstransformator.",
           "remediation": "Selecteer de voedingstransformator en vul het nominaal vermogen en de kortsluitspanning in."
+        }
+      },
+      "de.vde0100.basic": {
+        "socket-rcd": {
+          "message": "Stopcontactenkringen zonder 30 mA-beveiliging",
+          "details": "Stopcontactenkringen tot 32 A vragen een differentieel van maximaal 30 mA (DIN VDE 0100-410, 411.3.3).",
+          "remediation": "Plaats een differentieel van maximaal 30 mA vóór deze kringen."
+        },
+        "lighting-rcd": {
+          "message": "Verlichtingskringen zonder 30 mA-beveiliging",
+          "details": "Verlichtingskringen in woningen vragen een differentieel van maximaal 30 mA (DIN VDE 0100-410, 411.3.4).",
+          "remediation": "Plaats een differentieel van maximaal 30 mA vóór deze kringen."
+        },
+        "surge-protection": {
+          "message": "Geen overspanningsbeveiliging gevonden",
+          "details": "Nieuwe en ingrijpend vernieuwde installaties hebben doorgaans overspanningsbeveiliging nodig (DIN VDE 0100-443). Ga na of dat hier geldt.",
+          "remediation": "Voeg een overspanningsbeveiliging toe aan het hoofdbord of de voeding."
+        },
+        "rcd-type-ac": {
+          "message": "Differentieel van type AC",
+          "details": "Type AC is in Duitsland niet toegelaten (DIN VDE 0100-530, 531.3.3).",
+          "remediation": "Gebruik type A, F of B."
+        },
+        "minimum-section": {
+          "message": "Kabelsectie kleiner dan 1,5 mm²",
+          "details": "Vaste koperen kracht- en lichtkringen vragen minstens 1,5 mm² (DIN VDE 0100-520).",
+          "remediation": "Gebruik minstens 1,5 mm²."
+        },
+        "ev-residual-protection": {
+          "message": "Laadpunt zonder beveiliging tegen gelijkstroomfouten",
+          "details": "Een laadpunt vraagt een eigen differentieel van minstens type A en 30 mA, met DC-foutdetectie of type B (DIN VDE 0100-722).",
+          "remediation": "Gebruik type B, of type A met DC-detectie in de laadpaal."
+        },
+        "ev-dedicated-circuit": {
+          "message": "Laadpunt deelt zijn kring",
+          "details": "Elk laadpunt vraagt een eigen kring (DIN VDE 0100-722).",
+          "remediation": "Verplaats de andere verbruikers naar een andere kring."
         }
       }
     },
@@ -3032,7 +3158,18 @@
       "AREI": {
         "code": "AREI",
         "title": "Algemeen Reglement op de Elektrische Installaties"
+      },
+      "VDE": {
+        "code": "DIN VDE",
+        "title": "Duitse elektrische normen"
       }
+    },
+    "basicChecksOnly": "Alleen basiscontroles: beveiligingen, minimumsectie en laadpunten. Geen DIN VDE-keuring.",
+    "titleGermany": "DIN VDE Validatie",
+    "infos": "info(s)",
+    "labels": {
+      "unnamedCircuit": "[stroombaan zonder naam]",
+      "unnamedProtection": "[beveiliging zonder naam]"
     }
   },
   "placement": {
@@ -3052,6 +3189,10 @@
   },
   "export": {
     "notForInspection": "Niet voor keuring",
+    "sitplanSheetPage": "{{sheet}} → blz. {{page}}",
+    "sitplanPageOnly": "blz. {{page}}",
+    "sitplanPanelLine": "Bord: {{name}}",
+    "sitplanBuilding": "Gebouw {{n}}",
     "dialog": {
       "title": "Exporteren naar PDF",
       "selectCanvases": "Selecteer canvas om te exporteren",
@@ -3062,7 +3203,9 @@
       "sitplan": "Sitplan (Plattegrond)",
       "sitplanShort": "Situatieplan",
       "mergePlanPages": "Plannen per verdieping samenvoegen",
+      "mergePlanPagesPerBuilding": "Borden per gebouw samenvoegen",
       "mergePlanPagesWarning": "Dubbele labels gevonden; samengevoegde pagina's kunnen verwarrend zijn.",
+      "splitLargePlans": "Grote plannen opsplitsen",
       "options": "Opties",
       "theme": "Thema",
       "themeLight": "Licht",
@@ -3072,6 +3215,7 @@
       "pagesForPanel": "{{count}} pagina's voor bord",
       "pagesForSitplan": "{{count}} pagina's voor sitplan",
       "totalPages": "Totaal: {{count}} pagina's",
+      "symbolsSmall": "{{board}}: symbolen {{size}} mm",
       "total": "Totaal",
       "editablePremiumTooltip": "Ontgrendel dit project of upgrade naar Premium om bewerkbare projectdata in te sluiten.",
       "installDates": "Installatiedata opnemen",
@@ -3264,7 +3408,8 @@
     "deleteConfirmMessage": "Weet u zeker dat u {{name}} wilt verwijderen? Placements op deze verdieping worden naar een andere verdieping verplaatst. Dit kan niet ongedaan worden gemaakt.",
     "cannotDeleteLast": "Er moet minstens een verdieping blijven bestaan.",
     "referenceOverlayShow": "Deze verdieping licht tonen als referentie tijdens tekenen op een andere verdieping",
-    "referenceOverlayHide": "Referentie voor deze verdieping verbergen"
+    "referenceOverlayHide": "Referentie voor deze verdieping verbergen",
+    "reorder": "Verdieping verplaatsen"
   },
   "hiddenItemsDialog": {
     "description": "Selecteer één of meer items om opnieuw op het plan te tonen.",
@@ -3386,7 +3531,10 @@
     "lengthFromPlan": "Geschat volgens plan",
     "calibratePlan": "Stel de planschaal in om lengtes te schatten",
     "lengthEstimateStale": "Plan gewijzigd. Controleer deze lengte.",
-    "useLengthEstimate": "Gebruik ≈ {{value}} m"
+    "useLengthEstimate": "Gebruik ≈ {{value}} m",
+    "hideDomainChangeLabel": "Label voor domeinwissel verbergen",
+    "showDomainChangeLabel": "Label voor domeinwissel tonen",
+    "showLabel": "Draadlabel tonen"
   },
   "plan": {
     "doorProperties": "Deur",
@@ -3421,7 +3569,8 @@
     "labelPlaceholder": "Naam (zelfde naam = zelfde bord op sitplan)",
     "pickExisting": "Bestaande kiezen…",
     "noExisting": "Geen bestaande namen",
-    "labelHelp": "Zelfde naam op meerdere symbolen = één bord op sitplan. Wijzig de naam om een tweede bord toe te voegen."
+    "labelHelp": "Zelfde naam op meerdere symbolen = één bord op sitplan. Wijzig de naam om een tweede bord toe te voegen.",
+    "unlink": "Ontkoppel deze verbindingskast om hem een eigen bord op het situatieplan te geven."
   },
   "ground": {
     "trunkDevice": "Aardingsdraad apparaat"
@@ -3929,6 +4078,17 @@
     "downloadPdf": "Downloaden als pdf"
   },
   "junctionEditor": {
+    "coreRoles": "Aderfuncties",
+    "coreOutput": "Uitgang",
+    "coreRole": {
+      "ctrl": "Stuurader",
+      "Lsw": "Geschakeld",
+      "N": "Nulgeleider",
+      "L1": "Fase L1",
+      "L2": "Fase L2",
+      "L3": "Fase L3",
+      "spare": "Reserve"
+    },
     "openEditor": "Editor openen",
     "panelTitle": "Verbindingseditor",
     "cables": "Kabels",
@@ -4238,7 +4398,146 @@
     "unavailable": "Deze kast is niet beschikbaar.",
     "createFailed": "Het project kon niet worden gemaakt.",
     "previewTitle": "Voorbeeld van de kast",
+    "previewLoading": "Voorbeeld laden",
+    "previewFailed": "Voorbeeld kon niet openen",
     "intro": "Je kocht deze kast bij <partner>{{partner}}</partner>.",
     "introBody": "Maak er gratis het eendraadschema van je woning bij met <condui>Condui</condui>: de bedrade kast staat al getekend, dus je begint niet met een leeg blad."
+  },
+  "help": {
+    "button": "Hulp",
+    "searchAliases": "hulp help handleiding uitleg video documentatie",
+    "title": "Hulp",
+    "pick": "Klik waar je vastzit",
+    "pickAgain": "Iets anders aanwijzen",
+    "pickingStatus": "Hulpmodus: klik waar je vastzit",
+    "propertiesOf": "Eigenschappen: {{name}}",
+    "aboutSymbol": "Over dit symbool: {{name}}",
+    "back": "Terug",
+    "with": "Hulp bij: {{topic}}",
+    "watchVideo": "Bekijk de video",
+    "rules": "Regels (AREI)",
+    "topics": {
+      "librarySymbol": "Symbool uit de bibliotheek",
+      "versions": "Versies",
+      "sharing": "Delen en QR",
+      "storage": "Lokale en cloudprojecten",
+      "importFiles": "Importeren",
+      "settings": "Instellingen en sneltoetsen",
+      "undo": "Ongedaan maken en opnieuw",
+      "canvases": "Weergaven en zoom",
+      "planWiring": "Bedrading op het plan",
+      "planImage": "Planafbeelding en schaal",
+      "floors": "Verdiepingen",
+      "labelMode": "Labelmodus",
+      "panelArrange": "Bord schikken",
+      "rewire": "Herbedraden",
+      "installDates": "Plaatsingsdatums",
+      "naming": "Automatische benaming",
+      "domotica": "Domotica",
+      "projectDetails": "Projectgegevens",
+      "installationDetails": "Installatiegegevens",
+      "cables": "Kabels en draden",
+      "wallProperties": "Muren, deuren en trappen",
+      "supplyAssembly": "Voedingsopstelling",
+      "supplyDevice": "Onderdeel van de voeding",
+      "board": "Verdeelbord",
+      "protection": "Beveiliging",
+      "point": "Stopcontact, licht of toestel",
+      "wireDevice": "Toestel op een stroombaan",
+      "menu": "Bovenbalk en export",
+      "library": "Symbolenbibliotheek",
+      "properties": "Eigenschappen",
+      "oneWire": "Eendraadschema",
+      "plan": "Situatieplan",
+      "panel": "Bordindeling",
+      "documents": "Documenten",
+      "validation": "Waarschuwingen en controles",
+      "tally": "Materiaallijst",
+      "comments": "Opmerkingen",
+      "quickPlacer": "Snelplaatser",
+      "importPlan": "Grondplan importeren",
+      "drawPlan": "Grondplan tekenen",
+      "labels": "Labels",
+      "exportPdf": "Exporteren naar PDF",
+      "validationIssue": "Validatiemelding"
+    },
+    "arei": {
+      "symbols": "Alle symbolen uitgelegd",
+      "protection": "Beveiligingstoestellen",
+      "wiring": "Kabels en bedrading",
+      "supply": "Zonnepanelen, batterijen en laadpalen",
+      "issues": "Veelvoorkomende regels uitgelegd"
+    },
+    "docs": {
+      "labelMode": "Labelmodus",
+      "sharing": "Delen en QR",
+      "storage": "Lokaal of cloud",
+      "importFiles": "Importformaten",
+      "createProject": "Project aanmaken",
+      "domotica": "Domotica en adressen",
+      "library": "Symbolenbibliotheek",
+      "placeSymbols": "Symbolen plaatsen",
+      "quickPlacer": "SnelPlaatser",
+      "oneWire": "Eendraadweergave",
+      "firstOneWire": "Eerste stroombaan",
+      "advancedOneWire": "Geavanceerd eendraad",
+      "autoLabel": "Automatische labels",
+      "supplyFrame": "Voedingskader",
+      "backupSupplies": "Backup en off-grid",
+      "plan": "Planweergave",
+      "importPlan": "Grondplan importeren",
+      "drawPlan": "Plan tekenen",
+      "drawMode": "Tekenmodus",
+      "floors": "Verdiepingen beheren",
+      "panel": "Bordweergave",
+      "rewireCabinet": "Kast herbedraden",
+      "labelStrips": "Paneellabels exporteren",
+      "documents": "Documentenweergave",
+      "properties": "Eigenschappen",
+      "validation": "Validatie",
+      "tally": "Materiaallijst",
+      "comments": "Opmerkingen",
+      "pdfExport": "PDF exporteren",
+      "versions": "Versies",
+      "shortcuts": "Instellingen en sneltoetsen",
+      "installDates": "Installatiedatum"
+    },
+    "welcome": "Welkom bij Condui",
+    "documentation": "Documentatie",
+    "videoTutorials": "Videotutorials",
+    "contactSupport": "Contacteer support",
+    "videos": {
+      "firstProject": "Je eerste project",
+      "oneWire": "Stroombanen en aftakkingen tekenen",
+      "placeSymbols": "Symbolen op het plan plaatsen",
+      "supply": "Zonnepanelen, batterij en noodstroom",
+      "importPlan": "Een grondplan importeren",
+      "drawPlan": "Een grondplan tekenen",
+      "panel": "Een verdeelbord herbedraden",
+      "labels": "Bordlabels maken",
+      "ipad": "Tekenen op iPad",
+      "offline": "Condui offline gebruiken op iPad"
+    },
+    "aboutRule": "De regel hierachter"
+  },
+  "actions": {
+    "undo": "Ongedaan maken",
+    "redo": "Opnieuw"
+  },
+  "notes": {
+    "formatting": "Tekstopmaak",
+    "formattingHint": "Selecteer tekst en gebruik de opmaakknoppen",
+    "notFound": "Notitie niet gevonden"
+  },
+  "errors": {
+    "boundary": {
+      "title": "Er ging iets mis",
+      "reported": "De fout is automatisch gemeld. Je kunt de app opnieuw laden om verder te gaan.",
+      "reload": "Je kunt de app opnieuw laden om verder te gaan.",
+      "reference": "Referentie: {{id}}",
+      "referenceTitle": "Foutreferentie",
+      "reloadButton": "App opnieuw laden",
+      "communityMessage": "Laad de app opnieuw om verder te gaan. Foutdetails staan in de console van je browser."
+    }
   }
 }

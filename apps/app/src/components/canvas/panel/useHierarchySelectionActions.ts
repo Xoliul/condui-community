@@ -1,4 +1,6 @@
 import { getModuleSelectionBounds } from './hierarchyPanelSceneQueries'
+import { getHierarchyModuleItems } from './hierarchyPanelSceneQueries'
+import { useCanvasSelectAll } from '../useCanvasSelectAll'
 
 import type { Project, HierarchySurface } from './hierarchyPanelCanvasModel'
 
@@ -43,6 +45,7 @@ interface HierarchySelectionActionsOptions {
   panelDepthById: Map<string, number>
   prioritizeOverviewNavigation: boolean
   scene: BuiltPanelScene | null
+  selectAllEnabled: boolean
   selectedAuxiliaryEnclosureIds: string[]
   selectedPanelIds: string[]
   selectedPanels: Panel[]
@@ -124,6 +127,7 @@ export function useHierarchySelectionActions({
   panelDepthById,
   prioritizeOverviewNavigation,
   scene,
+  selectAllEnabled,
   selectedAuxiliaryEnclosureIds,
   selectedPanelIds,
   selectedPanels,
@@ -408,6 +412,8 @@ export function useHierarchySelectionActions({
       },
     []
   )
+
+  useCanvasSelectAll('panel', () => getHierarchyModuleItems(scene), setSelection, selectAllEnabled && !!scene)
 
   return { handleHierarchyAutoArrange, handleHierarchyPanelSelect, shouldIgnorePanelFrameClick, startPanelFrameSelectionRect, handleGetHierarchySelectionBounds, onFindHierarchyElementsInRectangle, createHierarchySelectionResolver }
 }

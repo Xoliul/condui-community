@@ -3,6 +3,7 @@ import type { Branch, Circuit } from '@/types/schema'
 import { canEditOneWireForks, canForkAfterEndpoint, getOneWireBranchRoots } from '@/lib/eendraad/oneWireForkProject'
 import { isEndpointInOneWireConverterTree } from '@/lib/eendraad/oneWireConverterBranches'
 import { canEditOneWireRisers, getBranchStems, hasOneWireRisers } from '@/lib/eendraad/oneWireRisers'
+import { domoticaLegDropTarget, getDomoticaLegStart } from '@/lib/eendraad/domoticaLegTargets'
 
 export type ForkRiserTargetResult =
   | { ok: true; target: DropTarget }
@@ -49,7 +50,20 @@ export function riserCircuitRowTarget(panelId: string, circuit: Circuit, afterEn
 }
 
 /** A new leg after one endpoint, offered only where the editor offers it (something already follows). */
-export function forkAfterEndpointTarget(panelId: string, circuit: Circuit, endpointId: string): ForkRiserTargetResult {
+export function forkAfterEndpointTarget(
+  panelId: string, circuit: Circuit, endpointId: string, outputIndex?: number
+): ForkRiserTargetResult {
+  const anchor = circuit.endpoints.find((endpoint) => endpoint.id === endpointId)
+  const onModuleWire = anchor?.symbol === 'domotica' && outputIndex !== undefined
+  if (outputIndex !== undefined && !onModuleWire)
+    return refuse('unsupported_fork', 'outputIndex only names an output of a domotica module')
+  if (onModuleWire || anchor?.domoticaChildProps) {
+    if (!getDomoticaLegStart(circuit, endpointId, outputIndex))
+      return refuse('fork_needs_following_symbol', onModuleWire
+        ? 'That output carries nothing yet; place the symbol on the output instead'
+        : 'Nothing follows this symbol on its output, so no leg starts after it; place the symbol after it instead')
+    return { ok: true, target: domoticaLegDropTarget(panelId, circuit.id, endpointId, outputIndex) }
+  }
   if (!canEditOneWireForks(circuit))
     return refuse('unsupported_fork', 'Forks need an ordinary AC final circuit without inline protections or converters')
   if (isEndpointInOneWireConverterTree(circuit, endpointId))

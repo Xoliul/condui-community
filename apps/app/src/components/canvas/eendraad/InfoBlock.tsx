@@ -94,7 +94,7 @@ export const InfoBlock = memo(function InfoBlock({
   interactive = true,
   overview = false,
 }: InfoBlockProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const theme = useSettingsStore((state) => state.theme)
   const language = useSettingsStore((state) => state.language)
   const fontFamily = useCanvasFontFamily()
@@ -144,7 +144,7 @@ export const InfoBlock = memo(function InfoBlock({
   const eanText = project?.project?.meterEanCode ?? ''
   const updatedAt = project?.project?.updatedAt
   const dateText = updatedAt
-    ? new Date(updatedAt).toLocaleDateString(undefined, {
+    ? new Date(updatedAt).toLocaleDateString(i18n.language, {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',

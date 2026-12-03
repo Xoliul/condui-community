@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid'
+import { getRiserDropPlacement, placeTrunkDeviceInSlot, renumberRelocatedTrunkDevices } from '@/lib/eendraad/trunkSlotPosition'
 import { getRiserTargetFields, insertRootBranch, hasOneWireRisers, isProtectionDropOnRiserCircuit, normalizeCircuitStems } from '@/lib/eendraad/oneWireRisers'
 import { isSavedForkMove, simulateSavedForkMove } from './simulateSavedForkMove'
 import { hideInlineConverterMetadataByDefault } from '@/lib/conversionLabels'
@@ -90,7 +91,7 @@ import {
 } from '@/lib/eendraad/panelAttachmentMove'
 import {
   panelHasPopulatedDirectConverterBackup,
-  resolveDirectConverterChangeoverInsertIndex,
+  getChangeoverRequestedSlot, resolveDirectConverterChangeoverInsertIndex,
 } from '@/lib/supplyAssembly/directConverterBackupUpgrade'
 import {
   moveCircuitTrunkDeviceToSupplyDcBus,
@@ -127,6 +128,7 @@ import {
   simulateSupplyTrunkDevice,
   simulateTrunkDeviceOnCircuit,
 } from './eendraadPreviewTrunkPlacement'
+import { simulateConverterBackupChainDrop, simulateConverterBackupLineMove } from './previewConverterBackupChain'
 
 export type { EendraadPreviewChangeSet } from './eendraadPreviewModel'
 
@@ -360,7 +362,7 @@ function simulateEndpointDrop(
   if (!isDomoticaOutputDrop && !endpoint.domoticaChildProps) {
     const chainRef = isDomoticaChildReplace || target.domoticaChildDropIntent === 'insertBefore'
       ? domoticaChildRefForEndpoint(circuit, target.endpointId)
-      : domoticaChildRefForBranchInsert(circuit, insertAfterEndpointId, target.branchEndpoints)
+      : domoticaChildRefForBranchInsert(circuit, insertAfterEndpointId, target.branchEndpoints, target.insertAfterEndpointId)
     if (chainRef) {
       endpoint.domoticaChildProps = chainRef
     }
@@ -1126,14 +1128,13 @@ export function mutateTrunkDeviceRelocation(
   }
 
   if (
-    isCircuitTrunkSwitchSymbol(device.symbol) &&
-    typeof target.circuitTrunkBranchSlot === 'number' && !hasOneWireRisers(targetCircuit) &&
+    (isCircuitTrunkSwitchSymbol(device.symbol) || !!getRiserDropPlacement(targetCircuit, device, target)) &&
+    typeof target.circuitTrunkBranchSlot === 'number' &&
     afterContentPosition === undefined
   ) {
     // A trunk switch moves to the branch gap under the pointer; the other devices keep
     // their slots (renumbering them by list index would shift them between branches).
-    const slot = target.circuitTrunkBranchSlot
-    device.trunkPosition = slot
+    const slot = placeTrunkDeviceInSlot(targetCircuit, device, target)
     const after = orderedSans.findLastIndex((other) => (other.trunkPosition ?? 0) <= slot)
     const slotted = [...orderedSans]
     slotted.splice(after + 1, 0, device)
@@ -1153,17 +1154,8 @@ export function mutateTrunkDeviceRelocation(
   const mcbStackOnly =
     orderedSans.length === 0 || orderedSans.every((d) => (d.trunkPosition ?? 0) === 0)
 
-  if (afterContentPosition !== undefined) {
-    device.trunkPosition = afterContentPosition
-  } else if (mcbStackOnly) {
-    newList.forEach((d) => {
-      d.trunkPosition = 0
-    })
-  } else {
-    newList.forEach((d, i) => {
-      d.trunkPosition = i
-    })
-  }
+  if (afterContentPosition !== undefined) device.trunkPosition = afterContentPosition
+  else renumberRelocatedTrunkDevices(targetCircuit, newList, device, mcbStackOnly)
   targetCircuit.trunkDevices = newList
   syncSequentialEndpointBranchLabelsToCircuit(sourceCircuit)
   if (!sameCircuit) syncSequentialEndpointBranchLabelsToCircuit(targetCircuit)
@@ -1182,6 +1174,7 @@ export function simulateTrunkDeviceRelocationOnProject(
 ): EendraadPreviewChangeSet | null {
   if (!project) return null
   const cloned = cloneProject(project)
+  if (target.type === 'supplyConverterBackupWire') return simulateConverterBackupLineMove(cloned, relocating.id, target)
   if (!mutateTrunkDeviceRelocation(cloned, relocating, target, symbol)) return null
 
   const affectedCircuitIds =
@@ -1363,7 +1356,7 @@ export function simulateDropOnProject(
     endpoint.domoticaChildProps.parentEndpointId === outputRef?.parentEndpointId &&
     endpoint.domoticaChildProps.outputIndex === outputRef.outputIndex &&
     endpoint.domoticaChildProps.outputGroup === outputRef.outputGroup)
-  if (isProjectV2(project) && (target.forkAfterEndpointId || target.forkBranchId || symbol.searchPreset || (outputRef && (symbol.id === 'panel_distribution' || rowFeedsBoard)) || previewsDirectTrunkFeederDropByCommand(project, symbol.id, target) || placesConverterOutputDevice(symbol.id, target))) {
+  if (isProjectV2(project) && (target.forkAfterEndpointId || target.forkBranchId || target.domoticaLegAfter || symbol.searchPreset || (outputRef && (symbol.id === 'panel_distribution' || rowFeedsBoard)) || previewsDirectTrunkFeederDropByCommand(project, symbol.id, target) || placesConverterOutputDevice(symbol.id, target))) {
     // Forks, output-fed boards, directly wired meters and converter-output devices preview the real placement command.
     outputPlacementRegistry ??= new ProjectCommandRegistry().register(electricalPlaceSymbol)
     try {
@@ -1450,7 +1443,7 @@ export function simulateDropOnProject(
           panel && getPanelFeedOrganization(cloned, panel) === 'split-backup'
         )
         const deviceAtRequestedSlot = devices.find(
-          (device) => device.trunkPosition === target.supplyDeviceInsertIndex
+          (device) => device.trunkPosition === getChangeoverRequestedSlot(target)
         )
         const requiresDedicatedSlot =
           deviceAtRequestedSlot?.supplyPath === 'converter-dc' ||
@@ -1462,7 +1455,7 @@ export function simulateDropOnProject(
             !target.supplyConverterChangeoverSlot) ||
             resolveDirectConverterChangeoverInsertIndex(
               devices,
-              target.supplyDeviceInsertIndex,
+              getChangeoverRequestedSlot(target),
               acceptsAnyGridFeedSegment
             ) === null)
         )
@@ -1471,7 +1464,7 @@ export function simulateDropOnProject(
       return null
     }
     if (target.type === 'supplyConverterBackupWire' && symbol.id !== 'source_changeover') {
-      simulateProtectionDrop(cloned, target, symbol, changeSet)
+      if (!simulateConverterBackupChainDrop(cloned, target, symbol, changeSet)) simulateProtectionDrop(cloned, target, symbol, changeSet)
     } else {
       simulateSupplyTrunkDevice(cloned, target, symbol, changeSet)
     }

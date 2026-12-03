@@ -33,9 +33,9 @@
     "rejected": "Această modificare nu poate păstra structura ramurilor."
   },
   "findPanel": {
-    "title": "Găsește tabloul",
-    "placeholder": "Caută tablouri…",
-    "empty": "Nu s-au găsit tablouri",
+    "title": "Caută",
+    "placeholder": "Caută tablouri sau etichete de componente…",
+    "empty": "Nu s-au găsit tablouri sau componente",
     "oneWire": "Schemă monofilară",
     "panelView": "Configurația tabloului",
     "planView": "Plan de situație",
@@ -165,7 +165,9 @@
   "terminalStrip": {
     "pin": "Număr de bornă",
     "circuitConflict": "{{label}} este atribuit unor circuite diferite.",
-    "circuitConflictRemediation": "Folosiți un număr de bornă separat pentru fiecare circuit."
+    "circuitConflictRemediation": "Folosiți un număr de bornă separat pentru fiecare circuit.",
+    "component": "Șir de cleme",
+    "pinCount": "Număr de cleme"
   },
   "appUpdate": {
     "banner": "Este disponibilă o nouă versiune a aplicației.",
@@ -215,7 +217,16 @@
     "confirm": "Confirmați",
     "moreActions": "Mai multe promoții",
     "none": "Niciuna",
-    "mixed": "Mixt"
+    "mixed": "Mixt",
+    "hide": "Ascunde pe schemă",
+    "show": "Afișează pe schemă",
+    "label": "Etichetă",
+    "loading": "Se încarcă...",
+    "name": "Nume",
+    "no": "Nu",
+    "noResults": "Niciun rezultat",
+    "saving": "Se salvează...",
+    "select": "Selectați"
   },
   "home": {
     "footerCopyright": "© {{year}} {{brand}}",
@@ -265,6 +276,10 @@
       "used_few": "{{used}} din {{count}} proiecte cloud gratuite folosite",
       "used_many": "{{used}} din {{count}} de proiecte cloud gratuite folosite",
       "blocked": "Proiect cloud gratuit disponibil din nou la {{date}}"
+    },
+    "cloudSessionRequired": {
+      "title": "Sesiunea cloud nu este disponibilă",
+      "body": "Proiectele dvs. locale nu au putut fi copiate în cloud deoarece sesiunea lipsește sau a expirat. Autentificați-vă din nou și încercați încă o dată."
     }
   },
   "dialog": {
@@ -333,6 +348,8 @@
     "joinRisers": "Unește pe un singur trunchi",
     "deleteEmptyRiser": "Șterge coloana goală",
     "addPanelAtDomoticaOutput": "Adaugă tablou la ieșire",
+    "addBreakerAtDomoticaOutput": "Adaugă disjunctor la ieșire",
+    "addFuseAtDomoticaOutput": "Adaugă siguranță la ieșire",
     "addSupplyTransformer": "Adaugă transformator de alimentare",
     "placeholder": "Caută comenzi",
     "empty": "Nicio comandă găsită",
@@ -871,7 +888,7 @@
     "createFirst": "Creați primul dvs. proiect",
     "deleteConfirmTitle": "Ștergeți {{name}}?",
     "deleteConfirmMessage": "Sigur doriți să ștergeți {{name}}? Această acțiune nu poate fi anulată.",
-    "deleteConfirmCooldown": "Un proiect cloud nou puteți crea abia de la {{date}}.",
+    "deleteConfirmCooldown": "Dacă ștergeți acest proiect, locul gratuit în cloud va fi blocat până la {{date}}. Înainte de acea dată nu puteți muta acest proiect sau alt proiect gratuit în cloud.",
     "deleteConfirmIrreversible": "Ștergerea nu poate fi anulată.",
     "importDownloaded": "Importați proiectul descărcat",
     "importDownloadedInvalidFile": "Selectați un export de proiect .zip sau .pdf.",
@@ -903,6 +920,28 @@
     "openExampleProject": "Deschideți exemplu de proiect",
     "exampleTitle": "Încercați un proiect exemplu",
     "exampleDescription": "Vedeți cum arată un proiect finalizat.",
+    "examples": {
+      "demo": {
+        "title": "Casă de familie",
+        "description": "Casă unifamilială cu schemă monofilară și plan."
+      },
+      "demo_backup": {
+        "title": "Alimentare de rezervă",
+        "description": "Casă conectată la rețea, cu invertor și baterie de rezervă."
+      },
+      "demo_offgrid": {
+        "title": "Off-grid",
+        "description": "Solar, baterie și invertor fără racord la rețea."
+      },
+      "demo_domotica": {
+        "title": "Vilă inteligentă",
+        "description": "Iluminat KNX și DALI, jaluzele, pool house, solar și stație de încărcare."
+      },
+      "demo_industrial": {
+        "title": "Atelier",
+        "description": "Atelier de tâmplărie trifazat cu utilaje și birou."
+      }
+    },
     "view": "Vizualizare",
     "create": "Creați proiect",
     "download": "Descărcați proiectul",
@@ -935,7 +974,8 @@
       "overwrite": "Păstrează versiunea mea"
     },
     "serverReloaded": "Actualizat cu modificări salvate în altă parte",
-    "deleteConfirmFreeProject": "Acesta este proiectul dumneavoastră cloud gratuit. Și versiunile lui vor fi șterse. Doriți o versiune anterioară? Deschideți mai bine Versiuni.",
+    "deleteConfirmNotRecommended": "Nu vă recomandăm să ștergeți proiectul din cloud.",
+    "deleteConfirmFreeProject": "Totul se pierde, inclusiv toate versiunile. Aveți nevoie de o versiune mai veche? Folosiți Versiuni.",
     "versionsHint": "Căutați o copie de siguranță sigură? Proiectul dumneavoastră cloud păstrează automat versiunile.",
     "versionsHintDismiss": "Nu mai afișa",
     "localBadge": "Local · fără backup",
@@ -954,7 +994,14 @@
       "syncedMessage": "„{{name}}” a fost importat și este în cloud.",
       "deviceOnlyTitle": "Păstrat doar pe acest dispozitiv",
       "cloudFailedMessage": "Nu s-a putut ajunge la cloud. Proiectul este pe acest dispozitiv."
-    }
+    },
+    "demoFailedBody": "Proiectul exemplu inclus nu a putut fi încărcat. Încercați din nou mai târziu.",
+    "demoFailedTitle": "Proiectul demo nu a putut fi deschis",
+    "demoOpeningBody": "Se încarcă exemplul direct în modul demo.",
+    "demoOpeningTitle": "Se deschide proiectul demo",
+    "notFound": "Niciun proiect încărcat",
+    "renameHint": "Faceți dublu clic pentru a redenumi",
+    "template": "Șablon"
   },
   "infoBlock": {
     "drawingSettings": "Desenul proiectului",
@@ -1005,7 +1052,11 @@
     "lineToNeutral": "Faza zero (V)",
     "lineToLine": "fază-fază (V)",
     "notes": "Note",
-    "earthResistance": "Rezistența prizei de pământ"
+    "earthResistance": "Rezistența prizei de pământ",
+    "countryGermany": "Germania",
+    "notFound": "Instalația nu a fost găsită",
+    "openInGoogleMaps": "Deschide în Google Maps",
+    "streetPlaceholder": "Stradă și număr"
   },
   "panels": {
     "title": "plăci de distribuție",
@@ -1049,7 +1100,8 @@
     "diagramEarthingSystemGrid": "Sistem de împământare (grilă): {{earthing}}",
     "diagramEarthingSystemBackup": "Sistem de împământare (de rezervă): {{earthing}}",
     "expectedShortCircuit": "Curent de scurtcircuit max. prezumat",
-    "diagramShortCircuit": "Ik max: {{ka}} kA"
+    "diagramShortCircuit": "Ik max: {{ka}} kA",
+    "notFound": "Tabloul nu a fost găsit"
   },
   "panel": {
     "deleteConfirmTitle": "?",
@@ -1104,7 +1156,10 @@
     "deleteLinkedPanelMessage": "Tablou de distribuție asociat: {{panelNames}}",
     "deleteLinkedPanelAction": "Eliminați și tabloul de distribuție",
     "deleteProtectionAction": "Eliminați numai dispozitivul de protecție",
-    "labelTextHint": "Text scurt pentru eticheta tabloului; înlocuiește notele pe etichetă."
+    "labelTextHint": "Text scurt pentru eticheta tabloului; înlocuiește notele pe etichetă.",
+    "arcFaultDetection": "Detecție arc electric (AFDD)",
+    "label": "Etichetă",
+    "notFound": "Dispozitivul de protecție nu a fost găsit"
   },
   "circuits": {
     "title": "Căi curente",
@@ -1143,7 +1198,8 @@
     "notesShow": "Afișează pe schemă",
     "notesVertical": "Desenează notele vertical",
     "notesHorizontal": "Desenează notele orizontal",
-    "notesHint": "Ce alimentează acest circuit, vizibil pe schema monofilară."
+    "notesHint": "Ce alimentează acest circuit, vizibil pe schema monofilară.",
+    "notFound": "Circuitul nu a fost găsit"
   },
   "planDrop": {
     "dialogTitle": "Adaugă la circuit",
@@ -1363,8 +1419,11 @@
       "layout_horizontal": "Orizontal",
       "bodyDefault": "Domotică",
       "labelText": "Text etichetă",
+      "layout_locked": "Fix: toate modulele circuitului au aceeași dispunere",
       "layout_horizontal_blocked_last": "Trebuie să fie ultimul din circuit",
       "layout_horizontal_blocked_nested": "Conține module",
+      "layout_horizontal_blocked_nested_last": "Un modul de pe o ieșire trebuie să fie ultimul de pe linia sa",
+      "layout_horizontal_blocked_legs": "Are ramificații pe o ieșire",
       "layout_horizontal_blocked_supply": "Indisponibil pe partea de alimentare",
       "control_programmed": ".",
       "control_wireless": "Wireless",
@@ -1406,7 +1465,8 @@
       "brand": "Model",
       "model": "Model",
       "serialNumber": "Număr de serie",
-      "power": "Putere"
+      "power": "Putere",
+      "title": "Detalii dispozitiv"
     },
     "energyConversion": {
       "groupTitle": "Conversie de energie"
@@ -1425,14 +1485,22 @@
       "safety_open_short": "Deschis",
       "shortCircuitProtected": "Rezistent la scurtcircuit",
       "protective": "Transformator de protecție",
-      "overlayLabel": "Etichetă transformator"
+      "overlayLabel": "Etichetă transformator",
+      "overlayLabelPlaceholder": "Etichetă scurtă pe simbol"
     },
     "conversion": {
       "pMaxPrimary": "Pmax U prim (VA)",
       "pMaxSecondary": "Pmax U sec (VA)",
       "dcOutputVoltage": "Ieșire DC (V)",
       "dcInputMinVoltage": "DC min. intrare (V)"
-    }
+    },
+    "socketRating": "Curent nominal",
+    "accumulating": "Cu acumulare",
+    "notFound": "Punctul final nu a fost găsit",
+    "switchPoles4": "4 poli",
+    "switchVerklikkerlamp": "Lampă de avertizare",
+    "waterproof": "Impermeabil",
+    "withFan": "Cu ventilator"
   },
   "frames": {
     "title": "Cadru",
@@ -1569,12 +1637,21 @@
     "labelAlignCenter": "Centru",
     "labelAlignRight": "Aliniați la dreapta",
     "labelAlignJustify": "Răspândire text",
-    "panelLayout": "Dispunerea plăcii"
+    "panelLayout": "Dispunerea plăcii",
+    "autoArrangeVisibleConfirm": "Aceasta va înlocui complet aspectul curent al tablourilor vizibile. Continuați?",
+    "rewirePickTarget": "Selectați modulul țintă"
   },
   "panelFilter": {
     "title": "Filtru placă",
     "allPanels": "Toate plăcile de distribuție",
     "syncWithPanelView": "Sincronizare cu afișajul plăcii de distribuție"
+  },
+  "mcpViewer": {
+    "openInCondui": "Deschide în Condui",
+    "loading": "Se încarcă proiectul…",
+    "loadFailed": "Proiectul nu a putut fi încărcat",
+    "fullscreen": "Ecran complet",
+    "exitFullscreen": "Ieși din ecranul complet"
   },
   "canvas": {
     "detachView": "Desprinde vederea",
@@ -1689,7 +1766,11 @@
         "terminalNumberingCable": "Per cablu",
         "terminalFormat": "Format"
       }
-    }
+    },
+    "maximizeView": "Maximizează vederea",
+    "restoreView": "Restabilește aspectul",
+    "selectPathItem": "Selectați {{type}}",
+    "selectionPath": "Calea selecției"
   },
   "planImport": {
     "collabTooLarge": "Acest plan este prea mare pentru editarea în colaborare. Încearcă o imagine mai mică sau importă mai puține pagini deodată.",
@@ -1785,6 +1866,11 @@
     "grayscalePreview": "Exemplu în tonuri de gri"
   },
   "wallScan": {
+    "start": "Scanează pereții",
+    "startTooltip": "Detectează pereții din imaginea planului",
+    "confirmTitle": "Scanezi pereții?",
+    "confirmMessage": "Găsește pereți, uși, ferestre și scări. Vezi mai întâi o previzualizare.",
+    "confirmStart": "Începe scanarea",
     "scanning": "Se recunosc pereții…",
     "found_one": "{{count}} perete găsit",
     "found_few": "{{count}} pereți găsiți",
@@ -1817,7 +1903,8 @@
       "topPairBottomWide": "Două sus, unul jos",
       "topWideBottomPair": "Unul sus, două jos",
       "grid": "Două pe două"
-    }
+    },
+    "compactPanelSelector": "Tablou"
   },
   "floorPlanTools": {
     "drawMode": "Mod de desen",
@@ -2177,7 +2264,9 @@
       "light_sensor": "Întrerupător crepuscular",
       "contact": "Contact",
       "domotica_horizontal": "Domotică (orizontal)"
-    }
+    },
+    "noSymbols": "Niciun simbol",
+    "symbols": "simboluri"
   },
   "earthing": {
     "deleteConfirmTitle": "Eliminați împământarea?"
@@ -2317,8 +2406,8 @@
       }
     },
     "title": "Validare AREI",
-    "disabledOutsideBelgium": "Validarea este dezactivată în afara Belgiei.",
-    "belgianRulesOnly": "În prezent, aplicația verifică doar regulile AREI pentru Belgia.",
+    "disabledOutsideBelgium": "Nu există reguli de verificare pentru această țară.",
+    "belgianRulesOnly": "Verificările sunt disponibile pentru Belgia (AREI) și, în formă de bază, pentru Germania.",
     "errors": "Erori",
     "warnings": "Avertismente",
     "info": "Informații",
@@ -2617,6 +2706,43 @@
           "message": "Datele transformatorului de alimentare sunt incomplete",
           "details": "Schemele necasnice indică caracteristicile surselor, inclusiv puterea aparentă și tensiunea de scurtcircuit a unui transformator de alimentare.",
           "remediation": "Selectați transformatorul de alimentare și introduceți puterea nominală și tensiunea de scurtcircuit."
+        }
+      },
+      "de.vde0100.basic": {
+        "socket-rcd": {
+          "message": "Circuite de prize fără protecție de 30 mA",
+          "details": "Circuitele de prize până la 32 A necesită un dispozitiv diferențial de cel mult 30 mA (DIN VDE 0100-410, 411.3.3).",
+          "remediation": "Montați în amonte de aceste circuite un diferențial de cel mult 30 mA."
+        },
+        "lighting-rcd": {
+          "message": "Circuite de iluminat fără protecție de 30 mA",
+          "details": "Circuitele de iluminat din locuințe necesită un dispozitiv diferențial de cel mult 30 mA (DIN VDE 0100-410, 411.3.4).",
+          "remediation": "Montați în amonte de aceste circuite un diferențial de cel mult 30 mA."
+        },
+        "surge-protection": {
+          "message": "Nu s-a găsit protecție la supratensiuni",
+          "details": "Instalațiile noi sau renovate substanțial necesită de regulă protecție la supratensiuni (DIN VDE 0100-443). Verificați dacă se aplică.",
+          "remediation": "Adăugați un descărcător în tabloul principal sau pe alimentare."
+        },
+        "rcd-type-ac": {
+          "message": "Dispozitiv diferențial de tip AC",
+          "details": "Tipul AC nu este permis în Germania (DIN VDE 0100-530, 531.3.3).",
+          "remediation": "Folosiți tipul A, F sau B."
+        },
+        "minimum-section": {
+          "message": "Secțiune de cablu sub 1,5 mm²",
+          "details": "Circuitele fixe de forță și iluminat din cupru necesită cel puțin 1,5 mm² (DIN VDE 0100-520).",
+          "remediation": "Folosiți cel puțin 1,5 mm²."
+        },
+        "ev-residual-protection": {
+          "message": "Punct de încărcare fără protecție la curent continuu",
+          "details": "Un punct de încărcare necesită protecție diferențială proprie, minimum tip A și 30 mA, cu detecție de curent continuu sau tip B (DIN VDE 0100-722).",
+          "remediation": "Folosiți tip B sau tip A cu detecție în stație."
+        },
+        "ev-dedicated-circuit": {
+          "message": "Punct de încărcare pe un circuit comun",
+          "details": "Fiecare punct de încărcare necesită propriul circuit (DIN VDE 0100-722).",
+          "remediation": "Mutați ceilalți consumatori pe alt circuit."
         }
       }
     },
@@ -3032,7 +3158,18 @@
       "AREI": {
         "code": "AREI",
         "title": "Reglementări generale privind instalațiile electrice"
+      },
+      "VDE": {
+        "code": "DIN VDE",
+        "title": "Standarde electrice germane"
       }
+    },
+    "basicChecksOnly": "Doar verificări de bază: protecții, secțiune minimă și încărcare. Nu este o verificare DIN VDE.",
+    "titleGermany": "Validare DIN VDE",
+    "infos": "info",
+    "labels": {
+      "unnamedCircuit": "[circuit fără nume]",
+      "unnamedProtection": "[protecție fără nume]"
     }
   },
   "placement": {
@@ -3052,6 +3189,10 @@
   },
   "export": {
     "notForInspection": "Nu pentru recepție",
+    "sitplanSheetPage": "{{sheet}} → p. {{page}}",
+    "sitplanPageOnly": "p. {{page}}",
+    "sitplanPanelLine": "Tablou: {{name}}",
+    "sitplanBuilding": "Clădirea {{n}}",
     "dialog": {
       "title": "Export în PDF",
       "selectCanvases": "Selectați pânza de exportat",
@@ -3062,7 +3203,9 @@
       "sitplan": "Plan de șezut (plan de etaj)",
       "sitplanShort": "Plan de situație",
       "mergePlanPages": "Îmbinați planurile pe etaj",
+      "mergePlanPagesPerBuilding": "Îmbinați tablourile pe clădire",
       "mergePlanPagesWarning": "S-au găsit etichete duplicate; paginile îmbinate pot fi confuze.",
+      "splitLargePlans": "Împarte planurile mari",
       "options": "Opțiuni",
       "theme": "Temă",
       "themeLight": "Lumină",
@@ -3072,6 +3215,7 @@
       "pagesForPanel": "{{count}} pagini pentru tabloul de distribuție",
       "pagesForSitplan": "{{count}} sit plan pagini",
       "totalPages": "Total: {{count}} pagini",
+      "symbolsSmall": "{{board}}: simboluri {{size}} mm",
       "total": "Total",
       "editablePremiumTooltip": "Deblocați acest proiect sau faceți upgrade la Premium pentru a încorpora date de proiect editabile.",
       "installDates": "Înregistrați datele de instalare",
@@ -3264,7 +3408,8 @@
     "deleteConfirmMessage": "Sigur doriți să ștergeți {{name}}? Locațiile de pe acest etaj vor fi mutate la alt etaj. Acest lucru nu poate fi anulat.",
     "cannotDeleteLast": "Trebuie să rămână cel puțin un etaj.",
     "referenceOverlayShow": "Afișați ușor acest etaj pentru referință în timp ce desenați pe un alt etaj",
-    "referenceOverlayHide": "Ascundeți referința pentru acest etaj"
+    "referenceOverlayHide": "Ascundeți referința pentru acest etaj",
+    "reorder": "Reordonați etajul"
   },
   "hiddenItemsDialog": {
     "description": "Selectați unul sau mai multe elemente de afișat din nou în plan.",
@@ -3386,7 +3531,10 @@
     "lengthFromPlan": "Estimat conform planului",
     "calibratePlan": "Setați scara planului pentru a estima lungimile",
     "lengthEstimateStale": "Planul a fost modificat. Verificați această lungime.",
-    "useLengthEstimate": "Utilizați ≈ {{value}} m"
+    "useLengthEstimate": "Utilizați ≈ {{value}} m",
+    "hideDomainChangeLabel": "Ascundeți eticheta schimbării domeniului",
+    "showDomainChangeLabel": "Afișați eticheta schimbării domeniului",
+    "showLabel": "Afișați eticheta firului"
   },
   "plan": {
     "doorProperties": "Ușă",
@@ -3421,7 +3569,8 @@
     "labelPlaceholder": "Nume (același nume = același tablou de distribuție pe planul sit)",
     "pickExisting": "Selectați...",
     "noExisting": "Nu există nume",
-    "labelHelp": "Același nume pe mai multe simboluri = un tablou de distribuție pe planul de șezut. Schimbați numele pentru a adăuga un al doilea tablou de distribuție."
+    "labelHelp": "Același nume pe mai multe simboluri = un tablou de distribuție pe planul de șezut. Schimbați numele pentru a adăuga un al doilea tablou de distribuție.",
+    "unlink": "Deconectați această cutie de joncțiune pentru a-i da un tablou propriu pe planul de situație."
   },
   "ground": {
     "trunkDevice": "Cablu de împământare al dispozitivului"
@@ -3929,6 +4078,17 @@
     "downloadPdf": "Descarcă ca PDF"
   },
   "junctionEditor": {
+    "coreRoles": "Funcțiile conductoarelor",
+    "coreOutput": "Ieșire",
+    "coreRole": {
+      "ctrl": "Comandă",
+      "Lsw": "Comutat",
+      "N": "Neutru",
+      "L1": "Fază L1",
+      "L2": "Fază L2",
+      "L3": "Fază L3",
+      "spare": "Rezervă"
+    },
     "openEditor": "Deschide editorul",
     "panelTitle": "Editor de conexiuni",
     "cables": "Cabluri",
@@ -4238,7 +4398,146 @@
     "unavailable": "Acest tablou nu este disponibil.",
     "createFailed": "Proiectul nu a putut fi creat.",
     "previewTitle": "Previzualizare tablou",
+    "previewLoading": "Se încarcă previzualizarea",
+    "previewFailed": "Previzualizarea nu s-a putut deschide",
     "intro": "Tabloul acesta este de la <partner>{{partner}}</partner>.",
     "introBody": "Creează gratuit cu <condui>Condui</condui> schema monofilară a locuinței tale: tabloul cablat este deja desenat, deci nu pornești de la o pagină goală."
+  },
+  "help": {
+    "button": "Ajutor",
+    "searchAliases": "ajutor ghid video documentație",
+    "title": "Ajutor",
+    "pick": "Dă clic unde te-ai blocat",
+    "pickAgain": "Alege altceva",
+    "pickingStatus": "Mod ajutor: dă clic unde te-ai blocat",
+    "propertiesOf": "Proprietăți: {{name}}",
+    "aboutSymbol": "Despre acest simbol: {{name}}",
+    "back": "Înapoi",
+    "with": "Ajutor: {{topic}}",
+    "watchVideo": "Vezi videoclipul",
+    "rules": "Reguli (AREI)",
+    "topics": {
+      "librarySymbol": "Simbol din bibliotecă",
+      "versions": "Versiuni",
+      "sharing": "Partajare și QR",
+      "storage": "Proiecte locale și în cloud",
+      "importFiles": "Import",
+      "settings": "Setări și comenzi rapide",
+      "undo": "Anulare și refacere",
+      "canvases": "Vizualizări și zoom",
+      "planWiring": "Cablare pe plan",
+      "planImage": "Imaginea planului și scara",
+      "floors": "Etaje",
+      "labelMode": "Mod etichete",
+      "panelArrange": "Aranjarea tabloului",
+      "rewire": "Recablare",
+      "installDates": "Date de instalare",
+      "naming": "Denumire automată",
+      "domotica": "Automatizare",
+      "projectDetails": "Detalii proiect",
+      "installationDetails": "Detalii instalație",
+      "cables": "Cabluri și conductori",
+      "wallProperties": "Pereți, uși și scări",
+      "supplyAssembly": "Ansamblu de alimentare",
+      "supplyDevice": "Componentă de alimentare",
+      "board": "Tablou de distribuție",
+      "protection": "Protecție",
+      "point": "Priză, lumină sau aparat",
+      "wireDevice": "Aparat pe un circuit",
+      "menu": "Bara de sus și export",
+      "library": "Biblioteca de simboluri",
+      "properties": "Proprietăți",
+      "oneWire": "Schemă monofilară",
+      "plan": "Plan de situație",
+      "panel": "Dispunerea tabloului",
+      "documents": "Documente",
+      "validation": "Avertismente și verificări",
+      "tally": "Lista de materiale",
+      "comments": "Comentarii",
+      "quickPlacer": "Plasare rapidă",
+      "importPlan": "Import plan",
+      "drawPlan": "Desenare plan",
+      "labels": "Etichete",
+      "exportPdf": "Export PDF",
+      "validationIssue": "Mesaj de validare"
+    },
+    "arei": {
+      "symbols": "Toate simbolurile explicate",
+      "protection": "Dispozitive de protecție",
+      "wiring": "Cabluri și cablare",
+      "supply": "Solar, baterii și stații de încărcare",
+      "issues": "Reguli frecvente explicate"
+    },
+    "docs": {
+      "labelMode": "Modul de etichetare",
+      "sharing": "Partajare și QR",
+      "storage": "Local sau cloud",
+      "importFiles": "Formate de import",
+      "createProject": "Creați proiect",
+      "domotica": "Domotică și adrese",
+      "library": "Biblioteca de simboluri",
+      "placeSymbols": "Amplasarea simbolurilor",
+      "quickPlacer": "QuickPlacer",
+      "oneWire": "Schema monofilară",
+      "firstOneWire": "Primul circuit",
+      "advancedOneWire": "Schema monofilară: funcții avansate",
+      "autoLabel": "Etichete automate",
+      "supplyFrame": "Cadrul de alimentare",
+      "backupSupplies": "Backup și în afara rețelei",
+      "plan": "Vedere în plan",
+      "importPlan": "Importarea planului clădirii",
+      "drawPlan": "Desenați planul",
+      "drawMode": "Modul de desenare",
+      "floors": "Gestionarea nivelurilor",
+      "panel": "afișaj pentru tabloul de distribuție",
+      "rewireCabinet": "Reconectarea tabloului",
+      "labelStrips": "Exportați etichetele panoului",
+      "documents": "Documente",
+      "properties": "Proprietăți",
+      "validation": "Validare",
+      "tally": "Lista materialelor",
+      "comments": "Comentarii",
+      "pdfExport": "Export PDF",
+      "versions": "Versiuni",
+      "shortcuts": "Setări și comenzi rapide",
+      "installDates": "Data instalării"
+    },
+    "welcome": "Bine ai venit în Condui",
+    "documentation": "Documentație",
+    "videoTutorials": "Tutoriale video",
+    "contactSupport": "Contactează suportul",
+    "videos": {
+      "firstProject": "Primul tău proiect",
+      "oneWire": "Desenează circuite și ramificații",
+      "placeSymbols": "Plasează simboluri pe plan",
+      "supply": "Solar, baterie și alimentare de rezervă",
+      "importPlan": "Importă un plan",
+      "drawPlan": "Desenează un plan",
+      "panel": "Recablează un tablou",
+      "labels": "Creează etichete de tablou",
+      "ipad": "Desenează pe iPad",
+      "offline": "Folosește Condui offline pe iPad"
+    },
+    "aboutRule": "Regula din spate"
+  },
+  "actions": {
+    "undo": "Anulare",
+    "redo": "Refacere"
+  },
+  "notes": {
+    "formatting": "Formatare text",
+    "formattingHint": "Selectați textul și folosiți butoanele de formatare",
+    "notFound": "Notița nu a fost găsită"
+  },
+  "errors": {
+    "boundary": {
+      "title": "Ceva nu a funcționat",
+      "reported": "Eroarea a fost raportată automat. Puteți reîncărca aplicația pentru a continua.",
+      "reload": "Puteți reîncărca aplicația pentru a continua.",
+      "reference": "Referință: {{id}}",
+      "referenceTitle": "Referința erorii",
+      "reloadButton": "Reîncarcă aplicația",
+      "communityMessage": "Reîncărcați aplicația pentru a continua. Detaliile erorii sunt disponibile în consola browserului."
+    }
   }
 }

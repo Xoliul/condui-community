@@ -1,4 +1,7 @@
-import { getSocketExtraWidth } from '@/components/canvas/eendraad/canvasSymbols'
+import { circuitHasRootStems } from '@/lib/wires/riserStems'
+import { isRiserConverterDevice } from '@/lib/eendraad/oneWireRiserDevices'
+import { getTrunkDeviceStem, isConverterOutputDevice } from '@/lib/eendraad/trunkDeviceStems'
+import { getSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
 import { layoutCircuitForkBranches } from './circuitForkBranches'
 import { getConverterOutputDevices } from '@/lib/eendraad/converterOutputDevices'
 import { getVisibleCertificationLabelParts } from '@/lib/certificationLabels'
@@ -14,11 +17,10 @@ import { DOMOTICA_BOX_WIDTH, DOMOTICA_CHILD_LABEL_GAP } from '@/lib/domoticaLayo
 import { getDomoticaRowDisplayLabel } from '@/lib/eendraad/domoticaRowLabel'
 import { getDomoticaBusRowLabelMetrics } from '@/lib/eendraad/domoticaBusRowLabel'
 import {
-  getHorizontalDomoticaGeometry,
-  getHorizontalDomoticaOutputCount,
-  isChildOfHorizontalDomotica,
-  isHorizontalDomotica,
+  isChildOfDrawnHorizontalDomotica,
+  isDrawnHorizontalDomotica,
 } from './domoticaHorizontalGeometry'
+import { getHorizontalDomoticaModuleGeometry } from './domoticaHorizontalColumns'
 import {
   getHorizontalDomoticaOutputLabels,
   measureHorizontalDomoticaOutputLabel,
@@ -408,7 +410,27 @@ function getDcBusBranchEnvelope(
 }
 
 /** Extent of each run around its own riser: the union of its root subtrees (roots and legs). */
-function getRunExtents(circuit: Circuit, plan: CircuitRunPlan, rows: readonly HorizontalEnvelope[]): HorizontalEnvelope[] {
+/** The devices of each riser (meters, a converter with its DC outputs and card) around that riser's own x. */
+function getStemDeviceExtents(circuit: Circuit, config: CircuitEnvelopeConfig): Map<number, HorizontalEnvelope> {
+  const result = new Map<number, HorizontalEnvelope>()
+  if (!circuitHasRootStems(circuit)) return result
+  for (const device of circuit.trunkDevices ?? []) {
+    const stem = getTrunkDeviceStem(device)
+    if ((stem <= 0 && !isRiserConverterDevice(device) && device.riserStem !== 0) || isConverterOutputDevice(device)) continue // the trunk's own converter is drawn at the same height as the risers' and needs its width beside them
+    const callouts = supportsCircuitConverterDcConnections(device)
+      ? getCircuitConverterMetadataCallouts({ circuit, device, anchor: { x: 0, y: 0 }, symbolSize: config.symbolSize,
+        endpointSpacing: config.endpointSpacing, applianceAfterSocketGap: config.applianceAfterSocketGap })
+      : new Map<string, CircuitConverterMetadataCallout>()
+    let extent = getTrunkDeviceEnvelope(device, config, !callouts.has(device.id))
+    const children = getConverterDcChildrenEnvelope(circuit, device, config, callouts)
+    if (children) extent = unionEnvelope(extent, children.left, children.right)
+    const known = result.get(stem)
+    result.set(stem, known ? unionEnvelope(known, extent.left, extent.right) : extent)
+  }
+  return result
+}
+
+function getRunExtents(circuit: Circuit, plan: CircuitRunPlan, rows: readonly HorizontalEnvelope[], stemDevices: ReadonlyMap<number, HorizontalEnvelope> = new Map()): HorizontalEnvelope[] {
   const branches = circuit.branches ?? []
   const owner = new Map(branches.flatMap((branch) => branch.endpointIds.map((id) => [id, branch] as const)))
   const rootOf = (branch: (typeof branches)[number]): string => {
@@ -429,7 +451,8 @@ function getRunExtents(circuit: Circuit, plan: CircuitRunPlan, rows: readonly Ho
       const root = rootIndex.get(rootOf(branch))
       if (root != null && root >= run.firstRoot && root < run.firstRoot + run.rootCount) extent = unionEnvelope(extent, rows[index]!.left, rows[index]!.right)
     })
-    return extent
+    const devices = run.kind === 'riser' || (run.stem === 0 && run.column === 0) ? stemDevices.get(run.stem) : undefined
+    return devices ? unionEnvelope(extent, devices.left, devices.right) : extent
   })
 }
 
@@ -446,9 +469,10 @@ function getBranchesEnvelope(
   }) : []
   let envelope: HorizontalEnvelope = { left: 0, right: 0 }
   const primaryEndpointIds = getCircuitConverterPrimaryEndpointIds(circuit)
+  // With risers every stored row keeps its envelope (the column measure needs one per row); the output rows of a stem's converter are measured with the converter.
   const branches = getCircuitBranches(circuit).filter(
     (endpoints) =>
-      !endpoints.some(
+      circuitHasRootStems(circuit) || !endpoints.some(
         (endpoint) => isCircuitConverterDcChild(endpoint) || primaryEndpointIds.has(endpoint.id)
       )
   )
@@ -524,11 +548,8 @@ function getBranchesEnvelope(
             : undefined,
       )
       addToRow(endpointEnvelope.left, endpointEnvelope.right)
-      if (isHorizontalDomotica(endpoint)) {
-        const body = getHorizontalDomoticaGeometry(
-          { x: anchorX, y: 0 },
-          getHorizontalDomoticaOutputCount(endpoint)
-        )
+      if (isDrawnHorizontalDomotica(endpoint, endpoints)) {
+        const body = getHorizontalDomoticaModuleGeometry(endpoint, { x: anchorX, y: 0 }, endpoints)
         // Half the outline stroke each side, plus the output number labels, which stand right of
         // their wire and overhang the last column. A page cut on this envelope never clips either.
         addToRow(
@@ -550,7 +571,7 @@ function getBranchesEnvelope(
 
       const domoticaRef = endpoint.domoticaChildProps
       const label = getDomoticaRowDisplayLabel(endpoint)
-      if (domoticaRef && label && !isChildOfHorizontalDomotica(endpoint, endpoints)) {
+      if (domoticaRef && label && !isChildOfDrawnHorizontalDomotica(endpoint, endpoints)) {
         const hasRowEndpointToRight = endpoints.some((candidate, candidateIndex) => {
           const candidateRef = candidate.domoticaChildProps
           return (
@@ -854,7 +875,7 @@ export function measureCircuitLayoutEnvelope(
   const columnStarts = runPlan ? null : planCircuitColumns(circuit, rowEnvelopes.length, runOptions)
   let columnAnchorOffsets: number[] | undefined
   if (runPlan && rowEnvelopes.length === (circuit.branches?.length ?? -1)) {
-    const columns = measureCircuitColumnOffsets(runPlan.runs.map((_, index) => index), getRunExtents(circuit, runPlan, rowEnvelopes), config.nestedGutter)
+    const columns = measureCircuitColumnOffsets(runPlan.runs.map((_, index) => index), getRunExtents(circuit, runPlan, rowEnvelopes, getStemDeviceExtents(circuit, config)), config.nestedGutter)
     columnAnchorOffsets = columns.offsets
     envelope = unionEnvelope(envelope, columns.left, columns.right)
   } else if (columnStarts) {
@@ -866,6 +887,7 @@ export function measureCircuitLayoutEnvelope(
   }
 
   for (const device of circuit.trunkDevices ?? []) {
+    if (circuitHasRootStems(circuit) && getTrunkDeviceStem(device) > 0) continue // measured around its own riser (getStemDeviceExtents)
     const metadataCallouts = supportsCircuitConverterDcConnections(device)
       ? getCircuitConverterMetadataCallouts({
           circuit,
@@ -962,8 +984,10 @@ export function measureCircuitLayoutEnvelope(
       hasPanelAttachment,
       memo
     )
-    nestedAnchorOffsets.set(child.id, 0)
-    envelope = unionEnvelope(envelope, childEnvelope.left, childEnvelope.right)
+    // Rows in columns: what is nested on top stands above the last column, where the trunk ends.
+    const lastColumnX = columnAnchorOffsets?.at(-1) ?? 0
+    nestedAnchorOffsets.set(child.id, lastColumnX)
+    envelope = unionEnvelope(envelope, lastColumnX + childEnvelope.left, lastColumnX + childEnvelope.right)
   } else if (nestedCircuits.length > 1) {
     const protection = protectionByCircuitId.get(circuit.id)
     const hasPanel = hasPanelAttachment(protection, circuit)
@@ -973,7 +997,8 @@ export function measureCircuitLayoutEnvelope(
           config.secondaryBusPanelLabelWidth?.(protection, circuit) ?? 0
         )
       : 0
-    let anchorOffset = hasPanel ? panelColumnWidth : 0
+    const lastColumnX = columnAnchorOffsets?.at(-1) ?? 0
+    let anchorOffset = lastColumnX + (hasPanel ? panelColumnWidth : 0)
     let previousRight: number | null = null
 
     nestedCircuits.forEach((child) => {

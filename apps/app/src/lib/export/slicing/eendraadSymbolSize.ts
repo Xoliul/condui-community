@@ -1,0 +1,46 @@
+import type { BottomUpPanelLayout } from '@/lib/layout/bottomUpLayout'
+import type { ExportPaperSize } from '../pageSizes'
+import {
+  EENDRAAD_MIN_SYMBOL_MM,
+  EENDRAAD_SYMBOL_ARTWORK_PX,
+  getEendraadBoardScale,
+} from './eendraadSlicing'
+
+export interface EendraadSymbolSizeReport {
+  panelId: string
+  title: string
+  /** Printed size of a symbol's artwork, in mm, at the scale the export will use. */
+  symbolMm: number
+  belowMinimum: boolean
+}
+
+/**
+ * Printed symbol size per one-wire board for the chosen paper size, using the same scale
+ * the export prints with. Detached supply frames and empty boards are not reported.
+ */
+export function getEendraadSymbolSizeReports(
+  panelLayouts: BottomUpPanelLayout[],
+  paperSize: ExportPaperSize,
+  getPanelTitle: (panelLayout: BottomUpPanelLayout) => string,
+): EendraadSymbolSizeReport[] {
+  return panelLayouts.flatMap((panelLayout) => {
+    if (panelLayout.frameRole === 'supply' || panelLayout.circuits.length === 0) return []
+    const title = getPanelTitle(panelLayout)
+    const symbolMm = getEendraadBoardScale(panelLayout, paperSize, title) * EENDRAAD_SYMBOL_ARTWORK_PX
+    return [{
+      panelId: panelLayout.diagramId ?? panelLayout.panel.id,
+      title: title.split('\n')[0] ?? title,
+      symbolMm,
+      // Rounded to the shown tenth, so a board never reads "5,0 mm" while flagged.
+      belowMinimum: Math.round(symbolMm * 10) / 10 < EENDRAAD_MIN_SYMBOL_MM,
+    }]
+  })
+}
+
+export function getUndersizedEendraadBoards(
+  panelLayouts: BottomUpPanelLayout[],
+  paperSize: ExportPaperSize,
+  getPanelTitle: (panelLayout: BottomUpPanelLayout) => string,
+): EendraadSymbolSizeReport[] {
+  return getEendraadSymbolSizeReports(panelLayouts, paperSize, getPanelTitle).filter((report) => report.belowMinimum)
+}

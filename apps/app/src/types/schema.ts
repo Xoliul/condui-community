@@ -2,6 +2,7 @@ import type { SwitchDeviceProps } from './switchDeviceProps'
 export type { SwitchDeviceProps } from './switchDeviceProps'
 import type { CircuitDcBusSource, CircuitSupplySource, SupplyTapAnchor, VirtualPanelMarker } from './supplySources'
 import type { ProtectionCalculationInputs } from './protectionCalculation'
+import type { EndpointProtectionProps } from './endpointProtection'
 import type { ViewportLayout } from './ui'
 import type { WireSegmentDerivedFields } from './wireSegmentDerived'
 
@@ -18,7 +19,7 @@ export interface CableSpec {
     | 'NYFAZ'
     | 'XGB'
     | 'EXVB'
-    | 'H07RN-F'
+    | 'H07RN-F' | 'NYM-J' | 'NYY-J'
     | 'PV1-F'
     | 'H1Z2Z2-K'
     | 'H07V-K'
@@ -94,7 +95,7 @@ export interface PanelGridSlot {
   terminalStripRail?: 'top' | 'bottom'
   moduleWidth?: number
   /** When true, `moduleWidth` is a deliberate user resize; otherwise width follows device poles. */
-  moduleWidthManual?: boolean
+  moduleWidthManual?: boolean; arcFaultShift?: { by: string; row: number; col: number; toRow: number; toCol: number }
   module: PanelGridModuleRef
 }
 
@@ -233,7 +234,7 @@ export interface ProtectionDevice extends ProtectionCalculationInputs {
   /** Selective (time-delayed, S-type) residual-current protection. */
   selective?: boolean
   /** Super-immunized residual-current protection (SI). */
-  superImmunized?: boolean
+  superImmunized?: boolean; arcFaultDetection?: boolean
   supplyTap?: SupplyTapAnchor
   /** Supply tap breaker hung outside its supply's owner board; physical only, like an endpoint's. */
   panelMounting?: Endpoint['panelMounting']
@@ -277,7 +278,7 @@ export type ProtectionCreationTemplate = Pick<
   | 'sensitivityMa'
   | 'residualCurrentType'
   | 'selective'
-  | 'superImmunized'
+  | 'superImmunized' | 'arcFaultDetection'
   | 'breakingCapacityKa'
   | 'breakingCapacityOption'
   | 'surgeProtectionKind'
@@ -643,7 +644,7 @@ export interface TrunkDevice extends ProtectionCalculationInputs {
   /** Selective (time-delayed, S-type) residual-current protection. */
   selective?: boolean
   /** Super-immunized residual-current protection (SI). */
-  superImmunized?: boolean
+  superImmunized?: boolean; arcFaultDetection?: boolean
   breakingCapacityKa?: number
   /** Unique breaking-capacity dropdown value (`3000` vs `3`, etc.). */
   breakingCapacityOption?: string
@@ -656,8 +657,8 @@ export interface TrunkDevice extends ProtectionCalculationInputs {
   labelNotes?: string
   /** Panel label cell source preferences. */
   panelLabel?: PanelLabelConfig
-  /** Position on trunk relative to branches (circuit) or sequential index (supply). */
-  trunkPosition: number
+  /** Position on trunk relative to branches (circuit) or sequential index (supply). With manual risers it counts the root rows of the device's own stem; `riserStem` (circuit devices, only written for k > 0) is the `Branch.stem` riser it sits on, absent = the trunk's own stack. */
+  trunkPosition: number; riserStem?: number
   /** Supply-only branch ownership. Omitted/serial devices stay on the ordinary grid-to-panel path. */
   supplyPath?:
     | 'serial'
@@ -825,7 +826,7 @@ export type DomoticaRowLabelOverride =
 export interface DomoticaChildEndpointProps extends ControlAddressing {
   parentEndpointId: string
   outputGroup: 'control' | 'endpoint'
-  outputIndex: number
+  outputIndex: number; fork?: { afterEndpointId: string; leg: number } // leg splitting off after a junction on this output
 }
 
 export const CONTROL_SYSTEMS = ['knx', 'niko_hc', 'dali', 'loxone', 'qbus', 'other'] as const
@@ -1031,7 +1032,7 @@ export interface SocketDeviceProps {
    * (same one-wire symbol and rules). Shown in the panel view, omitted from the
    * situation plan, and limited to 1 or 2 outlets (2 or 4 modules).
    */
-  modular?: boolean
+  modular?: boolean; ratingA?: 16 | 32 // Amp rating written beside the socket.
 }
 
 /** Virtual control relation from an endpoint to the device that operates it. */
@@ -1092,6 +1093,8 @@ export interface Endpoint {
   domoticaChildProps?: DomoticaChildEndpointProps
   /** On the root endpoint of a domotica output row: custom row label. */
   domoticaRowLabel?: DomoticaRowLabelOverride
+  /** When symbol is 'mcb' or 'fuse': a protection in a domotica output chain (always with domoticaChildProps). */
+  protectionProps?: EndpointProtectionProps
   /** When type === 'socket' — overlay options drawn on top of socket symbol */
   socketProps?: SocketDeviceProps
   /** When type === 'switch' — poles, twoPole, verklikkerlamp overlay */
@@ -1199,9 +1202,7 @@ export interface Window {
    * kept for backward compatibility.
    */
   position: number
-  /**
-   * Index of the wall segment this opening belongs to.
-   */
+  /** Index of the wall segment this opening belongs to. */
   segmentIndex?: number
   /**
    * Center position measured from the start of the owning segment,
@@ -1378,11 +1379,9 @@ export interface Floor {
   planImageRotationDeg?: number
   /** Persistent plan image opacity percentage (0-100) for this floor. */
   planImageOpacity?: number
-  /**
-   * Situation-plan symbol size in centimetres (same range as the visibility slider).
-   * Stored on the floor so export/import keeps it with the project.
-   */
+  /** Symbol size: `sitplanSymbolScale` adjusts the automatic size (1 = automatic, wins); legacy absolute cm. */
   sitplanSymbolSizeCm?: number
+  sitplanSymbolScale?: number
   planAsset?: string // Reference to imported plan asset
   planAssetProcessed?: string // Processed version with white background removed
   planAssetHasWhiteBackground?: boolean // Whether the original had a white background
@@ -1674,9 +1673,7 @@ export interface Installation {
    * Missing means the classic scheme: A, B, C…, branches A1, outputs A1.1, panels B01.
    */
   labelScheme?: LabelScheme
-  /**
-   * When true, panels are labeled B01, B02, … on the one-wire diagram (off by default).
-   */
+  /** When true, panels are labeled B01, B02, … on the one-wire diagram (off by default). */
   panelNumberingEnabled?: boolean
   /** Show net / feed / earthing lines on panel headers (independent of panel numbering). */
   panelNetTypeLabelsEnabled?: boolean
@@ -1885,7 +1882,7 @@ export interface WireSegment extends WireSegmentDerivedFields {
   /** When this segment is a domotica module output wire, group indicates 'endpoint' or 'control'. */
   domoticaOutputGroup?: 'endpoint' | 'control'
   /** When this segment is a domotica module output wire, index is the absolute output index within that group. */
-  domoticaOutputIndex?: number
+  domoticaOutputIndex?: number; domoticaRouteMarkers?: boolean
   /** Widened ordinary circuit-trunk converter DC connection represented by this segment. */
   converterDcConnection?: { converterId: string; connectionIndex: number }
   /** Small repeated label shown under long secondary busbars to identify the parent circuit/protection. */

@@ -14,8 +14,10 @@ import { getCircuitConverterDcConnectionCount, supportsCircuitConverterDcConnect
 import { getSupplyConverterDcConnectionIndex } from '@/lib/supplyAssembly/converterDcConnections'
 import { getConverterOutputDevices } from '@/lib/eendraad/converterOutputDevices'
 import type { ProjectCommandRegistry } from './registry'
-import { riserInsertionTargets } from './riserInsertionTargets'
+import { riserDeviceInsertionTargets, riserInsertionTargets } from './riserInsertionTargets'
+import { isCircuitTrunkSwitchSymbol } from '@/lib/eendraad/circuitTrunkSwitch'
 import { forkInsertionTargets } from './forkInsertionTargets'
+import { domoticaLegInsertionTargets } from '@/lib/eendraad/domoticaLegTargets'
 import { resolveElectricalSemanticTarget } from './electricalSemanticTarget'
 import { canEditOneWireRisers } from '@/lib/eendraad/oneWireRisers'
 import { hasOneWireForks } from '@/lib/eendraad/oneWireForkProject'
@@ -23,6 +25,7 @@ import { applyCommandBatch } from './transaction'
 import { CommandError } from './types'
 
 const PLACE_SYMBOL_COMMAND = 'electrical.placeSymbol'
+const RISER_DEVICE_SYMBOLS: ReadonlySet<string> = new Set(['energy_meter', 'terminal_strip', 'junction_box', 'junction_panel'])
 const MAX_TARGETS = 256
 const MAX_DRY_RUNS = 768
 const MAX_PAGE_SIZE = 100
@@ -285,6 +288,7 @@ function collectTargets(
       }
       for (const target of circuitConverterOutputTargets(panel.id, circuit)) add(target, panel.id)
       for (const target of riserInsertionTargets(panel.id, circuit)) add(target, panel.id)
+      for (const target of riserDeviceInsertionTargets(panel.id, circuit)) add(target, panel.id)
       const branches = ownRows ? [] : getStandardCircuitBranches(circuit)
       if (!branches.length && !ownRows) {
         add(
@@ -331,7 +335,7 @@ function collectTargets(
 
     // Fork slots come last, so they cannot crowd out the ordinary positions of a large board.
     for (const circuit of circuits)
-      for (const target of forkInsertionTargets(panel.id, circuit)) late.push({ target, panelId: panel.id })
+      for (const target of [...forkInsertionTargets(panel.id, circuit), ...domoticaLegInsertionTargets(panel.id, circuit)]) late.push({ target, panelId: panel.id })
 
     if (!options.circuitId) {
       for (const protection of panel.protections) {
@@ -389,6 +393,8 @@ export function discoverInsertionTargets(
   // exhausting the dry-run budget on the first symbol.
   outer: for (const candidate of candidates) {
     for (const symbol of availableSymbols) {
+      // Trunk slots of a circuit with risers are for the devices that can sit there.
+      if (candidate.target.circuitTrunkBranchSlot !== undefined && !RISER_DEVICE_SYMBOLS.has(symbol.id) && !isCircuitTrunkSwitchSymbol(symbol.id)) continue
       if (runs >= MAX_DRY_RUNS) {
         truncated = true
         break outer

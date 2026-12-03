@@ -20,11 +20,18 @@ import { getSupplyTapsPanel } from './virtualPanel'
 const sameTapAnchor = (left: SupplyTapAnchor, right: SupplyTapAnchor) =>
   left.leg === right.leg && left.afterTrunkDeviceId === right.afterTrunkDeviceId
 
-const LEGS: readonly SupplyTapLeg[] = ['grid-run', 'changeover-grid', 'converter-input']
+const LEGS: readonly SupplyTapLeg[] = [
+  'grid-run',
+  'changeover-grid',
+  'converter-input',
+  'converter-backup',
+]
 /** Free movement reaches this far past the outermost slot or own device of a lane. */
 const LANE_OVERHANG = 24
 /** A tap at the open end of a row stays this close to its only neighbour. */
 const OPEN_END_REACH = 40
+/** A zone stops this short of a hit box, which for the supply symbol is its painted edge. */
+const BOX_GAP = 0.5
 /** Slots closer than this are the same spot on the wire. */
 const SAME_SPOT = 2
 
@@ -51,6 +58,18 @@ function marks(layout: BottomUpLayoutResult, panel: BottomUpPanelLayout): Mark[]
     list.push({ key: `device:${entry.device.id}`, x: entry.x, y: entry.y, shared: entry.feedScope === 'shared' })
   const cb = panel.supplyConverterBranch
   if (cb) list.push({ key: 'converter-t', x: cb.x, y: cb.lineY })
+  // The breakers on an inverter's backup line belong to its circuit, not to the supply devices.
+  const backup = panel.supplyConverterBackup
+  for (const element of backup?.circuitId ? panel.elements : []) {
+    if (element.circuitId !== backup!.circuitId) continue
+    const id =
+      element.type === 'trunkDevice'
+        ? element.trunkDeviceId
+        : element.type === 'protection' && element.protectionId === backup!.protectionId
+          ? element.protectionId
+          : undefined
+    if (id) list.push({ key: `device:${id}`, ...element.position })
+  }
   for (const tap of panel.supplyTaps ?? []) list.push({ key: `tap:${tap.id}`, x: tap.x, y: tap.laneY })
   const diagramId = getPanelDiagramId(panel)
   const visit = (node: LayoutNode) => {
@@ -68,7 +87,7 @@ function marks(layout: BottomUpLayoutResult, panel: BottomUpPanelLayout): Mark[]
 }
 
 function supplyFrames(layout: BottomUpLayoutResult) {
-  return layout.panels.filter((panel) => panel.frameRole === 'supply')
+  return layout.panels.filter((panel) => panel.drawsSupplyAssembly)
 }
 
 /** Lays out a simulated project; only the owner's supply frame is read. */
@@ -156,8 +175,8 @@ function clearOfHitBoxes(lane: SupplyTapLane, boxes: readonly HitBounds[]): Supp
   let { left, right } = lane
   for (const box of boxes) {
     if (box.top >= zone.bottom || box.bottom <= zone.top || box.right <= left || box.left >= right) continue
-    if ((box.left + box.right) / 2 <= centre) left = Math.max(left, box.right)
-    else right = Math.min(right, box.left)
+    if ((box.left + box.right) / 2 <= centre) left = Math.max(left, box.right + BOX_GAP)
+    else right = Math.min(right, box.left - BOX_GAP)
   }
   return right > left ? { ...lane, left, right } : null
 }
@@ -230,8 +249,13 @@ function* buildSupplyTapDropLanes(
         .filter((mark) => !mark.shared && mark.key !== 'supply' && along(mark.x) > lastShared)
         .map((mark) => along(mark.x))
       const firstOwn = own.length ? Math.min(...own) : Math.min(...slots.map((slot) => along(slot.x)))
-      // The cabinet ends at its last shared device; without one, the boundary sits halfway.
-      const start = Number.isFinite(lastShared) ? firstOwn : firstOwn / 2
+      // The cabinet ends at its last shared device; without one, the boundary sits halfway. An
+      // inverter's backup line has no cabinet: it starts where the line is drawn from, which the
+      // supply symbol may stand beyond.
+      const backupLine = slots[0]!.anchor.leg === 'converter-backup' ? frame.supplyConverterBackup : undefined
+      const start = backupLine
+        ? Math.min(along(backupLine.x1), along(backupLine.x2)) + BOX_GAP
+        : Number.isFinite(lastShared) ? firstOwn : firstOwn / 2
       const usable = slots.filter((slot) => along(slot.x) > start)
       if (!usable.length) continue
       const end = Math.max(...own, ...usable.map((slot) => along(slot.x))) + LANE_OVERHANG

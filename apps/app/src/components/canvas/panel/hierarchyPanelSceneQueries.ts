@@ -32,6 +32,11 @@ import { PANEL_SCENE_FRAME_MARGIN as PANEL_FRAME_MARGIN } from '@/lib/panel/pane
 
 export function moduleRefMatchesSelection(ref: PanelGridModuleRef, selection: CanvasSelection): boolean {
   if (!selection.type || selection.ids.length === 0) return false
+  if (selection.items) {
+    const type = ref.kind === 'domotica' ? 'endpoint' : ref.kind
+    const id = ref.kind === 'domotica' ? ref.endpointId : ref.id
+    return selection.items.some((item) => item.type === type && item.id === id)
+  }
   if (selection.type === 'protection')
     return ref.kind === 'protection' && selection.ids.includes(ref.id)
   if (selection.type === 'trunkDevice') {
@@ -41,6 +46,18 @@ export function moduleRefMatchesSelection(ref: PanelGridModuleRef, selection: Ca
     return ref.kind === 'domotica' && selection.ids.includes(ref.endpointId)
   }
   return false
+}
+
+export function getHierarchyModuleItems(scene: BuiltPanelScene | null | undefined) {
+  return (scene?.surfaces ?? []).flatMap((surface) =>
+    surface.placements.map((placement) => {
+      if (placement.ref.kind === 'protection')
+        return { id: placement.ref.id, type: 'protection' }
+      if (placement.ref.kind === 'trunkDevice')
+        return { id: placement.ref.id, type: 'trunkDevice' }
+      return { id: placement.ref.endpointId, type: 'endpoint' }
+    })
+  )
 }
 
 export function placementMatchesSelection(

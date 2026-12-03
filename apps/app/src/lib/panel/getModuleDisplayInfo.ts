@@ -1,5 +1,5 @@
 import { polesConfigToDisplay } from '@/constants/poleConfig'
-import { displayedProtectionCurve, formatProtectionCurveRating, type ProtectionLike } from '@/lib/protectionLabels'
+import { displayedProtectionCurve, formatProtectionCurveRating, hasArcFaultDetection, type ProtectionLike } from '@/lib/protectionLabels'
 import {
   breakingCapacityLabelForOption,
   breakingCapacityOptionIsAmpStyle,
@@ -257,6 +257,7 @@ function getProtectionModuleSpecRows(source: ProtectionLike): PanelModuleSpecRow
     ].filter(Boolean).join(' ')
     if (residual) rows.push({ text: residual })
   }
+  if (hasArcFaultDetection(source)) rows.push({ text: 'AFDD' })
   if (source.breakingCapacityKa != null && (type === 'MCB' || type === 'RCBO' || type === 'SPD')) {
     const option = resolveBreakingCapacitySelectValue(source.breakingCapacityOption, source.breakingCapacityKa)
     rows.push(type === 'SPD'

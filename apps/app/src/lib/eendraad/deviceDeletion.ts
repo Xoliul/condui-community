@@ -35,6 +35,7 @@ import {
 import type { Panel, PanelGridModuleRef } from '@/types/schema'
 import { getEarthingSeparatorPairIds } from '@/lib/eendraad/earthingSeparatorPairs'
 import { retargetSupplyTapAnchors } from '@/lib/supplyTaps/healSupplyTaps'
+import { reconcileDirectBackupRailFeed } from '@/lib/supplyAssembly/directBackupRailFeed'
 function removeConverterBackupDependents(panels: Panel[], converterId: string): string[] {
   const removedIds: string[] = []
   const linkedPanelIds = new Set<string>()
@@ -263,6 +264,10 @@ export function deleteTrunkDeviceInProject(
             ],
           })
           syncSequentialEndpointBranchLabelsToCircuit(result.circuit, panel)
+          // An inverter backup chain is also wired in the supply assembly.
+          if (result.circuit.supplySource?.kind === 'converter-backup') {
+            reconcileDirectBackupRailFeed(project, panel.id)
+          }
           changed = true
           break
         }

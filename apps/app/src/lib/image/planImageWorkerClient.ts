@@ -1,3 +1,6 @@
+/** Main-thread fallback callers encode greyscale plans through the same palette encoder as the worker. */
+export { encodeCanvasAsIndexedPngIfGrey } from './indexedPng'
+
 /** Max pixels processed off main thread; larger images fall back to the banded main-thread path. */
 const MAX_WORKER_PIXELS = 32_000_000
 

@@ -35,6 +35,7 @@ import { syncPanelAndSituationPlanDeviceVisibility } from '@/lib/plan/panelPlanP
 import { canSymbolAppearOnSituationPlan } from '@/lib/plan/situationPlanSymbolEligibility'
 import { isConflictingOnSymbolDrop } from './sameSymbolAddMore'
 import { normalizeDomoticaChildDropIntent } from './endpointInsertAfter'
+import { isDomoticaOutputProtectionSymbolId, resolveDomoticaOutputProtectionTarget } from './domoticaOutputProtection'
 
 const PROTECTION_IDS = new Set<string>(PROTECTION_SYMBOL_IDS)
 
@@ -113,12 +114,12 @@ export function normalizeElectricalDropTarget(
       : target
   const normalized = normalizeProtectionPlacementDropTarget(symbol, onMainBus)
   const circuit = project && normalized.circuitId ? findCircuit(project, normalized.circuitId) : undefined
-  return circuit
-    ? normalizeDomoticaChildDropIntent(circuit, normalized, symbol)
-    : normalized
+  if (!circuit) return normalized
+  const intent = normalizeDomoticaChildDropIntent(circuit, normalized, symbol)
+  return isDomoticaOutputProtectionSymbolId(symbolId) ? resolveDomoticaOutputProtectionTarget(circuit, intent) : intent
 }
 
-const MUTATING_CALLBACK = /^(add|update|delete|ensure|move|replace)/
+const MUTATING_CALLBACK = /^(add|update|delete|ensure|move|replace|setConverterBackupLine)/
 
 /** Wraps the callbacks that change the project so a no-op drop can be told apart. */
 function markMutatingCallbacks<T extends object>(callbacks: T, onMutate: () => void): T {
@@ -235,6 +236,15 @@ export function placeElectricalSymbolInProject(
       addEendraadNote: (note) => {
         created.push({ kind: 'note', id: note.id })
         base.addEendraadNote(note)
+      },
+      setConverterBackupLine: (panelId, converterId, line) => {
+        const panel = findPanelById(getEditableProjectElectricalPanels(project), panelId)
+        const known = new Set(panel?.protections.flatMap((protection) => [protection.id,
+          ...(protection.circuits ?? []).flatMap((circuit) => (circuit.trunkDevices ?? []).map((device) => device.id))]))
+        line.forEach((device, index) => {
+          if (!known.has(device.id)) created.push({ kind: index === 0 ? 'protection' : 'trunkDevice', id: device.id })
+        })
+        base.setConverterBackupLine(panelId, converterId, line)
       },
     },
     false

@@ -193,10 +193,10 @@ export function measurePanelSupplyMetadata(input: MeasurePanelSupplyMetadataInpu
   if (changeoverSlotEndX != null) {
     supplyX = Math.max(supplyX, changeoverSlotEndX + LAYOUT_CONSTANTS.SYMBOL_SIZE / 2)
   }
-  if (options.feedOutput) {
-    // Keep the normal source-side lead length in the detached feed frame.
-    // Right-edge breathing room belongs to the frame, not to compressed content geometry.
-    supplyX += 36
+  if (options.drawsSupplyAssembly) {
+    // The source-side lead of a supply, the same in both of its drawings: tap and drop zones
+    // are measured along it.
+    supplyX += LAYOUT_CONSTANTS.SUPPLY_ASSEMBLY_SOURCE_LEAD
   }
   // Devices dropped on a selectable supply DC bus are independent outgoing
   // branches, not additional serial devices on the converter lane.

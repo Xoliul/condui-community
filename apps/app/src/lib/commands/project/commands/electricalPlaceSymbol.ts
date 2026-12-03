@@ -18,10 +18,17 @@ import {
   HORIZONTAL_DOMOTICA_TERMINAL_MESSAGE,
   HORIZONTAL_DOMOTICA_TOP_LEVEL_MESSAGE,
   isDomoticaNestingUnderHorizontalModule,
-  circuitHasHorizontalDomotica,
+  isDropTargetAfterHorizontalDomotica,
+  getCircuitDomoticaLayout,
+  DOMOTICA_LAYOUT_MIXED_MESSAGE,
   isDropTargetIntoSupplyAssembly,
 } from '@/lib/eendraad/horizontalDomoticaTerminal'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
+import {
+  DOMOTICA_OUTPUT_PROTECTION_ONLY_MESSAGE,
+  isDomoticaOutputDropTarget,
+  isDomoticaOutputProtectionSymbolId,
+} from '@/lib/eendraad/domoticaOutputProtection'
 import {
   isModularSocketLibraryId,
   canDropModularSocketOnPanel,
@@ -41,6 +48,7 @@ import { canSymbolAppearOnSituationPlan } from '@/lib/plan/situationPlanSymbolEl
 import type { ProjectV2 } from '@/types/projectV2'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 import { CommandError, defineProjectCommand, type EntityKind, type EntityRef } from '../types'
+import { isChildOfDrawnHorizontalDomotica, isDrawnHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { checkElectricalDropTarget, electricalDropTargetSchema } from '../electricalDropTarget'
 import { applyPanelDropPlacement, panelDropPlacementSchema } from '../panelDropPlacement'
 import { collectTopologyRefs, diffTopologyRefs } from '../topologyRefs'
@@ -64,10 +72,20 @@ function checkNewHorizontalDomoticaPlacement(project: ProjectV2, target: DropTar
     : null
   if (isDropTargetIntoSupplyAssembly(target, owner?.circuit, owner ?? undefined))
     return { ok: false as const, code: 'horizontal_domotica_no_supply', message: HORIZONTAL_DOMOTICA_NO_SUPPLY_MESSAGE }
-  if (target.domoticaOutput || target.domoticaChildDropIntent)
-    return { ok: false as const, code: 'horizontal_domotica_top_level', message: HORIZONTAL_DOMOTICA_TOP_LEVEL_MESSAGE }
-  // Every position on a circuit with a horizontal module is before or after it, and it is the last device.
-  if (owner && circuitHasHorizontalDomotica(owner.circuit))
+  if (target.domoticaOutput || target.domoticaChildDropIntent) {
+    // On an output of a module drawn horizontal it becomes a nested module, drawn horizontal like its parent.
+    const anchor = owner?.circuit.endpoints.find((endpoint) => endpoint.id === target.endpointId)
+    const endpoints = owner?.circuit.endpoints ?? []
+    const onHorizontalOutput = !!anchor && (target.domoticaOutput
+      ? anchor.symbol === 'domotica' && isDrawnHorizontalDomotica(anchor, endpoints)
+      : isChildOfDrawnHorizontalDomotica(anchor, endpoints))
+    if (!onHorizontalOutput)
+      return { ok: false as const, code: 'horizontal_domotica_top_level', message: HORIZONTAL_DOMOTICA_TOP_LEVEL_MESSAGE }
+    return null
+  }
+  // A position after an existing module on its trunk or riser is refused here; one that would leave an
+  // existing module with something after it is refused by the commit invariant.
+  if (owner && isDropTargetAfterHorizontalDomotica(owner.circuit, target))
     return { ok: false as const, code: 'horizontal_domotica_terminal', message: HORIZONTAL_DOMOTICA_TERMINAL_MESSAGE }
   return null
 }
@@ -141,11 +159,23 @@ export const electricalPlaceSymbol = defineProjectCommand({
     const target = resolved.target
     const targetCheck = checkElectricalDropTarget(project, target, input.planPlacement?.floorId ?? input.sitplan?.activeFloorId)
     if (!targetCheck.ok) return targetCheck
+    if (target.domoticaLegAfter && input.symbolId === 'domotica')
+      return { ok: false, code: 'unsupported_fork', message: 'A domotica module cannot start a leg on an output; place it on an output or after a symbol' }
     if (isHorizontalDomoticaPreset(input.symbolId, input.searchPreset)) {
       const refusal = checkNewHorizontalDomoticaPlacement(project, normalizeElectricalDropTarget(input.symbolId, target, project))
       if (refusal) return refusal
     }
-    if (input.symbolId === 'domotica' && target.circuitId) {
+    if (input.symbolId === 'domotica' && target.circuitId && !target.domoticaOutput && !target.domoticaChildDropIntent) {
+      // The first module of a circuit decides: all vertical or all horizontal, no mixing.
+      const layoutOwner = findCircuitOwner(getEditableProjectElectricalPanels(project), target.circuitId)
+      const existing = layoutOwner ? getCircuitDomoticaLayout(layoutOwner.circuit) : null
+      const requested = isHorizontalDomoticaPreset(input.symbolId, input.searchPreset) ? 'horizontal' : 'vertical'
+      if (existing && existing !== requested)
+        return { ok: false, code: 'domotica_layout_mixed', message: DOMOTICA_LAYOUT_MIXED_MESSAGE }
+    }
+    // A module on an output of a horizontal module is the last device on its line: refuse a module that
+    // would not be last, and any symbol placed behind one.
+    if (target.circuitId) {
       const nestOwner = findCircuitOwner(getEditableProjectElectricalPanels(project), target.circuitId)
       if (nestOwner && isDomoticaNestingUnderHorizontalModule(nestOwner.circuit, target, input.symbolId))
         return { ok: false, code: 'horizontal_domotica_no_nesting', message: HORIZONTAL_DOMOTICA_NO_NESTING_MESSAGE }
@@ -160,6 +190,10 @@ export const electricalPlaceSymbol = defineProjectCommand({
     if (!riserCheck.ok) return riserCheck
     const protectionCheck = checkRiserProtectionDrop(riserCircuit, input.symbolId, target)
     if (!protectionCheck.ok) return protectionCheck
+    // On a module output only a fuse or a miniature circuit breaker is a protection (so far).
+    if ((PROTECTION_SYMBOL_IDS as readonly string[]).includes(input.symbolId) && !isDomoticaOutputProtectionSymbolId(input.symbolId) &&
+      isDomoticaOutputDropTarget(riserCircuit, target))
+      return { ok: false, code: 'output_protection_only', message: DOMOTICA_OUTPUT_PROTECTION_ONLY_MESSAGE }
     if (input.panelGrid?.parentCircuitId) {
       // Panel and hierarchy views: a protection dropped as a child of a circuit nests into it as well.
       const parent = findCircuitOwner(getEditableProjectElectricalPanels(project), input.panelGrid.parentCircuitId)?.circuit
@@ -235,7 +269,9 @@ export const electricalPlaceSymbol = defineProjectCommand({
     }
     return { ok: true }
   },
-  apply(draft, input, env) {
+  apply(draft, rawInput, env) {
+    // As in `check`: a library entry ID means its base symbol plus the preset.
+    const input = resolveLibraryPresetInput(rawInput)
     const project = draft as ProjectV2
     const before = collectTopologyRefs(project)
     const resolved = input.destination
@@ -281,7 +317,9 @@ export const electricalPlaceSymbol = defineProjectCommand({
       project,
       {
         symbolId: input.symbolId,
-        searchPreset: input.searchPreset,
+        // On a module output the new module follows its parent's layout and stores none of its own.
+        searchPreset: isHorizontalDomoticaPreset(input.symbolId, input.searchPreset) &&
+          (target.domoticaOutput || target.domoticaChildDropIntent) ? undefined : input.searchPreset,
         target,
         dropCanvasPosition: input.dropCanvasPosition,
         ...(input.planPlacement ? { planPlacement: { ...input.planPlacement, id: env.newId(), rotationMode: 'explicit' as const } } : {}),

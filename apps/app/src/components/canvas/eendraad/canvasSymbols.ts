@@ -26,6 +26,7 @@ import {
   EENDRAAD_PANEL_SYMBOL_SCALE,
   EENDRAAD_PANEL_SYMBOL_WIDTH,
   EENDRAAD_PANEL_SYMBOL_HEIGHT,
+  getSocketExtraWidth,
   MULTI_SOCKET_OFFSET,
   PANEL_SYMBOL_WIDTH,
   PLAN_PANEL_VISUAL_SCALE,
@@ -37,6 +38,7 @@ export {
   EENDRAAD_PANEL_SYMBOL_SCALE,
   EENDRAAD_PANEL_SYMBOL_WIDTH,
   EENDRAAD_PANEL_SYMBOL_HEIGHT,
+  getSocketExtraWidth,
   MULTI_SOCKET_OFFSET,
   PANEL_SYMBOL_HEIGHT,
   PANEL_SYMBOL_WIDTH,
@@ -87,9 +89,10 @@ export const SOCKET_SYMBOL_SVG_SIZE = 48
 export const LIBRARY_DOUBLE_SOCKET_OFFSET_SVG =
   (MULTI_SOCKET_OFFSET / SYMBOL_SIZE) * SOCKET_SYMBOL_SVG_SIZE
 
-// Domotica: single source in lib/domoticaLayout; re-export for components. Box width follows symbol size.
+// Domotica geometry is shared with the one-wire layout.
 export {
   DOMOTICA_BASE_HEIGHT,
+  DOMOTICA_BOX_WIDTH,
   DOMOTICA_BRANCH_LEAD,
   DOMOTICA_BRANCH_CONTROL_LEAD,
   DOMOTICA_OUTPUT_SPACING,
@@ -99,7 +102,6 @@ export {
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_CONTROL_BAR_HEIGHT,
 } from '@/lib/domoticaLayout'
-export const DOMOTICA_BOX_WIDTH = SYMBOL_SIZE
 
 // Panel distribution SVG viewBox (public/symbols/panels/panel_distribution.svg)
 export const PANEL_SVG_VIEWBOX_WIDTH = 88.2
@@ -152,14 +154,6 @@ export function getEendraadPanelBodyGeometry() {
 export function getEendraadPanelBodyCenterYOffset(): number {
   const body = getEendraadPanelBodyGeometry()
   return body.y + body.height / 2
-}
-
-/**
- * Extra width added by multi-socket rendering.
- * @param socketCount Number of sockets (1-4). Values <= 1 return 0.
- */
-export function getSocketExtraWidth(socketCount: number): number {
-  return Math.max(0, socketCount - 1) * MULTI_SOCKET_OFFSET
 }
 
 /** Standard endpoint highlight relative to the symbol's electrical anchor. */

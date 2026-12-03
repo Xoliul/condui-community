@@ -26,6 +26,7 @@ import ViewNavigationToolbar from '@/components/canvas/ViewNavigationToolbar'
 import { ZOOM_100 } from '@/constants/canvasConstants'
 import { CanvasOverlayScaleProvider } from '@/contexts/CanvasOverlayScaleContext'
 import { clamp } from '@/lib/geometry'
+import { useCanvasSelectAll } from '@/components/canvas/useCanvasSelectAll'
 import {
   PROJECT_DOCUMENT_CATEGORIES,
   canMoveProjectDocument,
@@ -131,6 +132,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
     s.selection.type === 'document' ? (s.selection.ids[0] ?? null) : null
   )
   const setSelection = useUIStore((s) => s.setSelection)
+  useCanvasSelectAll('documents', () => [], undefined)
   const clearSelection = useUIStore((s) => s.clearSelection)
   const rootRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -739,7 +741,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
           >
             <FloatingControl
               icon={<Plus className="h-6 w-6" />}
-              label={t('projectDocuments.add')}
+              label={t('projectDocuments.add')} helpTopic="documents"
               side="left"
               open={addMenuOpen}
               onOpenChange={setAddMenuOpen}

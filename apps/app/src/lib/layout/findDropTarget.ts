@@ -19,6 +19,7 @@
 import type { LayoutNode, LayoutTree } from './layoutTree'
 import type { Endpoint, ProtectionDevice } from '@/types/schema'
 import type { Point } from '@/types/ui'
+import { withSupplyTapsAhead } from './layoutTreeSupplyTaps'
 import {
   DOMOTICA_CHILD_ON_DROP_ZONE_SIZE,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
@@ -116,7 +117,7 @@ export interface DropTarget {
   /** Insertion point for a branch-local DC device, measured from the bus. */
   branchDeviceInsertIndex?: number
   /** Insert index for supply trunk devices (used when type === 'supplyWire') */
-  supplyDeviceInsertIndex?: number
+  supplyDeviceInsertIndex?: number; supplyTapsAhead?: string[] // taps drawn downstream of a supply-wire drop: the new device goes upstream of them
   /** Which feed path a supply-wire drop should target on a main panel. */
   supplyFeedScope?: 'shared' | 'root'
   supplyPanelInput?: boolean; supplyTapAnchor?: import('@/types/supplySources').SupplyTapAnchor // tap handle above a supply grid wire: the drop creates a tap of panelId's supply
@@ -159,8 +160,7 @@ export interface DropTarget {
   wireDomain?: string
   /** Domotica output details when dropping on a domotica output wire hit zone */
   domoticaOutput?: { group: 'control' | 'endpoint'; index: number; expands?: boolean }
-  /** Intent when dropping on/after an existing domotica child endpoint. */
-  domoticaChildDropIntent?: 'replace' | 'insertBefore' | 'insertAfter'
+  domoticaChildDropIntent?: 'replace' | 'insertBefore' | 'insertAfter'; domoticaLegAfter?: string; domoticaLegOutput?: number // new leg after this symbol, or on output `domoticaLegOutput` of this module
   /** Widened ordinary circuit-trunk converter DC connection under the pointer. */
   converterDcConnection?: { converterId: string; connectionIndex: number }
   /** Selectable DC bus under the pointer. */
@@ -694,7 +694,7 @@ function findDropTargetUnguarded(
     const output = findDomoticaOutputDropTarget(tree, position)
     if (output?.domoticaOutput?.group === 'endpoint') return output
   }
-  return withCircuitTrunkBranchSlot(tree, position, findDropTargetBySegment(tree, position, options), options?.trunkBranchSlotAt)
+  return withSupplyTapsAhead(tree, position, withCircuitTrunkBranchSlot(tree, position, findDropTargetBySegment(tree, position, options), options?.trunkBranchSlotAt))
 }
 
 function findDropTargetBySegment(
@@ -845,7 +845,7 @@ export function findDropTargetWithDebug(
     if (output?.domoticaOutput?.group === 'endpoint') return { target: output, debug: { path: [] } }
   }
   const result = findDropTargetWithDebugBySegment(tree, position, options)
-  return { ...result, target: withCircuitTrunkBranchSlot(tree, position, result.target, options?.trunkBranchSlotAt) }
+  return { ...result, target: withSupplyTapsAhead(tree, position, withCircuitTrunkBranchSlot(tree, position, result.target, options?.trunkBranchSlotAt)) }
 }
 
 /** Attach the branch gap under the pointer to a circuit-trunk wire target. */
@@ -1719,7 +1719,7 @@ function buildDropTarget(node: LayoutNode, ctx: WalkContext, position?: Point): 
       }
       // Trunk wires carry the segment in their node id (`circuit-trunk-<circuitId>-segment-<index>`); the
       // crossbar and risers of a circuit in columns carry the last one in their hit zone.
-      if (target.type === 'circuit' && parseCircuitTrunkWire(node)) { target.circuitTrunkSegmentIndex = parseCircuitTrunkWire(node)!.segmentIndex; if (node.hitZone?.branchStem) target.branchStem = node.hitZone.branchStem }
+      if (target.type === 'circuit' && parseCircuitTrunkWire(node)) { target.circuitTrunkSegmentIndex = parseCircuitTrunkWire(node)!.segmentIndex; if (node.hitZone?.branchStem !== undefined) target.branchStem = node.hitZone.branchStem }
 
       // For per-segment main bus hit zones modeled as wire nodes with hitZone.type === 'mainBus',
       // use the segment index from the node id so the insert position matches the segment the user

@@ -1,8 +1,10 @@
+import { getStemConverterBottomY } from './layoutTreeStemConverterGeometry'
 import { buildCircuitConverterDcConnectionNodes, buildOrdinaryDcBusEndpointBranchNodes } from './layoutTreeDcBranches'
 import { drawsHostedFeederStubs } from '@/lib/layout/supplyFrameRole'
-import { buildMainBusNode, resolveFeedStubGapEndY } from './layoutTreeMainBus'
+import { getBackupFeedSpan } from './trunkDeviceNodes'
+import { buildMainBusNode, drawsSupplyAssemblyRisers, resolveFeedStubGapEndY } from './layoutTreeMainBus'
 import type { BranchLayout } from './wireSegments'
-import { buildCircuitColumnWireNodes, getSharedTrunkHitZoneProps } from './layoutTreeCircuitColumns'
+import { buildCircuitColumnWireNodes, buildSharedTrunkNode, getSharedTrunkHitZoneProps, trunkOwnStackElements } from './layoutTreeCircuitColumns'
 import { getTrunkOwnBranches } from './circuitColumns'
 /**
  * Unified Layout Tree (Scene Graph)
@@ -53,10 +55,8 @@ import {
 } from './circuitConverterMetadataCallouts'
 import { getPanelSupplyOrientationContext, isVerticalSupplyDevice } from './supplyDeviceOrientation'
 
-import { mirrorDetachedSupplyFrameNodes } from './layoutTreeSupplyTaps'
+import { mirrorSupplyDrawingNodes } from './layoutTreeSupplyTaps'
 import {
-  mirrorInlineSplitBusLayoutNodesHorizontally,
-  mirrorSupplyAssemblyLayoutNodesHorizontally,
   normalizeNestedSupplyDcConverterGrowth,
   normalizeSupplyConverterGrowth,
   normalizeSupplyDcBusGrowth,
@@ -112,12 +112,12 @@ export type DropTargetType =
 export interface SymbolVisual {
   type: 'symbol'
   symbolId: string
-  /** Clockwise artwork rotation from the symbol library's upright orientation. */
-  rotationDeg?: number
+  rotationDeg?: number // clockwise artwork rotation from the symbol library's upright orientation
   label?: string
   opacity?: number
   /** Whether this endpoint is the final symbol on its horizontal branch. */
   isEndpointAtBranchEnd?: boolean
+  horizontalDomotica?: { columns: number[]; inset: number } // module drawn horizontal (also when nested): columns per output, body inset
   /** Mirror artwork for an endpoint connected by a left-running branch. */
   mirrorHorizontally?: boolean
   /** For a bottom label, keep its left edge clear of a nearby branch wire. */
@@ -223,6 +223,9 @@ export interface HitZone {
   /** Explicit bus rail represented by this hit zone (needed when a split bus has no items yet). */
   busSectionId?: string
 }
+
+/** Bottom edge of each riser converter symbol, by stem (the cable below it is AC). */
+const isStemAcNode = (node: LayoutNode): boolean => !!node.id?.startsWith('circuit-stemac-')
 
 function getCircuitTrunkSegmentDomain(circuit: Circuit, segmentIndex: number): 'AC' | 'DC' {
   let domain: 'AC' | 'DC' = circuit.dcBusSource ? 'DC' : 'AC'
@@ -442,14 +445,7 @@ function buildPanelNodeForVisualDirection(panelLayout: BottomUpPanelLayout): Lay
   mirrorPanelLayout(panelLayout)
   try {
     const panelNode = buildPanelNode(panelLayout)
-    if (scope === 'panel') mirrorDetachedSupplyFrameNodes(panelNode, axisX)
-    else {
-      mirrorSupplyAssemblyLayoutNodesHorizontally(panelNode, axisX)
-      if (panelLayout.inlineEmptySplitRails) {
-        mirrorInlineSplitBusLayoutNodesHorizontally(panelNode, axisX)
-        panelNode.horizontalMirrorInlineSplitBus = true
-      }
-    }
+    mirrorSupplyDrawingNodes(panelNode, axisX, panelLayout, scope === 'panel')
     normalizeSupplyConverterGrowth(panelNode)
     normalizeNestedSupplyDcConverterGrowth(panelNode)
     normalizeSupplyDcBusGrowth(panelNode)
@@ -1096,7 +1092,7 @@ function buildPanelNode(panelLayout: BottomUpPanelLayout): LayoutNode {
       (panelLayout.panelLocalFeedStubStacks ?? []).map((stack) => [stack.busSectionId, stack])
     )
     const runs = allRuns.filter((run) => stacks.has(run.sectionId))
-    if (runs.length > 0 && bus) {
+    if (runs.length > 0 && bus && !drawsSupplyAssemblyRisers(panelLayout)) {
       const originalIds = new Set(
         runs.flatMap((run) =>
           stacks.get(run.sectionId)!.devices.map((device) => `supplyTrunkDevice-${device.id}`)
@@ -1448,7 +1444,7 @@ function buildMcbNode(
   const mcbActualY = protectionElement.position.y
   const topBranchY = circuitBranchesForWire.length > 0 ? Math.min(...circuitBranchesForWire.map((b) => b.branchY))
     : mcbActualY - LAYOUT_CONSTANTS.BRANCH_START_OFFSET
-  const sortedTrunkDeviceElements = [...trunkDeviceElements].sort(
+  const sortedTrunkDeviceElements = trunkOwnStackElements(circuitLayout.circuit, trunkDeviceElements).sort(
     (a, b) => b.position.y - a.position.y
   ) // bottom -> top
   const topTrunkDeviceY =
@@ -1489,8 +1485,7 @@ function buildMcbNode(
   if (isHorizontalConverterBackup) {
     if (subPanelSymbolElement) {
       const panelX = subPanelSymbolElement.position.x
-      const left = Math.min(panelX, protectionElement.position.x)
-      const right = Math.max(panelX, protectionElement.position.x)
+      const [left, right] = getBackupFeedSpan(panelX, [protectionElement, ...trunkDeviceElements])
       children.push({
         id: `circuit-trunk-${circuitLayout.circuit.id}-horizontal`,
         type: 'wire',
@@ -1508,6 +1503,12 @@ function buildMcbNode(
       })
     }
   } else {
+    const columnWireNodes = buildCircuitColumnWireNodes(circuitLayout.circuit.id, panelLayout.branches.filter((b) => b.circuitId === circuitLayout.circuit.id), {
+      wirePad, wireDomain: getCircuitTrunkSegmentDomain(circuitLayout.circuit, trunkWaypointsY.length - 2), trunkSegmentIndex: trunkWaypointsY.length - 2,
+      stemConverterBottomY: getStemConverterBottomY(circuitLayout.circuit, trunkDeviceElements, LAYOUT_CONSTANTS.SYMBOL_SIZE) })
+    // Zones over part of a cable come first: the first zone under the pointer wins over the longer segment zone.
+    children.push(...columnWireNodes.filter(isStemAcNode))
+    children.push(...buildSharedTrunkNode(circuitLayout.circuit.id, panelLayout.branches.filter((b) => b.circuitId === circuitLayout.circuit.id), wireX, wirePad))
     for (let i = 0; i < trunkWaypointsY.length - 1; i++) {
       const startY = trunkWaypointsY[i]
       const endY = trunkWaypointsY[i + 1]
@@ -1538,14 +1539,13 @@ function buildMcbNode(
           type: 'circuit',
           padding: 0,
           wireDomain: getCircuitTrunkSegmentDomain(circuitLayout.circuit, i),
-          ...(i === trunkWaypointsY.length - 2 ? getSharedTrunkHitZoneProps(circuitBranchesForWire, wireX, startY) : {}),
+          ...getSharedTrunkHitZoneProps(circuitBranchesForWire, wireX, startY, endY),
         },
         children: [],
       })
     }
 
-    children.push(...buildCircuitColumnWireNodes(circuitLayout.circuit.id, panelLayout.branches.filter((b) => b.circuitId === circuitLayout.circuit.id), {
-      wirePad, wireDomain: getCircuitTrunkSegmentDomain(circuitLayout.circuit, trunkWaypointsY.length - 2), trunkSegmentIndex: trunkWaypointsY.length - 2 }))
+    children.push(...columnWireNodes.filter((node) => !isStemAcNode(node)))
     // Single nest slot at the top of the trunk (nested MCB / secondary-bus insertion).
     // Trunk segment hit zones remain for trunk devices; this zone is prioritized for protection drops.
     if (!topmostTerminalDcBus) {
@@ -2047,7 +2047,7 @@ function buildMcbNode(
     bounds: {
       x: protectionElement.position.x,
       y: protectionElement.position.y,
-      width: LAYOUT_CONSTANTS.PROTECTION_WIDTH,
+      width: isHorizontalConverterBackup ? LAYOUT_CONSTANTS.SYMBOL_SIZE : LAYOUT_CONSTANTS.PROTECTION_WIDTH, // leave line to drop on between chain symbols
       height: LAYOUT_CONSTANTS.SYMBOL_SIZE,
     },
     domainId: circuitLayout.protection.id,

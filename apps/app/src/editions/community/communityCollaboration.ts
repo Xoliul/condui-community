@@ -29,3 +29,9 @@ export function getActiveCollabProject(): Pick<CommandBridge, 'projectId' | 'und
 export function isCollaborativeProject(_projectId: string | null | undefined): boolean {
   return false
 }
+
+/** Preserve the storage boundary check without bundling the hosted collaboration client. */
+export function isCollaborativeProjectError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return message.includes('COLLAB_PROJECT_IS_COLLABORATIVE')
+}

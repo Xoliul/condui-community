@@ -52,11 +52,16 @@ function DeleteConfirmDialog({
           <h3 className="text-xl font-bold text-gray-900 dark:text-white text-center mb-2">
             {t('project.deleteConfirmTitle', { name: projectName })}
           </h3>
-          {freeCloudProject && (
+          {(freeCloudProject || purchasedProject) && (
             <p
-              data-testid="delete-confirm-free-project"
-              className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-100"
+              data-testid="delete-confirm-not-recommended"
+              className="mb-3 text-center text-lg font-bold leading-snug text-red-600 dark:text-red-400"
             >
+              {t('project.deleteConfirmNotRecommended')}
+            </p>
+          )}
+          {freeCloudProject && (
+            <p data-testid="delete-confirm-free-project" className="mb-3 text-center text-gray-700 dark:text-gray-300">
               {t('project.deleteConfirmFreeProject')}
             </p>
           )}
@@ -89,7 +94,11 @@ function DeleteConfirmDialog({
             <button
               data-testid="delete-confirm-submit"
               onClick={onConfirm}
-              className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-md transition-colors"
+              className={`flex-1 px-4 py-2 font-medium rounded-md transition-colors ${
+                freeCloudProject || purchasedProject
+                  ? 'border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-950/40'
+                  : 'bg-red-600 hover:bg-red-700 text-white'
+              }`}
             >
               {t('common.delete')}
             </button>

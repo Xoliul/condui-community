@@ -1,3 +1,4 @@
+import { isSharedTrunkDevice } from '@/lib/eendraad/trunkDeviceStems'
 import type { Circuit } from '@/types/schema'
 import type { WireRun } from '@/types/projectV2'
 import { deriveWireAnchorKey } from '@/lib/projectV2/wireRuns'
@@ -15,7 +16,7 @@ export function getCircuitWireLabelSpan(
   runs: ReadonlyMap<string, WireRun>
 ): number | undefined {
   // An inline device owns the first section's spacing instead of the branch row.
-  if (circuit.trunkDevices?.some((device) => device.trunkPosition === 0)) return undefined
+  if (circuit.trunkDevices?.some((device) => isSharedTrunkDevice(device))) return undefined
   const domain = circuit.dcBusSource ? 'DC' : 'AC'
   const anchors = getCircuitBranches(circuit).flatMap((branch, index) => {
     const device = circuit.branches?.[index]?.branchDevices?.[0]

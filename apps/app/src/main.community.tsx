@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import '@/lib/konva/configureKonva'
 import { CommunityErrorBoundary } from '@/editions/community/CommunityErrorBoundary'
 import { logger } from '@/lib/logger'
 import { registerAppServiceWorker } from '@/lib/pwa/registerAppServiceWorker'

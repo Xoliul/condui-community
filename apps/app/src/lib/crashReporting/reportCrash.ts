@@ -51,6 +51,7 @@ function buildPayload(crashId: string, input: ReportCrashInput) {
     message: input.message.slice(0, 4000),
     stack: input.stack?.slice(0, 60_000),
     resourceUrl: input.resourceUrl?.slice(0, 2000),
+    ...(input.commandContext ? { commandContext: input.commandContext } : {}),
     url: typeof window !== 'undefined' ? String(window.location?.href ?? '').slice(0, 4000) : '',
     timestamp: new Date().toISOString(),
     userAgent: typeof navigator !== 'undefined' ? String(navigator.userAgent ?? '').slice(0, 2000) : '',

@@ -76,6 +76,8 @@ export function selectTrikForkVariant(
     ...(trunkDevices.length > 0 ? { trunkDevices } : {}),
     ...(trikCircuit.childCircuitIds.length > 0 ? { subCircuitIds: trikCircuit.childCircuitIds } : {}),
   }
+  // TRiK lists its trunk devices in order; they are not placed between rows, so risers only come with devices on the shared part.
+  if (hasStems && trunkDevices.some((device) => device.trunkPosition > 0)) return undefined
   return canEditOneWireForks(probe) ? { ...variant, forkLegs: legs, branchOrder } : undefined
 }
 

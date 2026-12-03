@@ -1,5 +1,5 @@
 import type { ProjectV2 } from '@/types/projectV2'
-import { isSupplyDiagramId } from '@/lib/layout/supplyFrameRole'
+import { isSupplyDrawingDiagram } from '@/lib/layout/supplyFrameDetachment'
 import type { DragPreviewState } from './useEendraadDragPreview'
 import type { SitplanPlacementTarget } from '@/lib/eendraad/duplicateSitplanHelpers'
 import { canPreviewElectricalCommand, canPreviewElectricalPlacement, canPreviewPanelAttachmentMove } from '@/lib/eendraad/previewDropValidation'
@@ -64,7 +64,7 @@ export function validateEendraadPreview(project: ProjectV2 | null, preview: Drag
   } else if (getSymbolById(preview.symbolData.id)?.busFeedKind) {
     const panel = target.panelId ? findPanelById(getProjectElectricalPanels(project), target.panelId) : null
     if (!panel) return null
-    const supplyFrame = isSupplyDiagramId(target.diagramId)
+    const supplyFrame = isSupplyDrawingDiagram(project, panel.id, target.diagramId)
     const order = getMainBusOrder(panel)
     const referencedIndex = order.findIndex((entry) => entry.id === (target.protectionId ?? target.circuitId))
     const index = target.type === 'mainBus' && typeof target.mainBusInsertIndex === 'number'

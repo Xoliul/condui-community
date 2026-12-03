@@ -540,10 +540,15 @@ export function pushNestedCircuitLayout(
   const hasSingleNested = allNestedCircuits.length === 1
   let nestedX: number
   if (hasSingleNested) {
+    // A parent drawn in columns carries what is nested on top above its last column.
+    const columnShift = getCircuitColumnEnvelope(
+      parentCircuit, circuitMap, protectionByCircuitId, envelopeConfig, envelopeMemo
+    ).nestedAnchorOffsets.get(nested.id) ?? 0
     nestedX =
       parentLayout.x +
       getProtectionAnchorOffset(parentLayout.leftReserve) -
-      getProtectionAnchorOffset(nestedLeftReserve)
+      getProtectionAnchorOffset(nestedLeftReserve) +
+      columnShift
   } else {
     const parentEnvelope = getCircuitColumnEnvelope(
       parentCircuit,

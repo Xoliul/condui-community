@@ -12,6 +12,7 @@ import type { LayoutTree } from '@/lib/layout/layoutTree'
 import { withoutRiserIneligibleHints } from '@/lib/layout/riserDropHintGuard'
 import {
   withoutHintsAfterHorizontalDomotica,
+  withoutRefusedNestingHints,
   withoutSupplyHintsForHorizontalDomotica,
 } from '@/lib/layout/horizontalDomoticaDropGuard'
 import {
@@ -79,7 +80,7 @@ export function DropZoneHintsOverlay({
     if (!layoutTree || !project || !symbol) return []
     return withoutSupplyHintsForHorizontalDomotica(
       layoutTree,
-      withoutRiserIneligibleHints(withoutHintsAfterHorizontalDomotica(layoutTree, collectDropZoneHints(symbol, layoutTree, project, { movingPanelAttachmentId, suppressSameSymbolTargets: !!relocation })), symbol, project),
+      withoutRiserIneligibleHints(withoutRefusedNestingHints(layoutTree, withoutHintsAfterHorizontalDomotica(layoutTree, collectDropZoneHints(symbol, layoutTree, project, { movingPanelAttachmentId, suppressSameSymbolTargets: !!relocation })), symbol.id), symbol, project),
       relocation?.elementId,
       isHorizontalDomoticaPreset(symbol.id, symbol.searchPreset)
     )

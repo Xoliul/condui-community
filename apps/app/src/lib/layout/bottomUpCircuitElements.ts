@@ -1,9 +1,13 @@
 /** Protection and circuit elements, with nested DC-bus subtrees and matching frame extents. */
+import { circuitHasRootStems } from '@/lib/wires/riserStems'
+import { getPositionZeroStack, getTrunkDeviceStem } from '@/lib/eendraad/trunkDeviceStems'
+import { getConverterBackupChain } from '@/lib/eendraad/converterBackupChain'
+import { getBackupChainDeviceX } from './trunkDeviceNodes'
 import { LAYOUT_CONSTANTS } from './bottomUpLayoutConstants'
 
 import { getProtectionAnchorOffset } from './bottomUpPanelTransforms'
 
-import { getTrunkDeviceBranchGapY } from './bottomUpBranchPass'
+import { getRiserTrunkDevicePlacement, getTrunkDeviceBranchGapY } from './bottomUpBranchPass'
 import { getEndpointLayoutOffsets } from './bottomUpBranchWidths'
 
 import {
@@ -25,6 +29,7 @@ import {
   getProtectionLabelYOffset,
 } from './bottomUpCircuitGeometry'
 
+import { getLayoutRowAboveDevice } from './trunkDeviceRows'
 import type { BottomUpCircuitLayoutPass } from './bottomUpCircuitLayout'
 
 import type { BottomUpCircuitNotesPass } from './bottomUpCircuitNotes'
@@ -99,8 +104,8 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
           mcbY = mcbY - LAYOUT_CONSTANTS.MCB_Y_OFFSET
 
           if (allNestedForParent.length === 1) {
-            // ONE nested circuit: draw directly on parent's vertical wire (same X as parent)
-            mcbX = parentLayout.x + getProtectionAnchorOffset(parentLayout.leftReserve)
+            // ONE nested circuit: draw directly on parent's vertical wire (same X as the parent trunk, or the last column of a parent drawn in columns)
+            mcbX = cl.x + getProtectionAnchorOffset(cl.leftReserve)
           } else if (allNestedForParent.length > 1) {
             // MULTIPLE nested circuits: position on secondary bus bar with vertical lines
             // Use nested circuit's own X position (positioned horizontally on secondary bus)
@@ -293,7 +298,7 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
         mcbY = mcbY - LAYOUT_CONSTANTS.MCB_Y_OFFSET
 
         if (allNestedForParent.length === 1) {
-          mcbX = parentLayout.x + getProtectionAnchorOffset(parentLayout.leftReserve)
+          mcbX = cl.x + getProtectionAnchorOffset(cl.leftReserve)
         } else if (allNestedForParent.length > 1) {
           mcbX = cl.x + getProtectionAnchorOffset(cl.leftReserve)
         } else {
@@ -346,9 +351,7 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
             deviceY = terminalDcBusBranch.branchY
           } else if (device.trunkPosition === 0) {
             // Before all branches: position between MCB and first branch
-            const devicesAtPos0Before = nestedTrunkDevices
-              .filter((d) => d.trunkPosition === 0)
-              .indexOf(device)
+            const devicesAtPos0Before = getPositionZeroStack({ branches: cl.circuit.branches, trunkDevices: nestedTrunkDevices }, 0).indexOf(device)
             deviceY =
               mcbYForDevices -
               LAYOUT_CONSTANTS.TRUNK_DEVICE_MCB_GAP -
@@ -356,7 +359,7 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
                 (LAYOUT_CONSTANTS.TRUNK_DEVICE_SPACING + LAYOUT_CONSTANTS.SYMBOL_SIZE)
           } else {
             // Between branches: position between branch (trunkPosition-1) and branch (trunkPosition)
-            const branchAbove = circuitBranchesLocal[device.trunkPosition - 1]
+            const branchAbove = getLayoutRowAboveDevice(cl.circuit, circuitBranchesLocal, device)
 
             const gapY = getTrunkDeviceBranchGapY(device, nestedTrunkDevices, circuitBranchesLocal, LAYOUT_CONSTANTS)
             if (gapY != null) {
@@ -365,7 +368,7 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
               // After all branches (top-most): keep full spacing above branch,
               // then stack additional devices further up.
               const devicesAtSamePosBefore = nestedTrunkDevices
-                .filter((d) => d.trunkPosition === device.trunkPosition)
+                .filter((d) => d.trunkPosition === device.trunkPosition && getTrunkDeviceStem(d) === getTrunkDeviceStem(device))
                 .indexOf(device)
               deviceY =
                 device.type === 'dc_bus' && branchAbove.endpoints.length === 0
@@ -569,9 +572,7 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
         } else if (device.trunkPosition === 0) {
           // Before all branches: position between MCB and first branch
           // Each device at position 0 stacks upward from MCB
-          const devicesAtPos0Before = trunkDevices
-            .filter((d) => d.trunkPosition === 0)
-            .indexOf(device)
+          const devicesAtPos0Before = getPositionZeroStack({ branches: cl.circuit.branches, trunkDevices }, 0).indexOf(device)
           deviceY =
             mcbYForDevices -
             getTrunkDeviceMcbGap(cl.circuit, LAYOUT_CONSTANTS.TRUNK_DEVICE_MCB_GAP) -
@@ -579,7 +580,7 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
               (LAYOUT_CONSTANTS.TRUNK_DEVICE_SPACING + LAYOUT_CONSTANTS.SYMBOL_SIZE)
         } else {
           // Between branches: position between branch (trunkPosition-1) and branch (trunkPosition)
-          const branchAbove = circuitBranchesLocal[device.trunkPosition - 1]
+          const branchAbove = getLayoutRowAboveDevice(cl.circuit, circuitBranchesLocal, device)
 
           const gapY = getTrunkDeviceBranchGapY(device, trunkDevices, circuitBranchesLocal, LAYOUT_CONSTANTS)
           if (gapY != null) {
@@ -588,7 +589,7 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
             // After all branches (top-most): keep full spacing above branch,
             // then stack additional devices further up.
             const devicesAtSamePosBefore = trunkDevices
-              .filter((d) => d.trunkPosition === device.trunkPosition)
+              .filter((d) => d.trunkPosition === device.trunkPosition && getTrunkDeviceStem(d) === getTrunkDeviceStem(device))
               .indexOf(device)
             deviceY =
               device.type === 'dc_bus' && branchAbove.endpoints.length === 0
@@ -605,12 +606,21 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
           }
         }
 
+        // An inverter backup chain runs along its horizontal line instead.
+        const chainIndex =
+          cl.circuit.supplySource?.kind === 'converter-backup'
+            ? getConverterBackupChain(cl.circuit).findIndex(({ id }) => id === device.id)
+            : -1
+        // A device on a manual riser sits on that riser's vertical, not on the trunk.
+        const onRiser = getRiserTrunkDevicePlacement(cl.circuit, circuitBranchesLocal, device, LAYOUT_CONSTANTS)
         elements.push({
           id: `trunkDevice-${device.id}`,
           type: 'trunkDevice',
           position: {
-            x: deviceX, // LOCAL coordinates
-            y: deviceY,
+            x: chainIndex >= 0
+              ? getBackupChainDeviceX(deviceX, chainIndex) + (cl.backupLineOffsets?.[chainIndex] ?? 0)
+              : (onRiser?.x ?? deviceX), // LOCAL coordinates
+            y: chainIndex >= 0 ? cl.protectionY : (onRiser?.y ?? deviceY),
           },
           trunkDeviceId: device.id,
           circuitId: cl.circuit.id,
@@ -869,6 +879,10 @@ export function buildPanelCircuitElements(input: BuildPanelCircuitElementsInput)
       if (deviceElement) {
         minY = Math.min(minY, deviceElement.position.y -
           getTrunkDeviceVerticalPaintHeight(device, LAYOUT_CONSTANTS.SYMBOL_SIZE) / 2 - 4)
+        // A converter of a circuit with risers draws its output stubs up to the top output, rows or not.
+        if (circuitHasRootStems(circuit) && supportsCircuitConverterDcConnections(device) && !device.converterDcConnection)
+          minY = Math.min(minY, getOrdinaryCircuitConverterOutputRowY(device, deviceElement.position.y, getCircuitConverterDcConnectionCount(device) - 1) -
+            LAYOUT_CONSTANTS.SYMBOL_SIZE / 2 - 8)
       }
     }
 

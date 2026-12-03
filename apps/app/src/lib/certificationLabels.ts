@@ -6,6 +6,8 @@ import type {
   TrunkDevice,
 } from '@/types/schema'
 import { isSymbolLabelVisible } from '@/lib/symbolLabels'
+import { getScopedControlLinkNote } from '@/lib/controlLink/controlLinkNoteContext'
+import { formatSocketMark, socketPhaseMarkKey } from '@/lib/socket/socketMarks'
 
 export const CERTIFICATION_LISTING_VISIBILITY_KEY = 'certificationListing'
 
@@ -14,13 +16,14 @@ export type CertificationLabelKey =
   | 'certificationModel'
   | 'certificationSerial'
   | 'certificationPower'
+  | 'socketMark'
 
 export interface CertificationLabelPart {
   key: CertificationLabelKey
   text: string
 }
 
-export type CertificationLabelSource =
+export type CertificationLabelSource = { id?: string; type?: string; socketProps?: Endpoint['socketProps'] } & (
   | Pick<
       Endpoint,
       | 'symbol'
@@ -34,6 +37,7 @@ export type CertificationLabelSource =
       TrunkDevice,
       'symbol' | 'symbolLabelDisplay' | 'conversionProps' | 'solarPanelProps' | 'batteryProps'
     >
+)
 
 const CERT_FIELD_LABEL_KEYS = {
   brand: 'endpoints.certification.brand',
@@ -159,8 +163,16 @@ function solarPanelParts(
 }
 
 export function getVisibleCertificationLabelParts(
-  source: CertificationLabelSource
+  source: CertificationLabelSource,
+  /** Renderers pass the derived mark; layout passes read it from the one-wire scope. */
+  phaseMark?: string
 ): CertificationLabelPart[] {
+  // Socket marks are not part of the certification listing and do not follow its switch.
+  if (source.type === 'socket') {
+    const scoped = source.id ? getScopedControlLinkNote(socketPhaseMarkKey(source.id)) : undefined
+    const text = formatSocketMark(source.socketProps?.ratingA, phaseMark ?? scoped)
+    return text ? [{ key: 'socketMark', text }] : []
+  }
   if (!isCertificationListingVisible(source.symbolLabelDisplay)) return []
 
   const symbol = source.symbol

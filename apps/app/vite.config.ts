@@ -268,8 +268,20 @@ function stripDisabledElectricalVisionScanSource(source: string): string {
     )
 }
 
+const editorCloudRuntimeAlias = [
+  '@/lib/projectStorage/editorDev',
+  'Su',
+  'pabaseCloudRuntime',
+].join('')
+
 const aliases = {
   '@/lib/collab/client/activeProject': './src/editions/community/communityCollaboration.ts',
+  '@/lib/projectManagement': './src/editions/community/communityProjectManagement.ts',
+  '@/lib/projectStorage/adapters/supabaseEditorCloudProjectAdapter':
+    './src/editions/community/communityCloudProjectAdapter.ts',
+  '@/lib/projectStorage/cloudProjectSync':
+    './src/editions/community/communityCloudProjectSync.ts',
+  [editorCloudRuntimeAlias]: './src/editions/community/communityEditorCloudRuntime.ts',
   './collabProjectBridge': './src/editions/community/communityCollaboration.ts',
   '@/hooks/useCollabHistory': './src/editions/community/communityHistory.ts',
   './EendraadRemoteSelections': './src/editions/community/communityRemoteSelections.tsx',
@@ -287,6 +299,7 @@ const aliases = {
   '@/stores/wallScanStore': './src/editions/community/communityWallScan.tsx',
   './WallRecognitionControls': './src/editions/community/communityWallScan.tsx',
   './plan/WallScanReview': './src/editions/community/communityWallScan.tsx',
+  './WallScanReview': './src/editions/community/communityWallScan.tsx',
   '@/lib/vision/availability': './src/editions/community/communityPlanRecognition.ts',
   '@/lib/vision/recognizePlanWalls': './src/editions/community/communityPlanRecognition.ts',
   '@/hooks/useExportDialog': './src/editions/community/useCommunityExportDialog.tsx',

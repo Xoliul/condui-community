@@ -1,7 +1,7 @@
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 import type { Circuit, TrunkDevice } from '@/types/schema'
-import { hasOneWireRisers } from './oneWireRisers'
+import { getTrunkSwitchSlotPosition } from './trunkSlotPosition'
 
 /**
  * Switching devices that may sit in series on an ordinary circuit trunk, where
@@ -13,6 +13,13 @@ const CIRCUIT_TRUNK_SWITCH_SYMBOLS = new Set(['switch', 'relay', 'light_sensor']
 
 export function isCircuitTrunkSwitchSymbol(symbolId: string): boolean {
   return CIRCUIT_TRUNK_SWITCH_SYMBOLS.has(symbolId)
+}
+
+const CIRCUIT_TRUNK_DEVICE_SYMBOLS = new Set([...CIRCUIT_TRUNK_SWITCH_SYMBOLS, 'energy_meter', 'terminal_strip', 'junction_box', 'junction_panel'])
+
+/** Symbols that sit in series on a circuit trunk, in the gap between two rows (the switches, meter, strip, junction box and panel). */
+export function isCircuitTrunkDeviceSymbol(symbolId: string): boolean {
+  return CIRCUIT_TRUNK_DEVICE_SYMBOLS.has(symbolId)
 }
 
 /**
@@ -56,10 +63,9 @@ export function isCircuitTrunkSwitchDropTarget(target: DropTarget): boolean {
  * segment-derived position) cannot reach a gap between branches.
  */
 export function getCircuitTrunkSwitchPositionForDrop(target: DropTarget, fallback: number, circuit?: Pick<Circuit, 'branches'>): number {
-  // Risers: the switch stays on the shared part (the fallback is position 0), never in a gap between rows.
-  if (circuit && hasOneWireRisers(circuit)) return fallback
+  // Risers: a gap on the trunk's own stack takes the switch between its rows; a riser's gap leaves it on the shared part.
   return typeof target.circuitTrunkBranchSlot === 'number' && target.insertAfterCircuitContent !== true
-    ? target.circuitTrunkBranchSlot
+    ? circuit ? getTrunkSwitchSlotPosition(circuit, target) : target.circuitTrunkBranchSlot
     : fallback
 }
 

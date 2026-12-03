@@ -71,7 +71,7 @@ import type {
 } from '@/types/schema'
 import type { Point } from '@/types/ui'
 import type { TrunkLayout, BranchLayout } from './wireSegments'
-import { isVirtualPanel } from '@/lib/supplyTaps/virtualPanel'
+import { getSupplyTapsPanel, isVirtualPanel } from '@/lib/supplyTaps/virtualPanel'
 import {
   addSupplyTapsToDiagramPanel,
   getSupplyTapCircuitIds,
@@ -81,9 +81,11 @@ import {
   splitSupplyTapCircuitLayouts,
   splitSupplyTapTrunks,
   splitSupplyTapLayouts,
+  splitSupplyTapPartsByLane,
   translateSupplyTapGeometry,
   type SupplyTapPlacement,
 } from './supplyTapLayout'
+import { getBoardFrameSupply } from './supplyHostFrame'
 
 import { getInfoBlockColumns } from '@/lib/infoBlockLayout'
 import { getProjectInfoBlockHeight } from '@/lib/infoBlockContent'
@@ -103,6 +105,7 @@ import {
 import { getDomoticaEndpointOutputLabel } from '@/lib/eendraad/domoticaRowLabel'
 
 import { buildControlLinkNoteMap } from '@/lib/controlLink/controlLink'
+import { addSocketPhaseMarks } from '@/lib/socket/socketMarks'
 import { runWithControlLinkNotes } from '@/lib/controlLink/controlLinkNoteContext'
 
 import type { SupplyMetadataCalloutRect } from '@/lib/supplyMetadataCallout'
@@ -120,7 +123,6 @@ import type { OneWireLayoutBlock } from './oneWireBlockLayout'
 
 import type { SupplyTopLabelPlacement } from './supplyTopLabelLayout'
 import {
-  getSupplyAssemblyPanelRole,
   isPanelBehindSharedSupplyTransformer,
   isPanelSupplyFrameDetached,
   ownsDetachedSupplyFrame,
@@ -216,6 +218,8 @@ export interface BottomUpCircuitLayout {
   width: number
   /** Space reserved to the left of the protection/wire anchor for left-side labels. */
   leftReserve: number
+  /** Moves of an inverter backup line's breakers behind the first one, where taps widen the line. */
+  backupLineOffsets?: number[]
   /** Riser x of each column from the circuit anchor, for a circuit drawn in columns (circuitColumns.ts). */
   columnAnchorOffsets?: number[]
   protectionY: number
@@ -231,6 +235,10 @@ export interface BottomUpPanelLayout {
   diagramId?: string
   /** Ordinary electrical panel frame or a non-persisted detached supply frame. */
   frameRole?: 'panel' | 'supply'
+  /** Set on the one frame that draws the owner's supply, detached or inline. */
+  drawsSupplyAssembly?: boolean
+  /** The feed label painted left of the supply symbol ("3N400V · 32 A"); set on every frame that paints the supply source. */
+  supplyFeedLabel?: string
   /** Electrical panel that owns interactions and persisted supply topology. */
   ownerPanelId?: string
   /** Sub-panel feeder drawn at its natural length (previews); see `subPanelFeedAnchorY`. */
@@ -855,25 +863,25 @@ function calculateBottomUpPanelLayout(
     circuitNotesLocal: circuitNotes.circuitNotesLocal,
   })
   let tapMinY = Number.POSITIVE_INFINITY
-  if (tapPlacements.length > 0) {
+  for (const lane of splitSupplyTapPartsByLane(tapPlacements, tapParts)) {
     // The pass types its bus y as the layout constant; the lane stands in for the bus here.
-    const laneY = tapPlacements[0]!.laneY as typeof circuitLayout.mainBusY
+    const laneY = lane.laneY as typeof circuitLayout.mainBusY
     const tapNotes = placePanelCircuitNotes({
       installation,
-      circuitLayouts: tapParts.circuitLayouts,
+      circuitLayouts: lane.circuitLayouts,
       mainBusY: laneY,
-      trunks: tapParts.trunks,
-      branches: tapParts.branches,
+      trunks: lane.trunks,
+      branches: lane.branches,
       minY: Number.POSITIVE_INFINITY,
       elements,
     })
     const tapElements = buildPanelCircuitElements({
       panel,
       circuitMap: circuitLayout.circuitMap,
-      circuitLayouts: tapParts.circuitLayouts,
+      circuitLayouts: lane.circuitLayouts,
       mainBusY: laneY,
-      trunks: tapParts.trunks,
-      branches: tapParts.branches,
+      trunks: lane.trunks,
+      branches: lane.branches,
       minY: tapNotes.minY,
       elements,
       renderedProtectionLabelIds,
@@ -881,7 +889,7 @@ function calculateBottomUpPanelLayout(
       circuitNotesLocal: tapNotes.circuitNotesLocal,
     })
     circuitNotes.circuitNotesLocal.push(...tapNotes.circuitNotesLocal)
-    tapMinY = tapElements.minY
+    tapMinY = Math.min(tapMinY, tapElements.minY)
   }
   const layoutWithFrame = buildPanelLayoutFrame({
     panel,
@@ -965,14 +973,16 @@ export function calculateBottomUpLayout(
 
 function runInLayoutScope(
   project: ProjectWithOptionalV2Electrical,
-  calculate: () => BottomUpLayoutResult
+  calculate: () => BottomUpLayoutResult,
+  drawnPanels?: readonly Panel[],
 ): BottomUpLayoutResult {
+  const panels = getProjectElectricalPanels(project)
   // Linked endpoints replace their notes with the resolved link text; measurement,
   // envelopes and layout elements all read it through this one scope.
-  const controlLinkNotes = buildControlLinkNoteMap(getProjectElectricalPanels(project))
+  const controlLinkNotes = buildControlLinkNoteMap(panels)
   // Wires showing conductor marks widen their branch spacing through the same scope.
   for (const [key, value] of collectConductorMarkGaps(
-    getProjectElectricalPanels(project),
+    panels,
     new Map(
       selectProjectWireRuns(project).flatMap((run) =>
         run.members.map((anchor) => [anchor, run] as const)
@@ -980,34 +990,34 @@ function runInLayoutScope(
     )
   ))
     controlLinkNotes.set(key, value)
+  addSocketPhaseMarks(controlLinkNotes, panels, getProjectElectricalInstallation(project), drawnPanels)
   const result = runWithControlLinkNotes(controlLinkNotes, calculate)
   return controlLinkNotes.size > 0 ? { ...result, controlLinkNotes } : result
 }
 
 /**
- * Only the detached supply frame of one main board, without the cost of every board. Its contents
- * match the full layout; its position on the sheet does not.
+ * Only the frame that draws one main board's supply. Its local geometry matches the full
+ * layout without positioning unrelated boards on the sheet.
  */
 export function calculateSupplyFrameLayout(
   project: ProjectWithOptionalV2Electrical,
   ownerPanelId: string
 ): BottomUpLayoutResult {
+  const panels = getProjectElectricalPanels(project)
+  const installation = getProjectElectricalInstallation(project)
+  if (!installation) throw new Error('Cannot calculate bottom-up layout without electrical installation data')
+  const owner = panels.find((panel) => panel.id === ownerPanelId && panel.isMain === true)
+  if (!owner) return { panels: [], totalWidth: 0, totalHeight: 0 }
+
+  // Phase inheritance still uses the whole network, but only sockets on the drawing need marks.
+  const taps = getSupplyTapsPanel(owner)
   return runInLayoutScope(project, () => {
-    const panels = getProjectElectricalPanels(project)
-    const installation = getProjectElectricalInstallation(project)
-    if (!installation) {
-      throw new Error('Cannot calculate bottom-up layout without electrical installation data')
-    }
     ensureInstallationFeedTopology(installation, panels)
-    const owner = panels.find((panel) => panel.id === ownerPanelId && panel.isMain === true)
-    const frame =
-      owner &&
-      isPanelSupplyFrameDetached(project, ownerPanelId) &&
-      ownsDetachedSupplyFrame(project, ownerPanelId)
-        ? calculateDetachedSupplyLayout(project, owner, undefined, installation, panels, {})
-        : null
-    return { panels: frame ? [frame] : [], totalWidth: 0, totalHeight: 0 }
-  })
+    if (!isPanelSupplyFrameDetached(project, ownerPanelId) || !ownsDetachedSupplyFrame(project, ownerPanelId))
+      return calculateBottomUpLayoutScoped(project, undefined, {}, ownerPanelId)
+    const frame = calculateDetachedSupplyLayout(project, owner, undefined, installation, panels, {})
+    return { panels: [frame], totalWidth: 0, totalHeight: 0 }
+  }, taps ? [owner, taps] : [owner])
 }
 
 function calculateDetachedSupplyLayout(
@@ -1036,6 +1046,7 @@ function calculateDetachedSupplyLayout(
       diagramId: getSupplyDiagramId(panel.id),
       ownerPanelId: panel.id,
       frameRole: 'supply',
+      drawsSupplyAssembly: true,
       supplyEndpointKind: 'mains',
       feedOutput: true,
       // One shared feed serves every main board behind the site transformer.
@@ -1057,7 +1068,8 @@ function calculateDetachedSupplyLayout(
 function calculateBottomUpLayoutScoped(
   project: ProjectWithOptionalV2Electrical,
   manualOverrides: Map<string, Point> | undefined,
-  layoutOptions: BottomUpLayoutOptions
+  layoutOptions: BottomUpLayoutOptions,
+  supplyOwnerPanelId?: string
 ): BottomUpLayoutResult {
   const panels = getProjectElectricalPanels(project)
   const installation = getProjectElectricalInstallation(project)
@@ -1087,6 +1099,7 @@ function calculateBottomUpLayoutScoped(
 
   const flatPanels = flattenPanelsForRendering(panels)
   flatPanels.forEach((flatPanel) => {
+    if (supplyOwnerPanelId && flatPanel.panel.id !== supplyOwnerPanelId) return
     let parentMcbInfo: {
       protection: ProtectionDevice
       circuit: Circuit
@@ -1109,24 +1122,17 @@ function calculateBottomUpLayoutScoped(
       }
     }
 
-    const rootPanelCount = panels.length
-    const supplyAssemblyRole = !isSubPanel
-      ? getSupplyAssemblyPanelRole(project, installation, panels, flatPanel.panel.id)
-      : { linked: false, ownsAssembly: false, ownsVisualTopology: false }
-    const detachSupply = !isSubPanel && isPanelSupplyFrameDetached(project, flatPanel.panel.id)
-    // A root panel that is only a load handoff of an existing assembly still
-    // needs its own short, selectable panel frame. It must not render the
-    // source-side feed rail or earthing, and it must not create a duplicate
-    // detached supply frame of its own.
-    const renderPanelOnly =
-      !isSubPanel && rootPanelCount > 1 && supplyAssemblyRole.linked && !detachSupply
-    const suppressInlineSupplyTopology = detachSupply || renderPanelOnly
-    const panelForMainDiagram = detachSupply
-      ? clonePanelForDiagramRole(flatPanel.panel, 'panel')
-      : flatPanel.panel
+    const boardSupply = getBoardFrameSupply(
+      project,
+      installation,
+      panels,
+      flatPanel.panel,
+      isSubPanel
+    )
+    const detachSupply = boardSupply.detached
     const panelLayout = calculateBottomUpPanelLayout(
       project,
-      panelForMainDiagram,
+      boardSupply.diagramPanel,
       manualOverrides,
       { x: 0, y: 0 },
       parentMcbInfo,
@@ -1136,20 +1142,7 @@ function calculateBottomUpLayoutScoped(
         infoBlockColumns,
         infoBlockHeight: layoutOptions.infoBlockHeight ?? getProjectInfoBlockHeight(project),
         compactSubPanelFeed: layoutOptions.compactSubPanelFeed,
-        ...(suppressInlineSupplyTopology
-          ? ({
-              includeSupplyTopology: false,
-              includeGroundDevices: false,
-              diagramId: flatPanel.panel.id,
-              ownerPanelId: flatPanel.panel.id,
-              frameRole: 'panel',
-              supplyEndpointKind: 'continuation',
-              // Behind the shared transformer an empty board still meets its feed wire.
-              ...(detachSupply && isPanelBehindSharedSupplyTransformer(project, flatPanel.panel.id)
-                ? { continuationRail: true }
-                : {}),
-            } as const)
-          : {}),
+        ...boardSupply.options,
       }
     )
 
@@ -1200,6 +1193,12 @@ function calculateBottomUpLayoutScoped(
     panelLayoutById.set(flatPanel.panel.id, panelLayout)
     originalFrameYByPanelId.set(flatPanel.panel.id, panelLayout.frame.y)
   })
+
+  if (supplyOwnerPanelId) {
+    const supplyLayouts = panelLayouts.filter((layout) => layout.drawsSupplyAssembly)
+    supplyLayouts.forEach(alignCompactInlineSupplyBusWithAnchors)
+    return { panels: supplyLayouts, totalWidth: 0, totalHeight: 0 }
+  }
 
   applyPanelFrameBottomAlignmentByRow(panelLayouts, () => 0)
 

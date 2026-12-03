@@ -10,7 +10,8 @@ import {
 import type { Endpoint } from '@/types/schema'
 import { LAYOUT_CONSTANTS, type BottomUpPanelLayout } from './bottomUpLayout'
 import { getDomoticaBusRowLabelMetrics } from '@/lib/eendraad/domoticaBusRowLabel'
-import { isHorizontalDomotica } from './domoticaHorizontalGeometry'
+import { getDomoticaLineKey } from '@/lib/eendraad/domoticaForkLegs'
+import { isDrawnHorizontalDomotica } from './domoticaHorizontalGeometry'
 import { getHorizontalDomoticaOutputLabels } from './horizontalDomoticaOutputLabels'
 
 /** Left-aligned row label ("T6.1") painted after the last endpoint of a domotica output row. */
@@ -46,7 +47,8 @@ export function getDomoticaRowLabelPlacement(
     (candidate) =>
       candidate.domoticaChildProps?.parentEndpointId === row.parentEndpointId &&
       candidate.domoticaChildProps.outputGroup === row.outputGroup &&
-      candidate.domoticaChildProps.outputIndex === row.outputIndex
+      candidate.domoticaChildProps.outputIndex === row.outputIndex &&
+      getDomoticaLineKey(candidate) === getDomoticaLineKey(endpoint)
   )
   let rightmost: { endpoint: Endpoint; x: number } | null = null
   for (const candidate of rowEndpoints) {
@@ -82,7 +84,7 @@ export function getHorizontalOutputLabelPlacements(
   branchEndpoints: Endpoint[],
   endpoint: Endpoint
 ): DomoticaRowLabelPlacement[] {
-  if (!isHorizontalDomotica(endpoint)) return []
+  if (!isDrawnHorizontalDomotica(endpoint, branchEndpoints)) return []
   const element = panelLayout.elements.find(
     (candidate) => candidate.type === 'endpoint' && candidate.endpointId === endpoint.id
   )

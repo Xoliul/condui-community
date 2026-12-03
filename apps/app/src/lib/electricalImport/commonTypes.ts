@@ -28,6 +28,8 @@ export const importCableSchema = z
         'XGB',
         'EXVB',
         'H07RN-F',
+        'NYM-J',
+        'NYY-J',
         'PV1-F',
         'H1Z2Z2-K',
         'H07V-K',

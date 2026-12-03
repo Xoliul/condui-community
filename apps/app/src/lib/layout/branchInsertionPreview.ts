@@ -42,6 +42,11 @@ export function getBranchInsertionPreview(
     : ids.indexOf(intent.target.insertAfterEndpointId) + 1
   const previous = points[index - 1]
   const next = points[index]
+  if (!previous && next) {
+    // The before-first slot inserts into the existing lead-in wire. Keep the
+    // preview on that wire instead of floating above a short gap.
+    return { center: anchor, size, wire: [] }
+  }
   if (!next && previous) {
     // Continuations sit beside the existing endpoint, including body/padded hits.
     const center = { x: previous.x + direction * 36, y: previous.y }

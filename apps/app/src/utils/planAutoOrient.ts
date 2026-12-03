@@ -126,6 +126,23 @@ function rotationFromWallNormal(
   return Math.round(normalized * 1e6) / 1e6
 }
 
+const planImageDisplaySize = new WeakMap<HTMLImageElement, { width: number; height: number }>()
+
+/**
+ * Records the size a plan bitmap is drawn at. Imports may downsample the bitmap while the drawn
+ * size stays in plan units, so every pixel lookup must scale plan coordinates to bitmap pixels.
+ */
+export function registerPlanImageDisplaySize(image: HTMLImageElement, width?: number, height?: number): void {
+  if (width && height && width > 0 && height > 0) planImageDisplaySize.set(image, { width, height })
+}
+
+/** Plan units per bitmap pixel (1 when the bitmap is drawn at its natural size). */
+function getPlanImagePxScale(image: HTMLImageElement): { x: number; y: number } {
+  const size = planImageDisplaySize.get(image)
+  if (!size || image.width <= 0 || image.height <= 0) return { x: 1, y: 1 }
+  return { x: size.width / image.width, y: size.height / image.height }
+}
+
 /** Context for image-based wall detection (legacy plan image). */
 export interface PlanImageContext {
   image: HTMLImageElement
@@ -210,6 +227,97 @@ function scoreQuadrant(
 
 export type QuadrantScores = { top: number; right: number; bottom: number; left: number }
 
+type PlanImageReadCache = { image: HTMLImageElement | null; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }
+
+/** Shared offscreen copy of the plan image for small sub-rect reads (full-frame readbacks are very slow). */
+function getPlanImageReadCanvas(image: HTMLImageElement): PlanImageReadCache | null {
+  type PlanImageCacheGlobal = typeof globalThis & { __EENDRA_PLAN_IMAGE_CACHE__?: PlanImageReadCache | null }
+  const g = globalThis as PlanImageCacheGlobal
+  const key = '__EENDRA_PLAN_IMAGE_CACHE__'
+  let c: PlanImageReadCache | null = g[key] ?? null
+  if (!c) {
+    // Image analysis needs a DOM canvas; headless callers fall back to wall heuristics.
+    if (typeof document === 'undefined') return null
+    const canvas = document.createElement('canvas')
+    const ctx2d = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx2d) return null
+    c = { image: null, canvas, ctx: ctx2d }
+    g[key] = c
+  }
+  const w = image.width
+  const h = image.height
+  if (c.image !== image || c.canvas.width !== w || c.canvas.height !== h) {
+    c.image = image
+    c.canvas.width = w
+    c.canvas.height = h
+    c.ctx.clearRect(0, 0, w, h)
+    c.ctx.drawImage(image, 0, 0)
+  }
+  return c
+}
+
+const opaquePaperByImage = new WeakMap<HTMLImageElement, boolean>()
+
+/**
+ * True when the bitmap is an opaque page (light mode) rather than transparent linework (dark mode
+ * drops the white paper). Decided once per image from a coarse sample.
+ */
+function planImageHasOpaquePaper(cache: PlanImageReadCache, image: HTMLImageElement): boolean {
+  const known = opaquePaperByImage.get(image)
+  if (known !== undefined) return known
+  const step = Math.max(1, Math.floor(Math.max(image.width, image.height) / 64))
+  const probe = cache.ctx.getImageData(0, 0, image.width, image.height).data
+  let transparent = 0
+  let total = 0
+  for (let y = 0; y < image.height; y += step) {
+    for (let x = 0; x < image.width; x += step) {
+      total++
+      if ((probe[(y * image.width + x) * 4 + 3] ?? 0) < OPACITY_THRESHOLD) transparent++
+    }
+  }
+  const result = total > 0 && transparent / total < 0.25
+  opaquePaperByImage.set(image, result)
+  return result
+}
+
+/**
+ * Fraction (0..1) of a rectangle (plan space) covered by opaque plan-image pixels.
+ * A solid thick wall under a label gives a high value; a hairline gives a low one.
+ * Returns null when the rectangle is outside the image or no canvas is available.
+ */
+export function getImageRectCoverage(
+  ctx: PlanImageContext,
+  rect: { left: number; top: number; right: number; bottom: number }
+): number | null {
+  const { image, imagePosition } = ctx
+  const pxScale = getPlanImagePxScale(image)
+  const x0 = Math.max(0, Math.floor((rect.left - imagePosition.x) / pxScale.x))
+  const y0 = Math.max(0, Math.floor((rect.top - imagePosition.y) / pxScale.y))
+  const x1 = Math.min(image.width, Math.ceil((rect.right - imagePosition.x) / pxScale.x))
+  const y1 = Math.min(image.height, Math.ceil((rect.bottom - imagePosition.y) / pxScale.y))
+  if (x1 <= x0 || y1 <= y0) return null
+  const cache = getPlanImageReadCanvas(image)
+  if (!cache) return null
+  const rectW = x1 - x0
+  const rectH = y1 - y0
+  const data = cache.ctx.getImageData(x0, y0, rectW, rectH).data
+  const stride = Math.max(1, Math.floor(Math.min(rectW, rectH) / 10))
+  const paperIsOpaque = planImageHasOpaquePaper(cache, image)
+  let total = 0
+  let opaque = 0
+  for (let py = 0; py < rectH; py += stride) {
+    for (let px = 0; px < rectW; px += stride) {
+      total++
+      const i = (py * rectW + px) * 4
+      if ((data[i + 3] ?? 0) < OPACITY_THRESHOLD) continue
+      // A light-mode page is opaque white: only pixels that differ from the paper are ink.
+      if (paperIsOpaque && (data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0) >= 3 * 235) continue
+      opaque++
+    }
+  }
+  return total === 0 ? null : opaque / total
+}
+
 /**
  * Returns wall scores for the four quadrants around a placement (same logic as
  * rotation suggestion). Used e.g. to place labels away from walls.
@@ -225,9 +333,10 @@ export function getQuadrantWallScores(
 ): QuadrantScores | null {
   const { image, imagePosition } = ctx
   const base = symbolBaseSizePx ?? SYMBOL_BASE_SIZE
-  const halfSize = (base / 2) * placement.scale * IMAGE_QUADRANT_SIZE_FACTOR
-  const centerX = placement.pos.x - imagePosition.x
-  const centerY = placement.pos.y - imagePosition.y
+  const pxScale = getPlanImagePxScale(image)
+  const halfSize = (base / 2) * placement.scale * IMAGE_QUADRANT_SIZE_FACTOR / pxScale.x
+  const centerX = (placement.pos.x - imagePosition.x) / pxScale.x
+  const centerY = (placement.pos.y - imagePosition.y) / pxScale.y
 
   const left = Math.floor(centerX - halfSize)
   const right = Math.ceil(centerX + halfSize)
@@ -246,38 +355,9 @@ export function getQuadrantWallScores(
   const y0 = Math.max(0, top)
   const y1 = Math.min(h, bottom)
 
-  // IMPORTANT: avoid reading the entire image per placement.
-  // We reuse a single offscreen canvas for the plan image and only read the
-  // small sub-rect around the placement.
-  // (Canvas getImageData is a sync readback; doing full-frame readbacks is extremely slow.)
-  const cache = (() => {
-    type Cache = { image: HTMLImageElement | null; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }
-    type PlanImageCacheGlobal = typeof globalThis & {
-      __EENDRA_PLAN_IMAGE_CACHE__?: Cache | null
-    }
-    const g = globalThis as PlanImageCacheGlobal
-    const key = '__EENDRA_PLAN_IMAGE_CACHE__'
-    let c: Cache | null = g[key] ?? null
-    if (!c) {
-      // Image analysis needs a DOM canvas; headless callers fall back to wall heuristics.
-      if (typeof document === 'undefined') return null
-      const canvas = document.createElement('canvas')
-      const ctx2d = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx2d) return null
-      c = { image: null, canvas, ctx: ctx2d }
-      g[key] = c
-    }
-    return c
-  })()
+  // IMPORTANT: avoid reading the entire image per placement; only a small sub-rect is read.
+  const cache = getPlanImageReadCanvas(image)
   if (!cache) return null
-
-  if (cache.image !== image || cache.canvas.width !== w || cache.canvas.height !== h) {
-    cache.image = image
-    cache.canvas.width = w
-    cache.canvas.height = h
-    cache.ctx.clearRect(0, 0, w, h)
-    cache.ctx.drawImage(image, 0, 0)
-  }
 
   const rectW = x1 - x0
   const rectH = y1 - y0

@@ -14,6 +14,7 @@ import {
   DOMOTICA_HORIZONTAL_COLUMN_WIDTH,
   DOMOTICA_HORIZONTAL_FEED_LEAD,
   getHorizontalDomoticaBodyWidth,
+  getHorizontalDomoticaCountForWidth,
   getHorizontalDomoticaNoteOffset,
 } from '@/lib/layout/domoticaHorizontalGeometry'
 import { fitHorizontalDomoticaBodyText } from '@/lib/layout/horizontalDomoticaBodyText'
@@ -33,6 +34,10 @@ interface HorizontalDomoticaSymbolProps {
   /** Centre of the body, like every domotica layout node. */
   position: { x: number; y: number }
   count: number
+  /** Columns per output (legs add columns); omitted, one each. */
+  columns?: readonly number[]
+  /** A nested module's body is drawn this far inside its columns on each side. */
+  inset?: number
   /** Text inside the body: the entered extra label, else the default word for the module. */
   label: string
   /** Module note, already wrapped; drawn below the body beside the feed wire. */
@@ -61,7 +66,8 @@ interface HorizontalDomoticaSymbolProps {
  * icons. The left edge is the fixed anchor, so a resize only moves the right edge.
  */
 export function HorizontalDomoticaSymbol(props: HorizontalDomoticaSymbolProps) {
-  const { count, position } = props
+  const { count, position, columns } = props
+  const inset = props.inset ?? 0
   // The preview belongs to the count it started from; once the committed count changes it is stale.
   const [preview, setPreview] = useState<{ base: number; count: number } | null>(null)
   const previewCount = preview?.base === count ? preview.count : null
@@ -71,13 +77,13 @@ export function HorizontalDomoticaSymbol(props: HorizontalDomoticaSymbolProps) {
   const strokeColor = getSymbolColor(props.isDark)
   const bodyText = fitHorizontalDomoticaBodyText(
     props.label,
-    getHorizontalDomoticaBodyWidth(count),
+    getHorizontalDomoticaBodyWidth(count, columns) - 2 * inset,
     props.fontFamily
   )
   const noteOffset = getHorizontalDomoticaNoteOffset()
-  const width = getHorizontalDomoticaBodyWidth(count)
+  const width = getHorizontalDomoticaBodyWidth(count, columns) - 2 * inset
   const height = DOMOTICA_HORIZONTAL_BODY_HEIGHT
-  const previewWidth = getHorizontalDomoticaBodyWidth(previewCount ?? count)
+  const previewWidth = getHorizontalDomoticaBodyWidth(previewCount ?? count, columns) - 2 * inset
   const outlinePad = 2
   const hitRect = applyTouchHitPadding(
     { x: 0, y: -height / 2 - 2, width, height: height + 4 },
@@ -161,10 +167,12 @@ export function HorizontalDomoticaSymbol(props: HorizontalDomoticaSymbolProps) {
       {props.noteText && (
         <Text
           // The anchor (feed wire) sits half a column from the body's left edge.
-          x={DOMOTICA_HORIZONTAL_COLUMN_WIDTH / 2 + noteOffset.x}
+          x={DOMOTICA_HORIZONTAL_COLUMN_WIDTH / 2 - inset + noteOffset.x}
           y={height / 2 + DOMOTICA_HORIZONTAL_FEED_LEAD + noteOffset.y}
           text={props.noteText}
           wrap="none"
+          // A nested module's note stays within its own columns, so it never runs into a sibling's wire.
+          {...(inset ? { width: width + 2 * inset - 8, ellipsis: true } : {})}
           fontSize={DOMOTICA_NOTE_FONT_SIZE}
           lineHeight={DOMOTICA_NOTE_LINE_HEIGHT / DOMOTICA_NOTE_FONT_SIZE}
           fontFamily={props.fontFamily}
@@ -216,12 +224,10 @@ export function HorizontalDomoticaSymbol(props: HorizontalDomoticaSymbolProps) {
             onDragMove={(event) => {
               event.cancelBubble = true
               const handleCenter = event.target.x() + RESIZE_HANDLE_HIT_WIDTH / 2
-              const requestedWidth = handleCenter - RESIZE_OUTLINE_PADDING
-              const next = clampDomoticaEndpointCount(
-                requestedWidth / DOMOTICA_HORIZONTAL_COLUMN_WIDTH
-              )
+              const requestedWidth = handleCenter - RESIZE_OUTLINE_PADDING + 2 * inset
+              const next = clampDomoticaEndpointCount(getHorizontalDomoticaCountForWidth(requestedWidth, columns))
               setPreviewCount(next)
-              const snapped = getHorizontalDomoticaBodyWidth(next)
+              const snapped = getHorizontalDomoticaBodyWidth(next, columns) - 2 * inset
               event.target.x(snapped + RESIZE_OUTLINE_PADDING - RESIZE_HANDLE_HIT_WIDTH / 2)
               event.target.y(-height / 2)
             }}

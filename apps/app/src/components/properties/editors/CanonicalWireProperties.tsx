@@ -35,6 +35,7 @@ export function CanonicalWireProperties({
   sharedGeometry,
   sharedGeometryAnchors,
   conductorMarksOnBranch = false,
+  inheritRouteAndTube = true,
 }: {
   anchor: string
   cable: CableSpec
@@ -44,6 +45,8 @@ export function CanonicalWireProperties({
   domain?: 'AC' | 'DC'
   /** The selected piece is a stem's branch, whose conductor marks toggle apart from the stem. */
   conductorMarksOnBranch?: boolean
+  /** Domotica output route/tube settings belong to that specific output wire. */
+  inheritRouteAndTube?: boolean
 }) {
   const { t } = useTranslation()
   const project = useProjectStore((s) => s.currentProject)
@@ -117,7 +120,8 @@ export function CanonicalWireProperties({
   if (run) state.showConductorMarks = run.labels?.[marksKey]
   if (!isRailEdge && inherited) {
     state.cable = { ...state.cable, fireClass: inherited.fireClass ?? state.cable.fireClass }
-    Object.assign(state, fromWireRunRoute(inherited.route), { inTube: inherited.inTube })
+    if (inheritRouteAndTube)
+      Object.assign(state, fromWireRunRoute(inherited.route), { inTube: inherited.inTube })
   }
   const onChange = (value: Partial<WireRouteFormState>) => {
     const changes: WireRunChanges =

@@ -505,7 +505,7 @@ function validateProjectSnapshot(
   const jurisdiction = getValidationJurisdiction(
     getProjectElectricalInstallation(project)?.address.country
   )
-  if (jurisdiction !== 'BE') {
+  if (jurisdiction !== 'BE' && !options.packs?.some((pack) => pack.jurisdiction === jurisdiction)) {
     const scopes = enumerateScopes(project)
     for (const pack of options.packs ?? []) {
       for (const scope of scopes) {

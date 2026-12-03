@@ -93,7 +93,13 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
       try {
         applied = applyCommandBatch(before, parsed, prepared?.env ?? commandEnv())
       } catch (error) {
-        reportCommandCrash(error, options?.label)
+        const failedIndex = error instanceof CommandError ? error.details?.index : undefined
+        const failed = failedIndex == null ? undefined : parsed[failedIndex]
+        reportCommandCrash(
+          error,
+          options?.label,
+          failed ? { id: failed.command.id, input: failed.input } : undefined,
+        )
         throw error
       }
       const { project: next, results, events } = applied

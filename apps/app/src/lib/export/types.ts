@@ -28,7 +28,11 @@ export interface ExportOptions {
   includeSitplan: boolean
   /** Merge multi-panel sitplan exports into one page per floor. */
   mergePlanPages: boolean
+  /** Split floors that would print symbols unreadably small into an overview plus detail pages. Defaults to true. */
+  splitLargePlans?: boolean
   includeInstallDates: boolean
+  /** Dev only (`import.meta.env.DEV`): draw colored packing overlays on one-wire vector pages. Always false in production. */
+  packingDebug?: boolean
   /** Paper format of the one-wire pages. Other page types stay A4. Defaults to A4. */
   eendraadPaperSize?: ExportPaperSize
   /** Include the effective installer signature in PDF info blocks. */
@@ -62,7 +66,9 @@ export function normalizeExportOptions(
     includePanel,
     includeSitplan,
     mergePlanPages,
+    splitLargePlans: options.splitLargePlans !== false,
     includeInstallDates: options.includeInstallDates ?? false,
+    packingDebug: import.meta.env.DEV && options.packingDebug === true,
     eendraadPaperSize: options.eendraadPaperSize === 'A3' ? 'A3' : 'A4',
     includeSignature: options.includeSignature ?? true,
     includeDocuments: options.includeDocuments === true,
@@ -99,6 +105,52 @@ export interface EendraadSliceExportMeta {
   mainBusY: number
   /** Approved export-only top position; painted regions may pass beside the info box. */
   schematicTopMm?: number
+  /** Share of the usual info-box size, decided once per dense board; the page draws exactly this. */
+  infoBlockScale?: number
+  /** Circuit notes placed differently on this page only (anchor in scene px, wrapped text), to clear the title or the top edge. */
+  notePlacements?: EendraadNotePlacement[]
+  /** The supply feed label drawn on two lines on every page of this board. */
+  feedLabelLines?: [string, string]
+  /** Dev only: what packing worked from on this page, drawn as colored overlays. */
+  packingDebug?: EendraadPackingDebug
+}
+
+interface DebugRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** Dev-only description of how one page of a compact-packed board was packed (scene px). */
+export interface EendraadPackingDebug {
+  header: string
+  paperSize: ExportPaperSize
+  /** Page margin this page was laid out with, in mm. */
+  marginMm: number
+  title: string
+  infoWidth?: number
+  infoHeight?: number
+  infoScale: number
+  /** This page's core range and the overlap rendered on both sides. */
+  core: DebugRect
+  overlapPx: number
+  /** Merged paint of the packing model, roughly one rectangle per circuit. */
+  regions: DebugRect[]
+  /** Everything drawn on this page (real ink, notes, feed label) in scene px, clipped to the page's core range. */
+  content: DebugRect[]
+  notes: Array<{ rect: DebugRect; tag: string; from?: { x: number; y: number; toX: number; toY: number } }>
+  feedLabel?: { rect: DebugRect; wrapped: boolean }
+}
+
+/** A vertical circuit note moved, re-wrapped, or both, by export packing. */
+export interface EendraadNotePlacement {
+  circuitId: string
+  /** Note anchor in scene px: column centre, and the end of the text. */
+  x: number
+  y: number
+  /** Note text with explicit line breaks. */
+  text: string
 }
 
 /**
@@ -113,6 +165,8 @@ export interface ExportScene {
   bounds: SceneBounds // Must match rootNode coordinate space
   preferredOrientation?: 'portrait' | 'landscape'
   metadata?: Record<string, string>
+  /** Page margin of this page in mm; absent means the usual PAGE_MARGIN. Decided per page by `resolvePageMarginMm`. */
+  pageMarginMm?: number
   /** Set for eendraad slice exports: fixed scale and main-bus Y for alignment. */
   eendraadSlice?: EendraadSliceExportMeta
   /**
@@ -143,6 +197,11 @@ export interface ExportPage {
   scene: ExportScene
   pageSize: ExportPaperSize
   orientation: 'portrait' | 'landscape'
+}
+
+/** A page whose scene will be created during export. */
+export type PlannedExportPage = Omit<ExportPage, 'scene'> & {
+  scene: Pick<ExportScene, 'id' | 'kind' | 'metadata'>
 }
 
 /**

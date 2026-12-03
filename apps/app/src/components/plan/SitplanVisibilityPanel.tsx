@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useCallback, useEffect, useMemo, useRef, useId, useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { useCallback, useMemo, useRef, useId } from 'react'
+import { EyeOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore, type ProjectState } from '@/stores/projectStore'
@@ -9,10 +9,11 @@ import { runProjectCommand } from '@/stores/liveProjectCommandSession'
 import { useThemeColors } from '@/lib/theme/hooks'
 import CustomDropdown from '@/components/common/CustomDropdown'
 import {
-  MIN_SYMBOL_SIZE_CM,
-  MAX_SYMBOL_SIZE_CM,
+  MIN_SYMBOL_SCALE,
+  MAX_SYMBOL_SCALE,
   DEFAULT_SYMBOL_SIZE_CM,
 } from '@/constants/planConstants'
+import { resolveSitplanSymbolScale } from '@/lib/plan/sitplanSymbolMetrics'
 import type { PlanVisibilityState } from '@/types/ui'
 import type { PlanWiringVisibility } from '@/types/schema'
 import { resolvePlanWiringVisibility } from '@/lib/plan/planWiring'
@@ -23,9 +24,11 @@ import { clamp } from '@/lib/geometry'
 import { openHiddenSituationPlanDialogForFloor } from '@/components/plan/openHiddenSituationPlanDialog'
 import { isCableRoutesEnabled } from '@/lib/cableRouting/availability'
 import { PlanWireStyleButtons } from '@/components/cableRouting/PlanWireStyleButtons'
-import { planCategoryColor } from '@/lib/plan/planColors'
+import { planCategoryColor, planWireColors } from '@/lib/plan/planColors'
 import { PLAN_WIRE_CATEGORIES } from '@/lib/cableRouting/planWireCategoryVisibility'
 import { isVirtualPanel } from '@/lib/supplyTaps/virtualPanel'
+import { VisibilityEyeButton, VisibilityTile } from '@/components/plan/SitplanVisibilityControls'
+import { SYMBOL_CATEGORY_ICONS, WIRE_CATEGORY_ICONS } from '@/components/plan/sitplanVisibilityIcons'
 
 import {
   getSymbolCategory,
@@ -58,56 +61,6 @@ function EyeIcon({
       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
-  )
-}
-
-function VisibilitySection({
-  label,
-  checked,
-  onChange,
-  disabled = false,
-  children,
-}: {
-  label: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-  disabled?: boolean
-  children: ReactNode
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const contentId = useId()
-  return (
-    <div className="mt-2 rounded-md border border-gray-200 dark:border-gray-700">
-      <div className="flex items-center gap-2 px-2.5 text-gray-800 dark:text-gray-200">
-        <input
-          type="checkbox"
-          aria-label={label}
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => {
-            onChange(event.target.checked)
-            setExpanded(event.target.checked)
-          }}
-          className="shrink-0 rounded border-gray-400"
-        />
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={contentId}
-          onClick={() => setExpanded((value) => !value)}
-          className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500"
-        >
-          <span>{label}</span>
-          <ChevronDown
-            className={`h-4 w-4 text-gray-500 transition-transform ${expanded ? 'rotate-180' : ''}`}
-            aria-hidden="true"
-          />
-        </button>
-      </div>
-      <div id={contentId} hidden={!expanded} className="px-2.5 pb-2">
-        {children}
-      </div>
-    </div>
   )
 }
 
@@ -175,7 +128,6 @@ export default function SitplanVisibilityPanel({
     [readOnly]
   )
 
-  const masterCheckRef = useRef<HTMLInputElement>(null)
   const colors = useThemeColors()
   const isDark = theme.mode === 'dark'
 
@@ -190,8 +142,7 @@ export default function SitplanVisibilityPanel({
     [activeFloorId, currentProject, getFloorById]
   )
   const groundPlanOpacity = activeFloor?.planImageOpacity ?? planVisibility.groundPlansOpacity
-  const symbolSizeCm =
-    activeFloor?.sitplanSymbolSizeCm ?? planVisibility.symbolSizeCm ?? DEFAULT_SYMBOL_SIZE_CM
+  const symbolScale = clamp(resolveSitplanSymbolScale(activeFloor), MIN_SYMBOL_SCALE, MAX_SYMBOL_SCALE)
 
   /** Keep endpoint hover links and add the physical placements of other symbol owners. */
   const hoverByCategory = useMemo(() => {
@@ -265,44 +216,24 @@ export default function SitplanVisibilityPanel({
       setPlanWiringVisibility(
         useWireToolVisibility
           ? { wireToolWiresVisible: on, wireToolCategoriesVisible: {} }
-          : { wiresVisible: on, lightingVisible: on, socketsVisible: on, otherVisible: on }
+          : {
+              wiresVisible: on,
+              lightingVisible: on,
+              socketsVisible: on,
+              otherVisible: on,
+              ...(isCableRoutesEnabled()
+                ? { homeRunsVisible: on, branchFeedsVisible: on, supplyVisible: on }
+                : {}),
+            }
       )
     },
     [setPlanVisibility, setPlanWiringVisibility, useWireToolVisibility]
   )
 
-  const allChecked =
-    planVisibility.allVisible &&
-    planVisibility.groundPlansVisible &&
-    planVisibility.labelsVisible &&
-    planVisibility.symbolsVisible &&
-    wiresVisible
-
-  const someChecked =
-    planVisibility.groundPlansVisible ||
-    planVisibility.labelsVisible ||
-    planVisibility.symbolsVisible ||
-    wiresVisible
-
-  useEffect(() => {
-    const el = masterCheckRef.current
-    if (!el) return
-    el.indeterminate = !allChecked && someChecked
-  }, [allChecked, someChecked])
-
-  const handleMasterChange = () => {
-    const next = !allChecked
-    setAll(next)
-    if (!next) {
-      setPlanVisibility({ groundPlansOpacity: 100 })
-      if (!readOnly && activeFloorId) {
-        runProjectCommand('plan.transformBackground', { floorId: activeFloorId, opacity: 100 })
-      }
-    }
-  }
 
   const symbolsDisabled = !planVisibility.symbolsVisible
   const wiresDisabled = !wiresVisible
+  const colorCoded = planWiringVisibility.colorCoded === true
   // Reuse same labels as symbol library categories / symbol names
   const subSymbolKeys: { key: SitplanSymbolCategory; labelKey: string }[] = [
     { key: 'sockets', labelKey: 'symbols.categories.outlets' },
@@ -316,10 +247,93 @@ export default function SitplanVisibilityPanel({
     { key: 'other', labelKey: 'wireLegend.other' },
   ]
 
+  const wireColorByCategory = planWireColors(planWiringVisibility.symbolColors)
+  const wireItems: {
+    key: string
+    label: string
+    icon: string
+    color: string
+    checked: boolean
+    onChange: (checked: boolean) => void
+  }[] = useWireToolVisibility
+    ? PLAN_WIRE_CATEGORIES.map((category) => ({
+        key: category,
+        label: t(`wireLegend.${category}`),
+        icon: WIRE_CATEGORY_ICONS[category],
+        color: wireColorByCategory[category],
+        checked: planWiringVisibility.wireToolCategoriesVisible?.[category] !== false,
+        onChange: (checked: boolean) =>
+          setPlanWiringVisibility({
+            wireToolCategoriesVisible: {
+              ...planWiringVisibility.wireToolCategoriesVisible,
+              [category]: checked,
+            },
+          }),
+      }))
+    : [
+        {
+          key: 'lightingVisible' as const,
+          label: t('sitplanVisibility.wiresLighting'),
+          icon: WIRE_CATEGORY_ICONS.lighting,
+          color: wireColorByCategory.lighting,
+        },
+        {
+          key: 'socketsVisible' as const,
+          label: t('sitplanVisibility.wiresSockets'),
+          icon: WIRE_CATEGORY_ICONS.sockets,
+          color: wireColorByCategory.sockets,
+        },
+        {
+          key: 'otherVisible' as const,
+          label: t('sitplanVisibility.wiresOther'),
+          icon: WIRE_CATEGORY_ICONS.other,
+          color: wireColorByCategory.other,
+        },
+        ...(isCableRoutesEnabled()
+          ? [
+              {
+                key: 'homeRunsVisible' as const,
+                label: t('sitplanVisibility.wiresHomeRuns', 'From board'),
+                icon: WIRE_CATEGORY_ICONS.feeders,
+                color: wireColorByCategory.feeders,
+              },
+              {
+                key: 'branchFeedsVisible' as const,
+                label: t('sitplanVisibility.wiresBranchFeeds', 'Between branches'),
+                icon: '/symbols/junction/junction_box.svg',
+                color: wireColorByCategory.other,
+              },
+              {
+                key: 'supplyVisible' as const,
+                label: t('sitplanVisibility.wiresSupply', 'Supply and earthing'),
+                icon: WIRE_CATEGORY_ICONS.supply,
+                color: wireColorByCategory.supply,
+              },
+            ]
+          : []),
+      ].map((item) => ({
+        key: item.key,
+        label: item.label,
+        icon: item.icon,
+        color: item.color,
+        checked:
+          item.key === 'supplyVisible'
+            ? planWiringVisibility.supplyVisible !== false
+            : Boolean(planWiringVisibility[item.key]),
+        onChange: (checked: boolean) => setPlanWiringVisibility({ [item.key]: checked }),
+      }))
+
+  const anythingHidden =
+    !planVisibility.groundPlansVisible ||
+    !planVisibility.symbolsVisible ||
+    !wiresVisible ||
+    subSymbolKeys.some(({ key }) => planVisibility[SITPLAN_CATEGORY_VISIBILITY_KEYS[key]] === false) ||
+    wireItems.some((item) => !item.checked)
+
   const bg = isDark ? 'bg-gray-800 border-gray-600' : 'bg-white border-gray-200'
   const text = isDark ? 'text-gray-200' : 'text-gray-800'
   const muted = isDark ? 'text-gray-400' : 'text-gray-500'
-  const hoverBg = isDark ? 'hover:bg-gray-700' : 'hover:bg-gray-100'
+  const divider = 'border-t border-gray-200 dark:border-gray-700'
 
   const panels = useMemo(
     () => (currentProject ? selectProjectElectricalPanels(currentProject) : []),
@@ -351,316 +365,215 @@ export default function SitplanVisibilityPanel({
 
   return (
     <div
-      className={`flex flex-col rounded-md border shadow-lg ${bg}`}
+      className={`flex w-[280px] max-w-full flex-col rounded-md border shadow-lg ${bg}`}
       role="region"
       aria-label={t('sitplanVisibility.title')}
     >
-      <div
-        className={`flex items-center gap-2 px-3 py-2 border-b border-gray-200 dark:border-gray-600 ${text}`}
-      >
+      <div className={`flex items-center gap-2 px-3 py-2 ${text}`}>
         <EyeIcon colors={colors} />
-        <span className="text-sm font-medium">{t('sitplanVisibility.title')}</span>
+        <span className="flex-1 text-sm font-medium">{t('sitplanVisibility.title')}</span>
+        {anythingHidden && (
+          <button
+            type="button"
+            disabled={readOnly}
+            onClick={() => setAll(true)}
+            className="text-xs font-medium text-sky-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 disabled:opacity-50 dark:text-sky-300"
+          >
+            {t('sitplanVisibility.showAll')}
+          </button>
+        )}
       </div>
 
-      <div id="sitplan-visibility-content" className="w-[260px] max-w-full px-3 pb-3 pt-2">
+      <div id="sitplan-visibility-content" className="space-y-3 px-3 pb-3">
         <button
           type="button"
-          disabled={readOnly || hiddenItemCount === 0}
-          onClick={() => {
-            if (!activeFloorId) return
-            openHiddenSituationPlanDialogForFloor(
-              activeFloorId,
-              t,
-              t('hiddenItemsDialog.manageHidden', 'Manage hidden')
-            )
-          }}
-          className="mb-2 flex w-full items-center justify-between rounded-md border border-gray-300 px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+          aria-label={t('sitplanVisibility.colors')}
+          aria-pressed={colorCoded}
+          disabled={readOnly}
+          onClick={() => runProjectCommand('plan.setColors', { enabled: !colorCoded })}
+          className={`flex h-8 w-full items-center justify-center gap-2 rounded-md border text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 disabled:cursor-default disabled:opacity-50 ${
+            colorCoded
+              ? 'border-sky-400 bg-sky-100 text-sky-800 dark:border-sky-600 dark:bg-sky-900/50 dark:text-sky-100'
+              : 'border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700'
+          }`}
         >
-          <span>{t('hiddenItemsDialog.manageHidden', 'Manage hidden')}</span>
-          <span className="text-xs text-gray-500 dark:text-gray-400">{hiddenItemCount}</span>
+          <span className="flex gap-0.5" aria-hidden="true">
+            {(['sockets', 'lights', 'fixedAppliances', 'energyConversion'] as const).map((key) => (
+              <span
+                key={key}
+                className={`h-2 w-2 rounded-full ${colorCoded ? '' : 'bg-gray-400 dark:bg-gray-500'}`}
+                style={
+                  colorCoded
+                    ? { backgroundColor: planCategoryColor(key, planWiringVisibility.symbolColors) }
+                    : undefined
+                }
+              />
+            ))}
+          </span>
+          {t('sitplanVisibility.colors')}
         </button>
 
-        {/* Master checkbox */}
-        <label className={`flex items-center gap-2 py-1.5 ${text} cursor-pointer`}>
+        {/* Ground plan */}
+        <div className={`flex items-center gap-2 pt-3 ${divider} ${text}`}>
+          <span className="w-[84px] shrink-0 text-sm font-medium">
+            {t('sitplanVisibility.groundPlans')}
+          </span>
           <input
-            ref={masterCheckRef}
-            type="checkbox"
-            checked={allChecked}
-            onChange={handleMasterChange}
-            className="rounded border-gray-400"
+            type="range"
+            min="0"
+            max="100"
+            value={groundPlanOpacity}
+            aria-label={t('sitplanVisibility.opacity')}
+            disabled={!planVisibility.groundPlansVisible}
+            onChange={(e) => {
+              const value = Number(e.target.value)
+              setPlanVisibility({ groundPlansOpacity: value })
+              if (!readOnly && activeFloorId) {
+                runProjectCommand(
+                  'plan.transformBackground',
+                  { floorId: activeFloorId, opacity: value },
+                  { historyGroup: `plan-background-opacity:${activeFloorId}` }
+                )
+              }
+            }}
+            className="h-1.5 min-w-0 flex-1 appearance-none rounded bg-gray-300 dark:bg-gray-600"
           />
-          <span className="text-sm">{t('sitplanVisibility.showAll')}</span>
-        </label>
-
-        {/* Ground Plans */}
-        <label className={`flex items-center gap-2 py-1.5 ${text} cursor-pointer`}>
-          <input
-            type="checkbox"
+          <span className={`w-8 shrink-0 text-right text-xs ${muted}`}>{groundPlanOpacity}%</span>
+          <VisibilityEyeButton
+            label={t('sitplanVisibility.groundPlans')}
             checked={planVisibility.groundPlansVisible}
-            onChange={(e) => setPlanVisibility({ groundPlansVisible: e.target.checked })}
-            className="rounded border-gray-400"
+            onChange={(checked) => setPlanVisibility({ groundPlansVisible: checked })}
           />
-          <span className="text-sm">{t('sitplanVisibility.groundPlans')}</span>
-        </label>
-        <div className="pl-6 py-1">
+        </div>
+
+        {/* Symbols (their labels follow them) */}
+        <div className={`pt-3 ${divider} ${text}`}>
           <div className="flex items-center gap-2">
-            <span className={`text-xs ${muted}`}>{t('sitplanVisibility.opacity')}</span>
+            <span className="w-[84px] shrink-0 text-sm font-medium">
+              {t('sitplanVisibility.symbols')}
+            </span>
             <input
               type="range"
-              min="0"
-              max="100"
-              value={groundPlanOpacity}
+              min={MIN_SYMBOL_SCALE}
+              max={MAX_SYMBOL_SCALE}
+              step={0.05}
+              value={symbolScale}
               onChange={(e) => {
                 const value = Number(e.target.value)
-                setPlanVisibility({ groundPlansOpacity: value })
                 if (!readOnly && activeFloorId) {
                   runProjectCommand(
-                    'plan.transformBackground',
-                    { floorId: activeFloorId, opacity: value },
+                    'plan.setSymbolSize',
+                    { floorId: activeFloorId, scale: value },
                     {
-                      historyGroup: `plan-background-opacity:${activeFloorId}`,
+                      label: 'change plan symbol size',
+                      historyGroup: `plan-symbol-size:${activeFloorId}`,
                     }
                   )
                 }
               }}
-              className="flex-1 h-1.5 rounded appearance-none bg-gray-300 dark:bg-gray-600"
+              className="h-1.5 min-w-0 flex-1 appearance-none rounded bg-gray-300 dark:bg-gray-600"
+              aria-label={t('sitplanVisibility.symbolSize')}
+              title={t('sitplanVisibility.symbolSize')}
+              disabled={symbolsDisabled}
             />
-            <span className={`text-xs w-8 ${muted}`}>{groundPlanOpacity}%</span>
-          </div>
-        </div>
-
-        {/* Labels */}
-        <label className={`flex items-center gap-2 py-1.5 ${text} cursor-pointer`}>
-          <input
-            type="checkbox"
-            checked={planVisibility.labelsVisible}
-            onChange={(e) => setPlanVisibility({ labelsVisible: e.target.checked })}
-            className="rounded border-gray-400"
-          />
-          <span className="text-sm">{t('sitplanVisibility.labels')}</span>
-        </label>
-
-        <VisibilitySection
-          label={t('sitplanVisibility.symbols')}
-          checked={planVisibility.symbolsVisible}
-          onChange={(checked) => setPlanVisibility({ symbolsVisible: checked })}
-        >
-          <div className="px-1 py-1">
-            <div className="flex items-center gap-2">
-              <span className={`shrink-0 whitespace-nowrap text-xs ${muted}`}>
-                {t('sitplanVisibility.symbolSize')}
-              </span>
-              <input
-                type="range"
-                min={MIN_SYMBOL_SIZE_CM}
-                max={MAX_SYMBOL_SIZE_CM}
-                value={clamp(symbolSizeCm, MIN_SYMBOL_SIZE_CM, MAX_SYMBOL_SIZE_CM)}
-                onChange={(e) => {
-                  const value = Number(e.target.value)
-                  setPlanVisibility({ symbolSizeCm: value })
-                  if (!readOnly && activeFloorId) {
-                    runProjectCommand(
-                      'plan.setSymbolSize',
-                      { floorId: activeFloorId, sizeCm: value },
-                      {
-                        label: 'change plan symbol size',
-                        historyGroup: `plan-symbol-size:${activeFloorId}`,
-                      }
-                    )
-                  }
-                }}
-                className="min-w-0 flex-1 h-1.5 rounded appearance-none bg-gray-300 dark:bg-gray-600"
-                aria-label={t('sitplanVisibility.symbolSize')}
-                disabled={symbolsDisabled}
-              />
-              <span className={`w-10 shrink-0 whitespace-nowrap text-xs ${muted}`}>
-                {clamp(symbolSizeCm, MIN_SYMBOL_SIZE_CM, MAX_SYMBOL_SIZE_CM)} cm
-              </span>
-            </div>
-          </div>
-
-          <div className="flex justify-end px-1 pb-1 pt-1">
-            <button
-              type="button"
-              aria-label={t('sitplanVisibility.colors')}
-              aria-pressed={planWiringVisibility.colorCoded === true}
-              disabled={readOnly}
-              onClick={() =>
-                runProjectCommand('plan.setColors', {
-                  enabled: planWiringVisibility.colorCoded !== true,
-                })
+            <span className={`w-8 shrink-0 text-right text-xs ${muted}`}>
+              {Math.round(symbolScale * 100)}%
+            </span>
+            <VisibilityEyeButton
+              label={t('sitplanVisibility.symbols')}
+              checked={planVisibility.symbolsVisible}
+              onChange={(checked) =>
+                setPlanVisibility({ symbolsVisible: checked, labelsVisible: checked })
               }
-              className={`inline-flex h-7 items-center gap-1.5 rounded border px-2 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 disabled:cursor-default disabled:opacity-50 ${
-                planWiringVisibility.colorCoded
-                  ? 'border-sky-400 bg-sky-100 text-sky-800 dark:border-sky-600 dark:bg-sky-900/50 dark:text-sky-100'
-                  : 'border-gray-300 bg-gray-50 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
-              }`}
-            >
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M12 3a9 9 0 1 0 0 18h1a2.3 2.3 0 0 0 1.6-3.9 1.3 1.3 0 0 1 .9-2.2H18a3 3 0 0 0 3-3 9 9 0 0 0-9-8.9Z"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                />
-                <circle cx="7.5" cy="10" r="1.5" fill="#38bdf8" />
-                <circle cx="10.5" cy="6.5" r="1.5" fill="#4ade80" />
-                <circle cx="15" cy="7" r="1.5" fill="#fbbf24" />
-                <circle cx="17.5" cy="10.5" r="1.5" fill="#f87171" />
-              </svg>
-              {t('sitplanVisibility.colors')}
-            </button>
+            />
           </div>
-
-          {/* Symbol sub-items */}
           <div
-            className="pl-4 space-y-0.5"
+            className="mt-2 grid grid-cols-5 gap-1.5"
             role="group"
             aria-label={t('sitplanVisibility.symbols')}
           >
-            {subSymbolKeys.map(({ key, labelKey }) => (
-              <div
-                key={key}
-                onMouseEnter={() => handleHoverCategory(key)}
-                onMouseLeave={() => handleHoverCategory(null)}
-                className={`flex items-center gap-2 py-1 px-2 -mx-2 rounded cursor-pointer ${hoverBg} ${
-                  symbolsDisabled ? 'opacity-50 pointer-events-none' : ''
-                } ${text}`}
-              >
-                <label className="flex flex-1 items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={planVisibility[SITPLAN_CATEGORY_VISIBILITY_KEYS[key]] !== false}
-                    disabled={symbolsDisabled}
-                    onChange={(event) =>
-                      setPlanVisibility({
-                        [SITPLAN_CATEGORY_VISIBILITY_KEYS[key]]: event.target.checked,
-                      })
-                    }
-                    className="rounded border-gray-400"
-                  />
-                  <span className="text-sm">{t(labelKey)}</span>
-                </label>
-                <input
-                  type="color"
-                  value={planCategoryColor(key, planWiringVisibility.symbolColors)}
-                  aria-label={t('sitplanVisibility.symbolColor', { category: t(labelKey) })}
-                  title={t('sitplanVisibility.symbolColor', { category: t(labelKey) })}
-                  disabled={readOnly || symbolsDisabled || planWiringVisibility.colorCoded !== true}
-                  onFocus={() => {
-                    pickerGesture.current += 1
-                  }}
-                  onChange={(event) =>
+            {subSymbolKeys.map(({ key, labelKey }) => {
+              const color = colorCoded
+                ? planCategoryColor(key, planWiringVisibility.symbolColors)
+                : undefined
+              return (
+                <VisibilityTile
+                  key={key}
+                  label={t(labelKey)}
+                  icon={SYMBOL_CATEGORY_ICONS[key]}
+                  checked={planVisibility[SITPLAN_CATEGORY_VISIBILITY_KEYS[key]] !== false}
+                  disabled={symbolsDisabled}
+                  color={color}
+                  pickerLabel={t('sitplanVisibility.symbolColor', { category: t(labelKey) })}
+                  pickerDisabled={readOnly}
+                  onChange={(checked) =>
+                    setPlanVisibility({ [SITPLAN_CATEGORY_VISIBILITY_KEYS[key]]: checked })
+                  }
+                  onPickColor={(value) =>
                     runProjectCommand(
                       'plan.setColors',
-                      { colors: { [key]: event.target.value } },
-                      {
-                        historyGroup: `${pickerId}:${key}:${pickerGesture.current}`,
-                      }
+                      { colors: { [key]: value } },
+                      { historyGroup: `${pickerId}:${key}:${pickerGesture.current}` }
                     )
                   }
-                  className="ml-auto h-6 w-7 shrink-0 cursor-pointer rounded border border-gray-300 bg-transparent p-0.5 disabled:cursor-default disabled:opacity-35 disabled:grayscale dark:border-gray-600"
+                  onPickerFocus={() => {
+                    pickerGesture.current += 1
+                  }}
+                  onHover={(hovering) => handleHoverCategory(hovering ? key : null)}
                 />
-              </div>
-            ))}
+              )
+            })}
           </div>
-        </VisibilitySection>
-        <VisibilitySection
-          label={t('sitplanVisibility.wires')}
-          checked={wiresVisible}
-          disabled={readOnly}
-          onChange={(checked) =>
-            setPlanWiringVisibility(
-              useWireToolVisibility ? { wireToolWiresVisible: checked } : { wiresVisible: checked }
-            )
-          }
-        >
-          <div className="pl-4 space-y-0.5" role="group" aria-label={t('sitplanVisibility.wires')}>
-            {useWireToolVisibility
-              ? PLAN_WIRE_CATEGORIES.map((category) => (
-                  <label
-                    key={category}
-                    className={`flex items-center gap-2 py-1 px-2 -mx-2 rounded ${readOnly ? '' : `cursor-pointer ${hoverBg}`} ${wiresDisabled ? 'opacity-50' : ''} ${text}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={planWiringVisibility.wireToolCategoriesVisible?.[category] !== false}
-                      disabled={readOnly || wiresDisabled}
-                      onChange={(e) =>
-                        setPlanWiringVisibility({
-                          wireToolCategoriesVisible: {
-                            ...planWiringVisibility.wireToolCategoriesVisible,
-                            [category]: e.target.checked,
-                          },
-                        })
-                      }
-                      className="rounded border-gray-400"
-                    />
-                    <span className="text-sm">{t(`wireLegend.${category}`)}</span>
-                  </label>
-                ))
-              : [
-                  {
-                    key: 'lightingVisible' as const,
-                    label: t('sitplanVisibility.wiresLighting'),
-                  },
-                  {
-                    key: 'socketsVisible' as const,
-                    label: t('sitplanVisibility.wiresSockets'),
-                  },
-                  {
-                    key: 'otherVisible' as const,
-                    label: t('sitplanVisibility.wiresOther'),
-                  },
-                  ...(isCableRoutesEnabled()
-                    ? [
-                        {
-                          key: 'homeRunsVisible' as const,
-                          label: t('sitplanVisibility.wiresHomeRuns', 'From board'),
-                        },
-                        {
-                          key: 'branchFeedsVisible' as const,
-                          label: t('sitplanVisibility.wiresBranchFeeds', 'Between branches'),
-                        },
-                        {
-                          key: 'supplyVisible' as const,
-                          label: t('sitplanVisibility.wiresSupply', 'Supply and earthing'),
-                        },
-                      ]
-                    : []),
-                ].map((item) => (
-                  <label
-                    key={item.key}
-                    className={`flex items-center gap-2 py-1 px-2 -mx-2 rounded ${readOnly ? '' : `cursor-pointer ${hoverBg}`} ${
-                      wiresDisabled ? 'opacity-50 pointer-events-none' : ''
-                    } ${text}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={
-                        item.key === 'supplyVisible'
-                          ? planWiringVisibility.supplyVisible !== false
-                          : planWiringVisibility[item.key]
-                      }
-                      disabled={readOnly || wiresDisabled}
-                      onChange={(e) => setPlanWiringVisibility({ [item.key]: e.target.checked })}
-                      className="rounded border-gray-400"
-                    />
-                    <span className="text-sm">{item.label}</span>
-                  </label>
-                ))}
-          </div>
-          <div className={`mt-2 pl-6 ${wiresDisabled ? 'opacity-50 pointer-events-none' : ''}`}>
-            <div className={`mb-1 text-xs ${muted}`}>{t('sitplanVisibility.wireStyle')}</div>
-            <PlanWireStyleButtons
-              value={planWiringVisibility.defaultStyle}
-              disabled={readOnly || wiresDisabled}
-              onChange={(style) => setPlanWiringVisibility({ defaultStyle: style })}
+        </div>
+
+        {/* Wiring */}
+        <div className={`pt-3 ${divider} ${text}`}>
+          <div className="flex items-center gap-2">
+            <span className="flex-1 text-sm font-medium">{t('sitplanVisibility.wires')}</span>
+            <div className={wiresDisabled ? 'pointer-events-none opacity-50' : ''}>
+              <PlanWireStyleButtons
+                iconOnly
+                value={planWiringVisibility.defaultStyle}
+                disabled={readOnly || wiresDisabled}
+                onChange={(style) => setPlanWiringVisibility({ defaultStyle: style })}
+              />
+            </div>
+            <VisibilityEyeButton
+              label={t('sitplanVisibility.wires')}
+              checked={wiresVisible}
+              disabled={readOnly}
+              onChange={(checked) =>
+                setPlanWiringVisibility(
+                  useWireToolVisibility
+                    ? { wireToolWiresVisible: checked }
+                    : { wiresVisible: checked }
+                )
+              }
             />
           </div>
-        </VisibilitySection>
+          <div
+            className="mt-2 grid grid-cols-5 gap-1.5"
+            role="group"
+            aria-label={t('sitplanVisibility.wires')}
+          >
+            {wireItems.map((item) => (
+              <VisibilityTile
+                key={item.key}
+                label={item.label}
+                icon={item.icon}
+                checked={item.checked}
+                disabled={readOnly || wiresDisabled}
+                color={colorCoded ? item.color : undefined}
+                wire
+                onChange={item.onChange}
+              />
+            ))}
+          </div>
+        </div>
       </div>
+
       {/* Panel filter (previously in PlanCanvas top bar) */}
-      <div className="px-3 pb-3 pt-2 border-t border-gray-200 dark:border-gray-700 space-y-2">
+      <div className={`space-y-2 px-3 pb-3 pt-3 ${divider}`}>
         <div className="flex items-center justify-between">
           <span className={`text-xs font-medium ${text}`}>{t('panelFilter.title')}</span>
         </div>
@@ -688,6 +601,30 @@ export default function SitplanVisibilityPanel({
           </label>
         )}
       </div>
+
+      {hiddenItemCount > 0 && (
+        <div className="px-3 pb-3">
+          <button
+            type="button"
+            disabled={readOnly}
+            onClick={() => {
+              if (!activeFloorId) return
+              openHiddenSituationPlanDialogForFloor(
+                activeFloorId,
+                t,
+                t('hiddenItemsDialog.manageHidden', 'Manage hidden')
+              )
+            }}
+            className="flex h-8 w-full items-center gap-2 rounded-md border border-sky-400 bg-sky-50 px-2.5 text-left text-xs font-medium text-sky-900 transition-colors hover:bg-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 disabled:cursor-default disabled:opacity-50 dark:border-sky-600 dark:bg-sky-900/40 dark:text-sky-100 dark:hover:bg-sky-900/60"
+          >
+            <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1">{t('hiddenItemsDialog.manageHidden', 'Manage hidden')}</span>
+            <span className="rounded-full bg-sky-200 px-1.5 text-[11px] tabular-nums text-sky-900 dark:bg-sky-800 dark:text-sky-100">
+              {hiddenItemCount}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }

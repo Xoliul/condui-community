@@ -1,3 +1,4 @@
+import { HELP_FRAME_ATTR } from '@/lib/help/helpCanvasParts'
 import { getInfoBlockContent } from '@/lib/infoBlockContent'
 import { LabelPreviewText } from './LabelPreviewText'
 import { useCallback, useDeferredValue, useMemo } from 'react'
@@ -235,7 +236,7 @@ export function PanelFrame({ panelLayout, children, overview = false, coarseHit 
   const titleHeight = Math.max(24, headerLines.length * HEADER_LINE_HEIGHT + 8)
 
   return (
-    <Group name={`panel-${panelLayout.panel.id}`}>
+    <Group name={`panel-${panelLayout.panel.id}`} {...{ [HELP_FRAME_ATTR]: isVirtualSupplyFrame ? 'supply' : 'panel' }}>
       <Group
         name="export-strip-frame"
         onMouseEnter={handleFrameMouseEnter}

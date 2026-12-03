@@ -17,7 +17,7 @@ export const DOMOTICA_CHILD_NOTE_ROW_RESERVE = 23
 export const DOMOTICA_ENDPOINT_OUTPUT_START_Y = 0
 export const DOMOTICA_CONTROL_OUTPUT_Y = 0
 export const DOMOTICA_MIN_ENDPOINT_OUTPUTS = 1
-export const DOMOTICA_MAX_ENDPOINT_OUTPUTS = 20
+export const DOMOTICA_MAX_ENDPOINT_OUTPUTS = 25
 
 // Height of the top control band inside the domotica frame (in eendraad units).
 // A horizontal divider is drawn at this offset from the top edge to separate

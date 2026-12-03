@@ -1669,7 +1669,7 @@ export function cleanupPanelGridSlotsForDevice(
 }
 
 export const DOMOTICA_MIN_OUTPUTS = 1
-export const DOMOTICA_MAX_OUTPUTS = 20
+export const DOMOTICA_MAX_OUTPUTS = 25
 export const DOMOTICA_DEFAULT_SWITCH_TYPE = '1p' as const
 
 export function normalizeDomoticaCount(value: number | undefined, fallback: number): number {

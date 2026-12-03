@@ -1,5 +1,7 @@
 import type { Branch, Circuit, TrunkDevice } from '@/types/schema'
 import { getOneWireBranchRoots } from './oneWireForkProject'
+import { circuitHasRootStems } from '@/lib/wires/riserStems'
+import { getTrunkDeviceStem, getTrunkRowLocations, trunkDeviceFeedsRow } from './trunkDeviceStems'
 
 /**
  * A plain or twilight switch on an ordinary circuit trunk is a field control: like
@@ -66,11 +68,16 @@ function getNumberedLegsByRoot(circuit: PointNumberedCircuit, branchCount: numbe
   if (!legsAfter.size) return result
   const endpoints = new Map((circuit.endpoints ?? []).map((endpoint) => [endpoint.id, endpoint]))
   const trunkControls = (circuit.trunkDevices ?? []).filter(isControlTrunkDevice)
+  // With risers a row is switched by the shared part and by the devices on its own stem, never by those of another stem.
+  const rowLocations = circuitHasRootStems(circuit) ? getTrunkRowLocations(circuit) : null
   const seen = new Set<number>()
   let ordinaryIndex = 0
   branches.forEach((root, rootIndex) => {
     if (root.forkFrom) return
-    const rootSwitched = trunkControls.some((device) => (device.trunkPosition ?? 0) <= ordinaryIndex)
+    const location = rowLocations?.get(root.id)
+    const rootSwitched = location
+      ? trunkControls.some((device) => trunkDeviceFeedsRow(device, location))
+      : trunkControls.some((device) => (device.trunkPosition ?? 0) <= ordinaryIndex)
     ordinaryIndex++
     const legs: number[] = []
     // Iterative pre-order walk (nesting has no depth limit); each item carries whether its feed is switched.
@@ -110,6 +117,7 @@ export function getCircuitPointSequence(
 ): CircuitPointSlot[] {
   const switches = getNumberedCircuitTrunkSwitches(circuit)
   const numberedLegs = getNumberedLegsByRoot(circuit, branchCount)
+  if (circuitHasRootStems(circuit)) return getRiserCircuitPointSequence(circuit, branchCount, switches, numberedLegs)
   const sequence: CircuitPointSlot[] = []
   let next = 0
   let ordinaryIndex = 0
@@ -125,6 +133,40 @@ export function getCircuitPointSequence(
   while (next < switches.length) {
     sequence.push({ kind: 'trunkSwitch', device: switches[next++]! })
   }
+  return sequence
+}
+
+/**
+ * The sequence of a circuit with risers: rows in stored (stem) order, each stem's switches in place along its own
+ * rows (position p = before the stem's row p), and what is left of a stem after its last row.
+ */
+function getRiserCircuitPointSequence(
+  circuit: PointNumberedCircuit, branchCount: number, switches: readonly TrunkDevice[], numberedLegs: ReadonlyMap<number, number[]>,
+): CircuitPointSlot[] {
+  const sequence: CircuitPointSlot[] = []
+  const locations = getTrunkRowLocations(circuit)
+  const emitted = new Set<string>()
+  const emit = (stem: number, upTo: number) => {
+    for (const device of switches) {
+      if (emitted.has(device.id) || getTrunkDeviceStem(device) !== stem || (device.trunkPosition ?? 0) > upTo) continue
+      emitted.add(device.id)
+      sequence.push({ kind: 'trunkSwitch', device })
+    }
+  }
+  let currentStem: number | null = null
+  for (let branchIndex = 0; branchIndex < branchCount; branchIndex++) {
+    const branch = circuit.branches?.[branchIndex]
+    if (!branch || branch.forkFrom) continue
+    const location = locations.get(branch.id)
+    const stem = location?.stem ?? 0
+    if (currentStem !== null && stem !== currentStem) emit(currentStem, Infinity)
+    currentStem = stem
+    emit(stem, location?.index ?? 0)
+    sequence.push({ kind: 'branch', branchIndex })
+    for (const leg of numberedLegs.get(branchIndex) ?? []) sequence.push({ kind: 'branch', branchIndex: leg })
+  }
+  if (currentStem !== null) emit(currentStem, Infinity)
+  for (const device of switches) if (!emitted.has(device.id)) sequence.push({ kind: 'trunkSwitch', device })
   return sequence
 }
 
@@ -174,6 +216,10 @@ export function getCircuitBranchPointIndex(
   }
   const rootId = getOneWireBranchRoots(branches).get(branches[branchIndex]?.id ?? '')
   const rootIndex = rootId ? branches.findIndex((branch) => branch.id === rootId) : branchIndex
+  if (circuitHasRootStems(circuit)) {
+    const point = getCircuitPointSequence(circuit).findIndex((slot) => slot.kind === 'branch' && slot.branchIndex === rootIndex)
+    if (point >= 0) return point
+  }
   const ordinaryIndex = branches.slice(0, Math.max(0, rootIndex)).filter((branch) => !branch.forkFrom).length
   const switchesBefore = getNumberedCircuitTrunkSwitches(circuit).filter(
     (device) => (device.trunkPosition ?? 0) <= (branches.length ? ordinaryIndex : branchIndex)

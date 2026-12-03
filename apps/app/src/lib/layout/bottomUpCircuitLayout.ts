@@ -11,7 +11,6 @@ import {
   DOMOTICA_BASE_HEIGHT,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-  DOMOTICA_OUTPUT_SPACING,
 } from '@/lib/domoticaLayout'
 import { EENDRAAD_PANEL_SYMBOL_WIDTH } from '@/lib/canvas/symbolGeometry'
 
@@ -39,13 +38,13 @@ import { collectCircuits, findPanelById } from '@/lib/panel/panelTree'
 
 import { getTrunkDeviceBranchGapY } from './bottomUpBranchPass'
 import { selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
+import { registerDomoticaOutputCaptions, getDomoticaOutputSpan } from './domoticaOutputWireLabel'
 import { getCircuitWireLabelSpan } from './circuitWireLabelSpacing'
 import { getEndpointLayoutOffsets } from './bottomUpBranchWidths'
 import {
-  getHorizontalDomoticaGeometry,
-  getHorizontalDomoticaOutputCount,
-  isHorizontalDomotica,
+  isDrawnHorizontalDomotica,
 } from './domoticaHorizontalGeometry'
+import { getHorizontalDomoticaModuleGeometry } from './domoticaHorizontalColumns'
 import type { CircuitEnvelopeConfig, CircuitLayoutEnvelope } from './circuitLayoutEnvelope'
 
 import {
@@ -54,6 +53,7 @@ import {
   supportsCircuitConverterDcConnections,
 } from './circuitConverterGeometry'
 
+import { getLayoutRowAboveDevice } from './trunkDeviceRows'
 import type { BottomUpCircuitLayout } from './bottomUpLayout'
 import type { BottomUpPanelLayoutInput } from './bottomUpPanelLayoutInput'
 import {
@@ -93,6 +93,8 @@ export function calculatePanelCircuitLayout(input: CalculatePanelCircuitLayoutIn
       ? 'horizontal'
       : (installation?.supplyTrunkNotesOrientation ?? 'horizontal')
   const panelCircuits = collectCircuits(panel)
+  // Before anything is measured: which output wires show a cable caption and so need room.
+  registerDomoticaOutputCaptions(panelCircuits, selectProjectWireRuns(project))
   const circuitMap = buildCircuitMap(panel)
   const protectionByCircuitId = new Map<string, ProtectionDevice>()
   for (const protection of panel.protections) {
@@ -215,10 +217,14 @@ export function calculatePanelCircuitLayout(input: CalculatePanelCircuitLayoutIn
           // ONE nested circuit: align protection anchors, not column left edges.
           // Label reserves can differ per protection; aligning the columns would
           // otherwise create a sideways jog in what should be one vertical feeder.
+          const columnShift = getCircuitColumnEnvelope(
+            parentCircuit, circuitMap, protectionByCircuitId, envelopeConfig, envelopeMemo
+          ).nestedAnchorOffsets.get(circuit.id) ?? 0
           nestedX =
             parentLayout.x +
             getProtectionAnchorOffset(parentLayout.leftReserve) -
-            getProtectionAnchorOffset(circuitLeftReserve)
+            getProtectionAnchorOffset(circuitLeftReserve) +
+            columnShift
         } else {
           // MULTIPLE nested circuits: pack their painted envelopes along the
           // secondary bus, keeping every child anchor relative to the parent trunk.
@@ -428,11 +434,8 @@ export function calculatePanelCircuitLayout(input: CalculatePanelCircuitLayoutIn
     }
     branch.endpoints.forEach((endpoint, index) => {
       const endpointY = branch.branchY + (endpointOffsets[index]?.y ?? 0)
-      if (isHorizontalDomotica(endpoint)) {
-        const body = getHorizontalDomoticaGeometry(
-          { x: 0, y: endpointY },
-          getHorizontalDomoticaOutputCount(endpoint)
-        )
+      if (isDrawnHorizontalDomotica(endpoint, branch.endpoints)) {
+        const body = getHorizontalDomoticaModuleGeometry(endpoint, { x: 0, y: endpointY }, branch.endpoints)
         minY = Math.min(minY, body.top - 8)
       } else if (endpoint.symbol === 'domotica') {
         const endpointCount = Math.max(
@@ -442,7 +445,7 @@ export function calculatePanelCircuitLayout(input: CalculatePanelCircuitLayoutIn
             Math.trunc(endpoint.domoticaProps?.endpointCount ?? DOMOTICA_MIN_ENDPOINT_OUTPUTS)
           )
         )
-        const variableHeight = Math.max(0, endpointCount - 1) * DOMOTICA_OUTPUT_SPACING
+        const variableHeight = getDomoticaOutputSpan(endpoint, endpointCount)
         const boxTop = endpointY - variableHeight - DOMOTICA_BASE_HEIGHT / 2
         minY = Math.min(minY, boxTop - 8)
       } else {
@@ -480,7 +483,7 @@ export function calculatePanelCircuitLayout(input: CalculatePanelCircuitLayoutIn
           LAYOUT_CONSTANTS.TRUNK_DEVICE_MCB_GAP -
           before * (LAYOUT_CONSTANTS.TRUNK_DEVICE_SPACING + LAYOUT_CONSTANTS.SYMBOL_SIZE)
       } else {
-        const branchAbove = circuitBranches[device.trunkPosition - 1]
+        const branchAbove = getLayoutRowAboveDevice(cl.circuit, circuitBranches, device)
         const gapY = getTrunkDeviceBranchGapY(device, trunkDevices, circuitBranches, LAYOUT_CONSTANTS)
         if (gapY != null) {
           deviceY = gapY

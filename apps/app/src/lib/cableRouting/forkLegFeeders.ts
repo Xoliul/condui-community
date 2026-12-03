@@ -1,5 +1,49 @@
-import type { Circuit } from '@/types/schema'
+import type { Circuit, Endpoint } from '@/types/schema'
+import { getDomoticaOutputFeeds, getDomoticaOutputLegs } from '@/lib/eendraad/domoticaForkLegs'
 import { getBranchStems, hasOneWireRisers } from '@/lib/eendraad/oneWireRisers'
+
+function domoticaOutputs(endpoints: readonly Endpoint[]): Endpoint[][] {
+  const outputs = new Map<string, Endpoint[]>()
+  for (const endpoint of endpoints) {
+    const ref = endpoint.domoticaChildProps
+    if (!ref) continue
+    const key = `${ref.parentEndpointId}:${ref.outputIndex}`
+    outputs.set(key, [...(outputs.get(key) ?? []), endpoint])
+  }
+  return [...outputs.values()]
+}
+
+/** Domotica symbols fed straight from a junction whose output splits: each starts a cable of its own there. */
+export function getDomoticaLegAttachments(endpoints: readonly Endpoint[]): Map<string, string> {
+  const result = new Map<string, string>()
+  for (const members of domoticaOutputs(endpoints)) {
+    const taps = new Set(getDomoticaOutputLegs(members).slice(1).map((leg) => leg.afterEndpointId))
+    for (const [id, feed] of getDomoticaOutputFeeds(members)) if (feed && taps.has(feed)) result.set(id, feed)
+  }
+  return result
+}
+
+/** What feeds each symbol of a split output: the symbol before it on its own run, or the module. */
+export function getDomoticaRunFeeders(endpoints: readonly Endpoint[]): Map<string, string> {
+  const result = new Map<string, string>()
+  for (const members of domoticaOutputs(endpoints)) {
+    if (getDomoticaOutputLegs(members).length < 2) continue
+    for (const [id, feed] of getDomoticaOutputFeeds(members))
+      result.set(id, feed ?? members[0]!.domoticaChildProps!.parentEndpointId)
+  }
+  return result
+}
+
+/**
+ * Whether the cable run ending at `previousId` goes on to `endpointId`. A split output has several
+ * runs, and the stored order does not say which one a symbol is on.
+ */
+export function createDomoticaRunContinuation(endpoints: readonly Endpoint[]) {
+  const legStarts = getDomoticaLegAttachments(endpoints)
+  const feeders = getDomoticaRunFeeders(endpoints)
+  return (endpointId: string, previousId: string): boolean =>
+    !legStarts.has(endpointId) && (feeders.get(endpointId) ?? previousId) === previousId
+}
 
 interface UnitStop {
   endpoint: { id: string }
@@ -10,8 +54,13 @@ interface UnitStop {
  * be fed from there. Nearest-first feeding must not reach the leg before that point: otherwise
  * the attachment point (a switch, say) ends up fed from its own fork light.
  */
-export function createForkLegFeeders<Point>(circuit: Pick<Circuit, 'branches'>) {
-  const attachmentByFirstEndpoint = new Map<string, string>()
+export function createForkLegFeeders<Point>(circuit: Pick<Circuit, 'branches'> & Partial<Pick<Circuit, 'endpoints'>>) {
+  // The first symbol of an output stays unattached: it is fed from where the output's wire starts.
+  const modules = new Set((circuit.endpoints ?? []).flatMap((endpoint) => endpoint.domoticaChildProps?.parentEndpointId ?? []))
+  const attachmentByFirstEndpoint = new Map([
+    ...[...getDomoticaRunFeeders(circuit.endpoints ?? [])].filter(([, feed]) => !modules.has(feed)),
+    ...getDomoticaLegAttachments(circuit.endpoints ?? []),
+  ])
   for (const branch of circuit.branches ?? []) {
     const first = branch.endpointIds[0]
     if (branch.forkFrom && first) attachmentByFirstEndpoint.set(first, branch.forkFrom.afterEndpointId)

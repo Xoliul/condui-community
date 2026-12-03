@@ -115,6 +115,7 @@ function resolveDragEndRotation(
 
 type PlanDragCommit = {
   toCommit: ReadonlyMap<string, Point>
+  graphicElementMoves?: readonly { elementId: string; pos: Point }[]
   activeFloorId: string | null
   snapPos: (pos: Point) => Point
   planImage: HTMLImageElement | null
@@ -190,7 +191,13 @@ function commitPlanDrag(options: PlanDragCommit): void {
     }
   }
 
-  if (moves.size > 0) runProjectCommand('plan.movePlacements', { moves: [...moves.values()] })
+  const graphicElementMoves = options.graphicElementMoves ?? []
+  if (moves.size > 0 || graphicElementMoves.length > 0) {
+    runProjectCommand('plan.movePlacements', {
+      moves: [...moves.values()],
+      graphicElementMoves: [...graphicElementMoves],
+    })
+  }
 }
 
 /**
@@ -220,6 +227,7 @@ export function usePlanDragHandling(
   const dragLabelOffsetsRef = useRef<Map<string, { dx: number; dy: number }>>(new Map())
   /** Latest drag positions during multi-drag; ref so drag-end always has last pointer-move values. */
   const dragPositionsCommitRef = useRef<Map<string, Point>>(new Map())
+  const graphicElementDragInitialPositionsRef = useRef<Map<string, Point>>(new Map())
   const singleDragHandlersCacheRef = useRef<Map<string, SingleDragHandlersCacheEntry>>(new Map())
   const [labelRecalcKey, setLabelRecalcKey] = useState(0)
 
@@ -554,16 +562,28 @@ export function usePlanDragHandling(
       onSelectionFrameDragStart: () => {
         const { selection } = useUIStore.getState()
         if (selection.ids.length === 0 || !activeFloorId) return
+        const store = useProjectStore.getState()
 
         isDraggingRef.current = true
         crossFloorContinuationRef.current = false
         dragInitialPositionsRef.current.clear()
         dragPositionsCommitRef.current.clear()
+        graphicElementDragInitialPositionsRef.current.clear()
+        const selectedGraphicIds = new Set(
+          selection.items
+            ?.filter((item) => item.type === 'graphicElement')
+            .map((item) => item.id) ??
+            (selection.type === 'graphicElement' ? selection.ids : [])
+        )
+        for (const element of store.getFloorById(activeFloorId)?.floorPlan?.graphicElements ?? []) {
+          if (selectedGraphicIds.has(element.id)) {
+            graphicElementDragInitialPositionsRef.current.set(element.id, { ...element.pos })
+          }
+        }
         activeDragPlacementIdsRef.current.clear()
 
         const selectionIdSet = new Set(selection.ids)
         const floorPlacements = getPlacementsByFloor(activeFloorId)
-        const store = useProjectStore.getState()
         const inst = store.currentProject
           ? selectProjectElectricalInstallation(store.currentProject)
           : undefined
@@ -667,6 +687,15 @@ export function usePlanDragHandling(
         }
         commitPlanDrag({
           toCommit,
+          graphicElementMoves: [...graphicElementDragInitialPositionsRef.current].map(
+            ([elementId, pos]) => ({
+              elementId,
+              pos: {
+                x: pos.x + (overrideDeltaInPlanSpace?.x ?? 0),
+                y: pos.y + (overrideDeltaInPlanSpace?.y ?? 0),
+              },
+            })
+          ),
           activeFloorId,
           snapPos,
           planImage,
@@ -678,6 +707,7 @@ export function usePlanDragHandling(
         activeDragPlacementIdsRef.current.clear()
         dragInitialPositionsRef.current.clear()
         dragPositionsCommitRef.current.clear()
+        graphicElementDragInitialPositionsRef.current.clear()
         dragLabelOffsetsRef.current.clear()
         clearDragVisuals()
         setLabelRecalcKey((prev) => prev + 1)

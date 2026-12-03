@@ -1,4 +1,6 @@
 import { INFO_BLOCK_HEIGHT, INFO_BLOCK_TOTAL_WIDTH } from '@/lib/infoBlockLayout'
+import { measureSymbolLabelTextWidth } from '@/lib/symbolLabelTextWidth'
+import { getExportFontFamily } from './fontPostProcessor'
 import { layoutRectsOverlap } from '@/lib/layout/oneWireBlockLayout'
 import {
   A4_LANDSCAPE,
@@ -35,11 +37,28 @@ export function getEendraadTopChromeHeightMm(paperSize: ExportPaperSize = 'A4'):
   return EENDRAAD_TOP_CHROME_HEIGHT_MM * getChromeScale(paperSize)
 }
 
+/**
+ * A dense one-wire (compact packing) draws its info box at this share of the usual
+ * size so more of the sheet is left to the schematic. Decided once per board.
+ */
+export const DENSE_EENDRAAD_INFO_BLOCK_SCALE = 0.8
+
 export function getInfoBlockReservedZoneMm(
   orientation: 'landscape' | 'portrait',
   nativeWidth = INFO_BLOCK_TOTAL_WIDTH,
   paperSize: ExportPaperSize = 'A4',
-  nativeHeight = INFO_BLOCK_HEIGHT
+  nativeHeight = INFO_BLOCK_HEIGHT,
+  scale = 1
+): { widthMm: number; heightMm: number } {
+  const full = getFullInfoBlockReservedZoneMm(orientation, nativeWidth, paperSize, nativeHeight)
+  return scale === 1 ? full : { widthMm: full.widthMm * scale, heightMm: full.heightMm * scale }
+}
+
+function getFullInfoBlockReservedZoneMm(
+  orientation: 'landscape' | 'portrait',
+  nativeWidth: number,
+  paperSize: ExportPaperSize,
+  nativeHeight: number
 ): { widthMm: number; heightMm: number } {
   // The standard info box has the same absolute width cap on every sheet; A3
   // shrinks it so it takes a smaller share of the larger page. Optional columns
@@ -68,11 +87,13 @@ export function getPdfContentHeightMm(
     infoBlockNativeWidth?: number
     infoBlockNativeHeight?: number
     paperSize?: ExportPaperSize
+    /** Page margin of this page; defaults to the usual 15 mm. */
+    marginMm?: number
   }
 ): number {
   const paperSize = options.paperSize ?? 'A4'
   const page = getPageDimensions(orientation, paperSize)
-  const usableHeight = page.height - PAGE_MARGIN * 2
+  const usableHeight = page.height - (options.marginMm ?? PAGE_MARGIN) * 2
   let height = usableHeight - (options.hasPanelTitle ? getPanelTitleHeightMm(paperSize) : 0)
   if (options.hasInfoBlock) {
     height -=
@@ -89,52 +110,102 @@ export function getPdfContentHeightMm(
  */
 export function getEendraadSchematicAreaMm(
   orientation: 'landscape' | 'portrait',
-  paperSize: ExportPaperSize = 'A4'
+  paperSize: ExportPaperSize = 'A4',
+  marginMm = PAGE_MARGIN
 ): {
   widthMm: number
   heightMm: number
 } {
   const page = getPageDimensions(orientation, paperSize)
   return {
-    widthMm: page.width - PAGE_MARGIN * 2,
+    widthMm: page.width - marginMm * 2,
     heightMm: Math.max(
       20,
-      page.height - PAGE_MARGIN * 2 - getEendraadTopChromeHeightMm(paperSize)
+      page.height - marginMm * 2 - getEendraadTopChromeHeightMm(paperSize)
     ),
   }
 }
 
-export function getEendraadSchematicTopMm(paperSize: ExportPaperSize = 'A4'): number {
-  return PAGE_MARGIN + getEendraadTopChromeHeightMm(paperSize)
+export function getEendraadSchematicTopMm(paperSize: ExportPaperSize = 'A4', marginMm = PAGE_MARGIN): number {
+  return marginMm + getEendraadTopChromeHeightMm(paperSize)
 }
 
-/** Conservative text reserve: two ems per character also covers wide fallback glyphs. */
+/** Title lines are measured at this size and padded for glyph overhang and font fallback. */
+const TITLE_MEASURE_FONT_PX = 100
+const TITLE_WIDTH_SAFETY = 1.06
+
+/**
+ * Painted width of the page title: the bold first line at 3.5 mm x chrome and any further
+ * lines at 85 % (see `setTitleLines` in pdfComposer), measured with the export font.
+ */
 export function getEendraadTitleReserveWidthMm(title: string, paperSize: ExportPaperSize = 'A4'): number {
-  return Math.min(
-    getEendraadSchematicAreaMm('landscape', paperSize).widthMm,
-    Array.from(title).length * 3.5 * 2 * getChromeScale(paperSize)
+  const fontSizeMm = 3.5 * getChromeScale(paperSize)
+  const family = `${getExportFontFamily()}, Figtree, sans-serif`
+  const lines = title.split('\n')
+  const widthMm = Math.max(
+    0,
+    ...lines.map((line, index) =>
+      (measureSymbolLabelTextWidth(line, family, TITLE_MEASURE_FONT_PX, index === 0 ? 'bold' : 'normal') /
+        TITLE_MEASURE_FONT_PX) *
+      fontSizeMm * (index === 0 ? 1 : 0.85) * TITLE_WIDTH_SAFETY
+    )
   )
+  return Math.min(getEendraadSchematicAreaMm('landscape', paperSize).widthMm, widthMm)
+}
+
+/** Ascender and descender extent of the export font, as a share of the font size. */
+const TITLE_ASCENT_EM = 0.76
+const TITLE_DESCENT_EM = 0.22
+const TITLE_DESCENDER_GLYPHS = /[gjpqy,;()[\]{}|]/
+
+/**
+ * Ink box of the painted page title: from the ascender of the first line (baseline at
+ * PAGE_MARGIN + 4 x chrome) to the descender of the last line, as far as it has descender
+ * glyphs. This is what the schematic must clear, not the whole 10 mm title band.
+ */
+export function getEendraadTitleInkBoxMm(
+  title: string,
+  paperSize: ExportPaperSize = 'A4',
+  marginMm = PAGE_MARGIN,
+): { x: number; y: number; width: number; height: number } {
+  const chrome = getChromeScale(paperSize)
+  const fontSizeMm = 3.5 * chrome
+  const lines = title.split('\n')
+  const firstBaseline = marginMm + 4 * chrome
+  const top = firstBaseline - TITLE_ASCENT_EM * fontSizeMm
+  const lastIndex = lines.length - 1
+  const lastBaseline = firstBaseline + lastIndex * fontSizeMm * 1.15
+  const lastFontMm = fontSizeMm * (lastIndex === 0 ? 1 : 0.85)
+  const bottom =
+    lastBaseline + (TITLE_DESCENDER_GLYPHS.test(lines[lastIndex] ?? '') ? TITLE_DESCENT_EM * lastFontMm : 0)
+  return {
+    x: marginMm,
+    y: top,
+    width: getEendraadTitleReserveWidthMm(title, paperSize),
+    height: Math.min(bottom, marginMm + getPanelTitleHeightMm(paperSize)) - top,
+  }
 }
 
 /** Separate corner obstacles allow a tall central trunk to use the top margin. */
 export function getEendraadTopObstaclesMm(
   paperSize: ExportPaperSize = 'A4',
   title?: string,
+  marginMm = PAGE_MARGIN,
 ): Array<{ x: number; y: number; width: number; height: number }> {
   const page = getPageDimensions('landscape', paperSize)
   const chrome = getChromeScale(paperSize)
   return [
+    title == null
+      ? {
+          x: marginMm,
+          y: marginMm,
+          width: getEendraadSchematicAreaMm('landscape', paperSize, marginMm).widthMm,
+          height: getPanelTitleHeightMm(paperSize),
+        }
+      : getEendraadTitleInkBoxMm(title, paperSize, marginMm),
     {
-      x: PAGE_MARGIN,
-      y: PAGE_MARGIN,
-      width: title == null
-        ? getEendraadSchematicAreaMm('landscape', paperSize).widthMm
-        : getEendraadTitleReserveWidthMm(title, paperSize),
-      height: getPanelTitleHeightMm(paperSize),
-    },
-    {
-      x: page.width - PAGE_MARGIN - (REFERENCE_IMAGE_SIZE_MM + 2) * chrome,
-      y: PAGE_MARGIN,
+      x: page.width - marginMm - (REFERENCE_IMAGE_SIZE_MM + 2) * chrome,
+      y: marginMm,
       width: (REFERENCE_IMAGE_SIZE_MM + 4) * chrome,
       height: getEendraadTopChromeHeightMm(paperSize),
     },
@@ -146,13 +217,15 @@ export function getEendraadInfoBlockObstacleMm(
   orientation: 'landscape' | 'portrait' = 'landscape',
   nativeWidth?: number,
   paperSize: ExportPaperSize = 'A4',
-  nativeHeight = INFO_BLOCK_HEIGHT
+  nativeHeight = INFO_BLOCK_HEIGHT,
+  infoScale = 1,
+  marginMm = PAGE_MARGIN
 ): { x: number; y: number; width: number; height: number } {
   const page = getPageDimensions(orientation, paperSize)
-  const reserved = getInfoBlockReservedZoneMm(orientation, nativeWidth, paperSize, nativeHeight)
+  const reserved = getInfoBlockReservedZoneMm(orientation, nativeWidth, paperSize, nativeHeight, infoScale)
   return {
-    x: page.width - PAGE_MARGIN - reserved.widthMm,
-    y: page.height - PAGE_MARGIN - reserved.heightMm,
+    x: page.width - marginMm - reserved.widthMm,
+    y: page.height - marginMm - reserved.heightMm,
     width: reserved.widthMm,
     height: reserved.heightMm,
   }
@@ -168,16 +241,18 @@ export function limitEendraadScaleToInfoBlockCollision(
   scale: number,
   nativeWidth?: number,
   paperSize: ExportPaperSize = 'A4',
-  schematicTopMm = getEendraadSchematicTopMm(paperSize),
-  nativeHeight = INFO_BLOCK_HEIGHT
+  schematicTopMmOverride?: number,
+  nativeHeight = INFO_BLOCK_HEIGHT,
+  infoScale = 1,
+  marginMm = PAGE_MARGIN
 ): number {
   const height = Math.max(packHeightPx, 1)
-  const area = getEendraadSchematicAreaMm('landscape', paperSize)
-  const obstacle = getEendraadInfoBlockObstacleMm('landscape', nativeWidth, paperSize, nativeHeight)
-  const topMm = schematicTopMm
+  const area = getEendraadSchematicAreaMm('landscape', paperSize, marginMm)
+  const obstacle = getEendraadInfoBlockObstacleMm('landscape', nativeWidth, paperSize, nativeHeight, infoScale, marginMm)
+  const topMm = schematicTopMmOverride ?? getEendraadSchematicTopMm(paperSize, marginMm)
   let next = scale
   const schematicRect = () => ({
-    x: PAGE_MARGIN,
+    x: marginMm,
     y: topMm,
     width: area.widthMm,
     height: height * next,

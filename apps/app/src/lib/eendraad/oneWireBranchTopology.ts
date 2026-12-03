@@ -1,5 +1,7 @@
 import type { Branch, Endpoint, TrunkDevice } from '@/types/schema'
 import { getOneWireConverterRootIds, isOneWireConverterEndpoint } from './oneWireConverterBranches'
+import { isRiserConverterDevice } from "./oneWireRiserDevices"
+import { compareTrunkDevicesAlongFeed, getTrunkDeviceStem, trunkDeviceFeedsRow } from './trunkDeviceStems'
 
 /**
  * Candidate topology contract, deliberately separate from the persisted Branch.
@@ -132,12 +134,20 @@ export function resolveOneWireBranchTopology(
   // Existing DC/domain-converter and domotica paths must first receive their own
   // explicit fork contract. Keep ordinary existing records intact; reject new
   // attachments to these paths instead of treating them as permanent AC feeds.
+  // A trunk converter specializes the whole circuit, except on a circuit with risers: there each stem that holds a
+  // converter is specialized (its rows are that converter's DC outputs) and the other stems stay ordinary AC.
+  const hasRisers = input.branches.some((branch) => !branch.forkFrom && (branch.stem ?? 0) > 0)
+  const stemConverters = hasRisers ? (input.trunkDevices ?? []).filter(isRiserConverterDevice) : []
+  const converterStems = new Set(stemConverters.map(getTrunkDeviceStem))
+  // A domotica module is an ordinary load of its own row: that row can sit on a riser, but nothing forks from it.
+  const domoticaIds = new Set(input.endpoints.filter((endpoint) => endpoint.symbol === 'domotica' || !!endpoint.domoticaChildProps).map((endpoint) => endpoint.id))
   const specialCircuit = !!input.supplySource || !!input.dcBusSource ||
-    input.endpoints.some((endpoint) => endpoint.symbol === 'domotica' || !!endpoint.domoticaChildProps ||
-      !!endpoint.converterDcConnection) ||
+    input.endpoints.some((endpoint) => (!!endpoint.converterDcConnection && !converterStems.size)) ||
     (input.trunkDevices ?? []).some((device) => device.type === 'dc_bus' ||
-      !!device.converterDcConnection || isOneWireConverterEndpoint(device)) ||
+      !!device.converterDcConnection || (isOneWireConverterEndpoint(device) && !stemConverters.includes(device))) ||
     input.branches.some((branch) => !!branch.dcBusId || !!branch.branchDevices?.length)
+  // Two converters on one stem would share its rows: not representable.
+  for (const stem of converterStems) if (stemConverters.filter((device) => getTrunkDeviceStem(device) === stem).length > 1) addIssue('unsupported-attachment', undefined)
   // A branch-local converter endpoint specializes only its own root tree: nothing
   // forks from it and its rows keep the layout of a circuit without forks.
   const treeRootId = (branch: ResolvedOneWireBranch): string => {
@@ -158,14 +168,22 @@ export function resolveOneWireBranchTopology(
   const childrenByEndpoint = new Map<string, ResolvedOneWireBranch[]>()
   const ordinaryRoots = branches.filter(({ branch }) => !branch.forkFrom && (branch.stem ?? 0) === 0)
   const ordinaryIndexes = new Map(ordinaryRoots.map((branch, index) => [branch, index]))
+  const rowsOnStem = new Map<number, number>() // index of a root among the roots of its own stem: what a device position counts
+  const stemIndexes = new Map(branches.filter(({ branch }) => !branch.forkFrom).map((branch) => {
+    const stem = branch.branch.stem ?? 0
+    rowsOnStem.set(stem, (rowsOnStem.get(stem) ?? 0) + 1)
+    return [branch, rowsOnStem.get(stem)! - 1] as const
+  }))
   const orderedDevices = (input.trunkDevices ?? []).map((device, index) => ({ device, index }))
-    .sort((a, b) => (a.device.trunkPosition ?? 0) - (b.device.trunkPosition ?? 0) || a.index - b.index)
+    .sort((a, b) => compareTrunkDevicesAlongFeed(a.device, b.device, input.branches.some((branch) => (branch.stem ?? 0) > 0)) || a.index - b.index)
 
   for (const branch of branches) {
     const { forkFrom, stem = 0 } = branch.branch
     if (!Number.isSafeInteger(stem) || stem < 0) addIssue('invalid-stem', branch)
     if (forkFrom && stem !== 0) addIssue('attachment-conflict', branch)
     if ((forkFrom || stem > 0) && (specialCircuit || converterRoots.has(treeRootId(branch)))) addIssue('unsupported-attachment', branch)
+    // Nothing forks from the DC output rows of a stem's converter.
+    if (forkFrom && converterStems.has(byBranchId.get(treeRootId(branch))?.branch.stem ?? 0)) addIssue('unsupported-attachment', branch)
     if (!forkFrom) continue
     if (forkFrom.port !== undefined && forkFrom.port !== 2) addIssue('invalid-port', branch)
     const location = endpointLocations.get(forkFrom.afterEndpointId)
@@ -174,6 +192,7 @@ export function resolveOneWireBranchTopology(
       addIssue('missing-parent', branch, forkFrom.afterEndpointId)
       continue
     }
+    if (parent.branch.endpointIds.some((id) => domoticaIds.has(id))) addIssue('unsupported-attachment', branch, forkFrom.afterEndpointId)
     branch.parentBranchId = parent.branch.id
     parents.set(branch, parent)
     const siblings = children.get(parent) ?? []
@@ -228,11 +247,12 @@ export function resolveOneWireBranchTopology(
       } else {
         const stem = branch.branch.stem ?? 0
         const ordinaryBranchIndex = ordinaryIndexes.get(branch) ?? null
-        branch.feed = specialCircuit ? { kind: 'existing-specialized' } : converterRoots.has(branch.branch.id) ? { kind: 'existing-specialized', converterBranch: true } : {
+        branch.feed = specialCircuit ? { kind: 'existing-specialized' } : converterRoots.has(branch.branch.id) || converterStems.has(stem) ? { kind: 'existing-specialized', converterBranch: true } : {
           kind: 'trunk', stem, ordinaryBranchIndex,
-          // A riser is fed through the devices on the shared part (position 0), after which it splits off.
+          // A riser is fed through the devices on the shared part (position 0), after which it splits off; a row of the
+          // trunk's own stack also through the devices between rows above it (see `trunkDeviceFeedsRow`).
           deviceIds: orderedDevices.filter(({ device }) =>
-            (device.trunkPosition ?? 0) <= (stem === 0 ? ordinaryBranchIndex ?? 0 : 0)).map(({ device }) => device.id),
+            trunkDeviceFeedsRow(device, { stem, index: stemIndexes.get(branch) ?? ordinaryBranchIndex ?? 0 })).map(({ device }) => device.id),
         }
         branch.stemKey = `root:${stem}`
         branch.rootBranchId = branch.branch.id

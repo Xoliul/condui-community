@@ -30,6 +30,7 @@ import {
 } from '@/lib/projectV2/buildingFloors'
 import type { ProjectWithOptionalV2Electrical } from '@/lib/projectV2/electrical'
 import { isKeyboardTypingTarget } from '@/lib/ui/keyboardTypingTarget'
+import { getCanvasSelectionIdsOfType } from '@/lib/ui/mixedCanvasSelection'
 import {
   decidePlanKeyboardAction,
   describePlanKeyboardDecision,
@@ -497,6 +498,43 @@ export function usePlanKeyboard(activeFloorId: string | null, options?: PlanKeyb
           }
         }
         if (selection.ids.length === 0) return
+        if (selection.items && selection.items.length > 1) {
+          const supportedTypes = new Set(['wall', 'wallPoint', 'stair', 'stairPoint', 'graphicElement', 'door', 'window', 'note'])
+          if (selection.items.every((item) => supportedTypes.has(item.type))) {
+            const wallPointIds = getCanvasSelectionIdsOfType(selection, 'wallPoint')
+            appendPointDeletion(
+              'wall',
+              resolveSelectionToWallPointIds({ type: 'wallPoint', ids: wallPointIds })
+            )
+            appendPointDeletion(
+              'stair',
+              resolveSelectionToStairPointIds({ type: 'wallPoint', ids: wallPointIds })
+            )
+            const pointDeletedWallIds = new Set(resolveSelectionToWallPointIds({ type: 'wallPoint', ids: wallPointIds }).keys())
+            const pointDeletedStairIds = new Set(resolveSelectionToStairPointIds({ type: 'wallPoint', ids: wallPointIds }).keys())
+            for (const id of getCanvasSelectionIdsOfType(selection, 'wall')) {
+              if (!pointDeletedWallIds.has(id) && walls.some((wall) => wall.id === id))
+                refs.push({ kind: 'wall', id })
+            }
+            for (const id of getCanvasSelectionIdsOfType(selection, 'stair')) {
+              if (!pointDeletedStairIds.has(id) && stairs.some((stair) => stair.id === id))
+                refs.push({ kind: 'stair', id })
+            }
+            refs.push(
+              ...getCanvasSelectionIdsOfType(selection, 'graphicElement').map((id) => ({ kind: 'graphicElement' as const, id })),
+              ...getCanvasSelectionIdsOfType(selection, 'door').map((id) => ({ kind: 'door' as const, id })),
+              ...getCanvasSelectionIdsOfType(selection, 'window').map((id) => ({ kind: 'window' as const, id })),
+              ...getCanvasSelectionIdsOfType(selection, 'note')
+                .filter((id) => store.getSitplanNoteById(id))
+                .map((id) => ({ kind: 'note' as const, id, scope: 'sitplan' as const }))
+            )
+            if (refs.length || edits.length) {
+              e.preventDefault()
+              commit()
+              return
+            }
+          }
+        }
         if (selection.type === 'placement') {
           e.preventDefault()
           const floorIds = new Set(

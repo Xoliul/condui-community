@@ -8,10 +8,13 @@ import {
 import type { Installation, Panel } from '@/types/schema'
 import type { OffGridSupplyAssembly } from '@/types/supplyAssembly'
 import { isSupplyTransformer } from '@/lib/electrical/supplyTransformer'
+import { isSupplyDiagramId } from './supplyFrameRole'
 import { getPanelInputDeviceStartIndex } from '@/lib/supplyAssembly/electricalTopology'
 
 export function panelHasMainBusProtection(panel: Panel): boolean {
   return panel.protections.some((protection) => {
+    // A supply tap in a supply diagram panel hangs off the supply, not off the bus.
+    if (protection.supplyTap) return false
     const circuits = protection.circuits ?? []
     return (
       circuits.length === 0 ||
@@ -99,24 +102,66 @@ export function getSupplyAssemblyPanelRole(
   return { linked, ownsAssembly, ownsVisualTopology }
 }
 
+function findMainPanelSupply(
+  project: ProjectWithOptionalV2Electrical,
+  panelId: string | undefined
+) {
+  if (!panelId) return null
+  const rootPanels = getProjectElectricalPanels(project)
+  const installation = getProjectElectricalInstallation(project)
+  const panel = rootPanels.find((candidate) => candidate.id === panelId)
+  if (!installation || !panel || panel.isMain !== true) return null
+  const hasTransformer = !!getPanelFeedProjection(installation, rootPanels, panel)?.devices.some(
+    isSupplyTransformer
+  )
+  return { rootPanels, installation, panel, hasTransformer }
+}
+
+/**
+ * Whether a main board has a supply drawing of its own (a converter, changeover, transformer or
+ * supply assembly), wherever it is drawn. Supply features such as taps belong to these boards.
+ */
+export function panelHasSupplyAssembly(
+  project: ProjectWithOptionalV2Electrical,
+  panelId: string | undefined
+): boolean {
+  const supply = findMainPanelSupply(project, panelId)
+  if (!supply) return false
+  const { rootPanels, installation, panel, hasTransformer } = supply
+  return (
+    hasTransformer ||
+    panelHasComplexSupplyTopology(panel, installation, rootPanels) ||
+    getSupplyAssemblyPanelRole(project, installation, rootPanels, panel.id).ownsVisualTopology
+  )
+}
+
+/**
+ * Whether a diagram draws its board's supply: the supply's own frame, or the board's frame while
+ * the supply is drawn inside it. Drops that act on the supply as a whole ask this.
+ */
+export function isSupplyDrawingDiagram(
+  project: ProjectWithOptionalV2Electrical,
+  panelId: string | undefined,
+  diagramId: string | null | undefined
+): boolean {
+  if (isSupplyDiagramId(diagramId)) return true
+  return (
+    !!panelId &&
+    (diagramId ?? panelId) === panelId &&
+    panelHasSupplyAssembly(project, panelId) &&
+    !isPanelSupplyFrameDetached(project, panelId)
+  )
+}
+
 export function isPanelSupplyFrameDetached(
   project: ProjectWithOptionalV2Electrical,
   panelId: string | undefined
 ): boolean {
-  if (!panelId) return false
-  const rootPanels = getProjectElectricalPanels(project)
-  const installation = getProjectElectricalInstallation(project)
-  const panel = rootPanels.find((candidate) => candidate.id === panelId)
-  if (!installation || !panel || panel.isMain !== true) return false
-
+  const supply = findMainPanelSupply(project, panelId)
+  if (!supply || !panelHasSupplyAssembly(project, panelId)) return false
   // An MV source remains outside the board even before its first circuit exists.
-  if (getPanelFeedProjection(installation, rootPanels, panel)?.devices.some(isSupplyTransformer))
-    return true
-
-  const hasComplexSupply =
-    panelHasComplexSupplyTopology(panel, installation, rootPanels) ||
-    getSupplyAssemblyPanelRole(project, installation, rootPanels, panelId).ownsVisualTopology
-  return hasComplexSupply && (panelHasMainBusProtection(panel) || rootPanels.length > 1)
+  if (supply.hasTransformer) return true
+  return panelHasMainBusProtection(supply.panel) || supply.rootPanels.length > 1
 }
 
 /**

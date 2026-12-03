@@ -23,10 +23,18 @@ export const PROJECT_V2_FORK_SCHEMA_VERSION = '2.4.0' as const
 /** Manual risers and supply taps: readers of 2.4.0 know forks only and would silently flatten them. */
 export const PROJECT_V2_RISER_SCHEMA_VERSION = '2.5.0' as const
 
+/** Risers on a circuit that also has a device between the rows of its trunk: 2.5.0 readers would draw it on the shared part. */
+export const PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION = '2.6.0' as const
+
+/** Supply taps on an inverter's backup line: a 2.6.0 reader would move them to the grid side on load. */
+export const PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION = '2.7.0' as const
+
 export type ProjectV2SchemaVersion =
   | typeof PROJECT_V2_SCHEMA_VERSION
   | typeof PROJECT_V2_FORK_SCHEMA_VERSION
   | typeof PROJECT_V2_RISER_SCHEMA_VERSION
+  | typeof PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION
+  | typeof PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION
 
 export const PROJECT_SCOPE_IDS = {
   sharedBuilding: 'shared-building',
@@ -201,6 +209,7 @@ export interface FloorV2 {
   planImageRotationDeg?: number
   planImageOpacity?: number
   sitplanSymbolSizeCm?: number
+  sitplanSymbolScale?: number
   hiddenSitplanElementIds?: string[]
   georeferenceOverride?: BuildingGeoreferenceV2
   trikPlanReference?: Floor['trikPlanReference']

@@ -1,3 +1,4 @@
+import { repackForArcFaultChange } from '@/lib/panel/arcFaultRepack'
 import type { ProjectV2 } from '@/types/projectV2'
 import type { Panel, Circuit, TrunkDevice, PanelGridModuleRef } from '@/types/schema'
 import { findPanelById, walkPanels } from '@/lib/panel/panelTree'
@@ -126,6 +127,7 @@ export function updateCircuitTrunkPropertiesInProject(
         if (oldPoleWidth !== newPoleWidth) {
           clearStaleAutoModuleWidthForModuleRef(panels, trunkRef, oldPoleWidth)
         }
+        repackForArcFaultChange(panels, trunkRef, project, nextUpdates)
         const newLabel = typeof nextUpdates.label === 'string' ? nextUpdates.label.trim() : oldLabel
         if (
           result.circuit.code === 'PANEL' &&

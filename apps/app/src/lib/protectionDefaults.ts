@@ -221,7 +221,7 @@ export function protectionCreationTemplateFromDevice(
     sensitivityMa: protection.sensitivityMa,
     residualCurrentType: protection.residualCurrentType,
     selective: protection.selective,
-    superImmunized: protection.superImmunized,
+    superImmunized: protection.superImmunized, arcFaultDetection: protection.arcFaultDetection,
     breakingCapacityKa: protection.breakingCapacityKa,
     breakingCapacityOption: protection.breakingCapacityOption,
     surgeProtectionKind: protection.surgeProtectionKind,

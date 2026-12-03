@@ -3,6 +3,8 @@
  * Uses layout-tree hit zones filtered by per-symbol validTargets from dropBehaviors.
  */
 
+import { appendRiserCableHints } from './riserCableDropHints'
+import { appendVentilationAfterHvacSourceHints } from './ventilationDropHints'
 import {
   canDropSymbolOnSupplyConverterDcWire,
   dropBehaviors,
@@ -40,6 +42,7 @@ import { getPanelFeedOrganization } from '@/lib/panel/panelFeedOrganization'
 import { canCreateSupplyTopologyFromDrop } from '@/lib/supplyTopologyFeature'
 import { findSameSymbolAddMoreLayoutTargets } from '@/lib/eendraad/sameSymbolAddMore'
 import { isPanelAttachmentDropTargetTerminal } from '@/lib/eendraad/panelAttachmentMove'
+import { createTrunkFeedResolver } from '@/lib/eendraad/trunkDeviceStems'
 import {
   circuitAcceptsTrunkSwitch,
   circuitHasBranchContent,
@@ -70,6 +73,8 @@ export interface DropZoneHintMatch {
   secondaryBusInsertIndex?: number
   /** Vertical trunk insertion slot (aligns with DropTarget.circuitTrunkSegmentIndex). */
   circuitTrunkSegmentIndex?: number
+  /** Cable run of a manual riser the hint sits on. */
+  branchStem?: number
   converterDcConnection?: { converterId: string; connectionIndex: number }
   dcBusId?: string
   branchDeviceInsertIndex?: number
@@ -404,9 +409,7 @@ function getHintWireDomain(
     branch.some((endpoint) => endpoint.id === node.domainId ||
       (node.type === 'branch' && node.children.some((child) => child.domainId === endpoint.id))))
   const trunkDevices = (circuit.trunkDevices ?? []).filter((device) =>
-    branchIndex < 0 || (device.trunkPosition ?? 0) <= branchIndex).sort(
-    (left, right) => (left.trunkPosition ?? 0) - (right.trunkPosition ?? 0)
-  )
+    branchIndex < 0 || createTrunkFeedResolver(circuit)(device, branchIndex)).sort((left, right) => (left.trunkPosition ?? 0) - (right.trunkPosition ?? 0)) // a riser row follows its own stem's converter
   for (const device of trunkDevices) {
     // Multi-port converters expose dedicated DC lanes; the ordinary trunk remains
     // the converter's AC input side and must not be treated as DC.
@@ -612,38 +615,6 @@ function appendTrunkTopSlotHints(
       existingSlots.add(key)
     }
   }
-}
-
-/** Horizontal offset of the chain-slot hint from the HVAC source's right edge. */
-const VENTILATION_AFTER_HVAC_GAP = 22
-
-/**
- * Ventilation units can be chained immediately after an HVAC source (furnace/heat pump).
- * Surface a dedicated dashed-circle hint just to the right of each furnace endpoint so the
- * chain slot is discoverable while dragging a ventilation symbol from the library.
- */
-function appendVentilationAfterHvacSourceHints(
-  symbol: SymbolMetadata,
-  layoutTree: LayoutTree,
-  hints: DropZoneHint[]
-): void {
-  if (symbol.id !== 'ventilation') return
-  const visit = (node: LayoutNode) => {
-    if (node.type === 'endpoint') {
-      const endpoint = node.domainRef as Endpoint | undefined
-      if (endpoint?.symbol === 'furnace') {
-        const bounds = getHitZoneBounds(node, 'core')
-        hints.push({
-          nodeId: `ventilation-after-hvac-${endpoint.id}`,
-          x: bounds.right + VENTILATION_AFTER_HVAC_GAP,
-          y: (bounds.top + bounds.bottom) / 2,
-          targetType: 'endpoint',
-        })
-      }
-    }
-    node.children.forEach(visit)
-  }
-  layoutTree.panels.forEach(visit)
 }
 
 function hintAnchor(node: LayoutNode): { x: number; y: number } {
@@ -1408,6 +1379,7 @@ function appendDirectChangeoverAreaHints(
     const canonical = canonicalByPanel.get(panelId)
     if (
       canonical &&
+      !node.hitZone?.suppressDropHint &&
       (node.hitZone?.type === 'supplyConverterGridWire' ||
         node.hitZone?.type === 'supplyConverterBackupWire')
     ) {
@@ -1699,6 +1671,7 @@ export function collectDropZoneHints(
   }
 
   appendTrunkTopSlotHints(symbol, project, layoutTree, trunkSegmentCounts, rawHints)
+  appendRiserCableHints(symbol, project, layoutTree, rawHints, { findCircuitInProject, circuitIsTerminalPanelFeeder })
 
   const hints = [
     ...sameSymbolHints,

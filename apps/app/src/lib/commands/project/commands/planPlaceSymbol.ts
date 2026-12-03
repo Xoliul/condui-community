@@ -11,9 +11,10 @@ import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { getSymbolById } from '@/lib/symbols'
 import type { ProjectV2 } from '@/types/projectV2'
 import { getEndpointTypeFromSymbol } from '@/utils/symbolMapping'
+import { canSymbolBePlacedOnSituationPlanCircuit } from '@/lib/plan/situationPlanSymbolEligibility'
 import { moveProtectionOnBusInProject } from '@/lib/eendraad/busMoveMutations'
 import { updateCircuitInProject } from '@/lib/eendraad/circuitMutations'
-import { maybeApplyAutomaticEendraadNamingForPanel } from '@/lib/eendraad/projectElectricalDomain'
+import { findCircuitById, maybeApplyAutomaticEendraadNamingForPanel } from '@/lib/eendraad/projectElectricalDomain'
 import { buildPlanDropAvailableCircuitCodeOptions } from '@/lib/plan/planDropPicker'
 import { createCircuitCodeSequence } from '@/utils/project'
 import { CommandError, defineProjectCommand, type CommandCheck, type EntityRef } from '../types'
@@ -143,6 +144,13 @@ export const planPlaceSymbol = defineProjectCommand({
     if ('searchPreset' in input && getSearchPreset(input.symbolId, input.searchPreset)?.libraryEntry)
       return { ok: false, code: 'unsupported_symbol', message: 'This symbol cannot be placed on the plan' }
     const symbol = getSymbolById(input.symbolId)
+    if ('circuit' in input && !canSymbolBePlacedOnSituationPlanCircuit(input.symbolId)) {
+      return {
+        ok: false,
+        code: 'unsupported_symbol',
+        message: 'This symbol cannot be placed on the plan',
+      }
+    }
     if (!symbol || ('circuit' in input && !getEndpointTypeFromSymbol(symbol))) {
       return {
         ok: false,
@@ -153,7 +161,21 @@ export const planPlaceSymbol = defineProjectCommand({
     if (!selectProjectBuildingFloors(project).some((floor) => floor.id === input.floorId)) {
       return { ok: false, code: 'floor_not_found', message: 'Floor not found' }
     }
-    return 'circuit' in input ? checkPanel(project, input.panelId) : { ok: true }
+    if (!('circuit' in input)) return { ok: true }
+    const panelCheck = checkPanel(project, input.panelId)
+    if (!panelCheck.ok) return panelCheck
+    if (input.circuit.mode === 'existing') {
+      const panel = findPanelById(getEditableProjectElectricalPanels(project), input.panelId)
+      const circuit = panel ? findCircuitById(panel, input.circuit.circuitId)?.circuit : undefined
+      if (!circuit || circuit.code === 'PANEL') {
+        return {
+          ok: false,
+          code: 'circuit_not_found',
+          message: 'Circuit not found on this panel',
+        }
+      }
+    }
+    return { ok: true }
   },
   apply(draft, input, env) {
     const before = collectTopologyRefs(draft as ProjectV2)
@@ -174,7 +196,8 @@ export const planPlaceSymbol = defineProjectCommand({
       },
       env.language
     )
-    if (!outcome) throw new Error('The symbol could not be placed')
+    if (!outcome)
+      throw new CommandError('check_failed', 'The symbol could not be placed', { reason: 'placement_unavailable' })
     const circuit: EntityRef = { kind: 'circuit', id: outcome.circuitId }
     const placement: EntityRef[] = outcome.placementId
       ? [{ kind: 'placement', id: outcome.placementId }]

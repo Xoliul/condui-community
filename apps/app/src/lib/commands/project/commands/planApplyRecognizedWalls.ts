@@ -24,6 +24,16 @@ const recognizedPageSchema = z.object({
       })
     )
     .optional(),
+  stairs: z
+    .array(
+      z.object({
+        outline: z.array(unitPoint).optional(),
+        travelFrom: optionalPoint,
+        travelTo: optionalPoint,
+        confidence: z.number().optional(),
+      })
+    )
+    .optional(),
 })
 
 const inputSchema = z
@@ -46,7 +56,7 @@ const inputSchema = z
   .strict()
 
 /**
- * Keeps scanned plan walls: merges the recognized walls, doors and windows of each page into
+ * Keeps scanned plan walls: merges the recognized walls, doors, windows and stairs of each page into
  * its floor's editable geometry and dims the plan image behind them.
  */
 export const planApplyRecognizedWalls = defineProjectCommand({
@@ -70,7 +80,7 @@ export const planApplyRecognizedWalls = defineProjectCommand({
       if (!floor)
         throw new CommandError('check_failed', 'Floor not found', { reason: 'floor_not_found' })
       updateFloorInProject(draft, entry.floorId, {
-        planImageOpacity: 30,
+        planImageOpacity: 10,
         floorPlan: recognizedWallsToFloorPlan(
           entry.page,
           entry.floorId,

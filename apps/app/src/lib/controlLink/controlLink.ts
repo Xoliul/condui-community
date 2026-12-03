@@ -187,7 +187,8 @@ function addRowAddressNotes(entries: ControlLinkEntry[], notes: Map<string, stri
       continue
     }
     if (getConnectionDirection(endpoint) === 'input') continue
-    const key = `${child.parentEndpointId}:${child.outputGroup}:${child.outputIndex}`
+    // Each leg after a junction carries its own channel, shown at the end of that leg.
+    const key = `${child.parentEndpointId}:${child.outputGroup}:${child.outputIndex}:${child.fork?.afterEndpointId ?? ''}:${child.fork?.leg ?? 0}`
     const row = rows.get(key) ?? { ids: [] }
     row.ids.push(endpoint.id)
     row.channel ??= normalizeChannel(child.channel)

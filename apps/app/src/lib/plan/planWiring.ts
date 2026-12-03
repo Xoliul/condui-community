@@ -1265,6 +1265,8 @@ type PlanWiringIndex = {
   circuitIds: Set<string>
   panelIds: Set<string>
   placementById: Map<string, { endpointId: string; floorId: string }>
+  /** Symbols on a domotica module output: their cables follow the output, not a drawn lighting branch. */
+  domoticaChildIds: Set<string>
 }
 
 function collectPlanWiringIndex(panels: Panel[]): PlanWiringIndex {
@@ -1273,6 +1275,7 @@ function collectPlanWiringIndex(panels: Panel[]): PlanWiringIndex {
   const circuitIds = new Set<string>()
   const panelIds = new Set<string>()
   const placementById = new Map<string, { endpointId: string; floorId: string }>()
+  const domoticaChildIds = new Set<string>()
 
   const visitPanel = (panel: Panel) => {
     panelIds.add(panel.id)
@@ -1280,6 +1283,7 @@ function collectPlanWiringIndex(panels: Panel[]): PlanWiringIndex {
       circuitIds.add(circuit.id)
       for (const endpoint of circuit.endpoints) {
         endpointIds.add(endpoint.id)
+        if (endpoint.domoticaChildProps) domoticaChildIds.add(endpoint.id)
         for (const placement of endpoint.placements) {
           placementById.set(placement.id, {
             endpointId: endpoint.id,
@@ -1297,7 +1301,7 @@ function collectPlanWiringIndex(panels: Panel[]): PlanWiringIndex {
   }
 
   for (const panel of panels) visitPanel(panel)
-  return { floorIds, endpointIds, circuitIds, panelIds, placementById }
+  return { floorIds, endpointIds, circuitIds, panelIds, placementById, domoticaChildIds }
 }
 
 function normalizePlanWireEndpointRef(
@@ -1377,11 +1381,14 @@ function normalizePlanWireRoute(
 
 function manualPlanWireRouteIsStillLegal(
   project: PlanWiringProject,
-  route: PlanWireRoute
+  route: PlanWireRoute,
+  domoticaChildIds: ReadonlySet<string>
 ): boolean {
   const fromPlacementId = route.from.placementId
   const toPlacementId = route.to.placementId
   if (!fromPlacementId || !toPlacementId) return true
+  // A trace along a module output only carries the waypoints of its derived cable: no drawn wire to rebuild.
+  if (domoticaChildIds.has(route.from.endpointId) || domoticaChildIds.has(route.to.endpointId)) return true
   if (route.kind === 'other') {
     return Boolean(
       buildManualOtherPlanWireRoute(project, route.floorId, fromPlacementId, toPlacementId)
@@ -1430,7 +1437,7 @@ export function healPlanWiring(project: PlanWiringProject): boolean {
     routesInput
       .map((route) => normalizePlanWireRoute(route, { ...index, floorIds: projectFloorIds }))
       .filter((route): route is PlanWireRoute => route != null)
-      .filter((route) => manualPlanWireRouteIsStillLegal(project, route))
+      .filter((route) => manualPlanWireRouteIsStillLegal(project, route, index.domoticaChildIds))
   )
   if (
     healedRoutes.length !== routesInput.length ||

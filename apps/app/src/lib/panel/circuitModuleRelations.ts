@@ -1,4 +1,5 @@
 import type { Circuit, TrunkDevice } from '@/types/schema'
+import { createTrunkFeedResolver } from '@/lib/eendraad/trunkDeviceStems'
 
 /** A trunk at position k follows branch k-1; earlier branch taps bypass it. */
 export function getCircuitEndpointTrunkParent(
@@ -11,10 +12,11 @@ export function getCircuitEndpointTrunkParent(
   const trunks = [...(circuit.trunkDevices ?? [])].sort(
     (a, b) => (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0)
   )
+  const feedsBranch = createTrunkFeedResolver(circuit)
   // Unbranched endpoints retain the circuit's final trunk as their source.
   return (
     trunks
-      .filter((device) => branchIndex < 0 || (device.trunkPosition ?? 0) <= branchIndex)
+      .filter((device) => branchIndex < 0 || feedsBranch(device, branchIndex))
       .at(-1) ?? null
   )
 }

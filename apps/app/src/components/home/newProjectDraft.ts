@@ -17,7 +17,7 @@ export type NewProjectDraft = {
     street: string
     postalCode: string
     city: string
-    country: 'BE' | 'FR' | 'NL'
+    country: 'BE' | 'FR' | 'NL' | 'DE'
   }
   voltageSystem: SupplyVoltageSystem
   connectionCurrentA?: number
@@ -39,6 +39,19 @@ export function createEmptyNewProjectDraft(): NewProjectDraft {
     connectionCurrentA: DEFAULT_CONNECTION_CURRENT_A,
     installationProfile: DEFAULT_INSTALLATION_PROFILE,
   }
+}
+
+/** A German installation is normally three-phase with neutral; an explicit choice is kept. */
+export function withDraftCountry<T extends Pick<NewProjectDraft, 'address' | 'voltageSystem'>>(
+  draft: T,
+  country: NewProjectDraft['address']['country'],
+): T {
+  let voltageSystem = draft.voltageSystem
+  if (country === 'DE' && voltageSystem === DEFAULT_SUPPLY_VOLTAGE_SYSTEM) voltageSystem = '3N~'
+  else if (country !== 'DE' && draft.address.country === 'DE' && voltageSystem === '3N~') {
+    voltageSystem = DEFAULT_SUPPLY_VOLTAGE_SYSTEM
+  }
+  return { ...draft, voltageSystem, address: { ...draft.address, country } }
 }
 
 function stringValue(value: unknown): string {
@@ -70,7 +83,7 @@ export function readNewProjectDraft(): NewProjectDraft {
         street: stringValue(address.street),
         postalCode: stringValue(address.postalCode),
         city: stringValue(address.city),
-        country: address.country === 'FR' || address.country === 'NL' ? address.country : 'BE',
+        country: address.country === 'FR' || address.country === 'NL' || address.country === 'DE' ? address.country : 'BE',
       },
       voltageSystem: isSupplyVoltageSystem(parsed.voltageSystem)
         ? parsed.voltageSystem

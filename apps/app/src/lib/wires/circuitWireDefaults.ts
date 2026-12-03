@@ -28,7 +28,7 @@ export const SEEDED_AC_CIRCUIT_CABLE_KIND: CableSpec['kind'] = 'XVB'
 
 /** Cable kinds offered as the project default (AC circuit cable types without a custom name). */
 export const PROJECT_DEFAULT_CABLE_KINDS: ReadonlyArray<CableSpec['kind']> = [
-  'XVB', 'VOB', 'VOBst', 'XGB', 'EXVB', 'H07RN-F',
+  'XVB', 'VOB', 'VOBst', 'XGB', 'EXVB', 'H07RN-F', 'NYM-J', 'NYY-J',
 ]
 
 export function resolveProjectDefaultCableKind(

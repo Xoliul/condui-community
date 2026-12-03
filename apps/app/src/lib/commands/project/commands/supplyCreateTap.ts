@@ -18,20 +18,20 @@ const inputSchema = z.strictObject({
   anchor: z
     .strictObject({
       leg: z
-        .enum(['grid-run', 'changeover-grid', 'converter-input'])
-        .describe('Grid-side leg of the supply: the main grid run, the changeover grid input, or the converter grid input.'),
+        .enum(['grid-run', 'changeover-grid', 'converter-input', 'converter-backup'])
+        .describe('Leg of the supply: the main grid run, the changeover grid input, the converter grid input, or converter-backup for the backup output of an inverter without a changeover.'),
       afterTrunkDeviceId: z
         .string()
         .min(1)
         .optional()
-        .describe('Supply device the tap leaves directly after. Omit for the start of the leg.'),
+        .describe('Device the tap leaves directly after: a supply device, or on converter-backup a breaker of the backup line. Omit for the start of the leg.'),
       order: z
         .number()
         .finite()
         .optional()
         .describe('Position among taps at the same anchor, increasing along the power flow. Omit to add after them.'),
     })
-    .describe('Where the tap leaves the grid wire. Taps are circuits that are dead in island mode.'),
+    .describe('Where the tap leaves the supply. Taps on a grid leg are dead in island mode; taps on converter-backup stay fed.'),
   symbolId: z
     .string()
     .min(1)

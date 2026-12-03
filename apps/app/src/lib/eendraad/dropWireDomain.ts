@@ -1,5 +1,6 @@
 import { hasOneWireRisers } from '@/lib/eendraad/oneWireRisers'
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
+import { getStemConverter } from '@/lib/eendraad/stemConverters'
 import { getPortDomainsForSymbol, resolveSymbolPortsForWire } from '@/lib/symbols'
 import { DEFAULT_ELECTRICAL_DOMAIN } from '@/types/schema'
 import { getDomoticaEndpointInputDomain } from '@/lib/eendraad/domoticaOutputOrdering'
@@ -82,8 +83,18 @@ export function getSupplyDevicesForDropTarget(
   return installation?.mainSupply?.supplyTrunkDevices ?? []
 }
 
+/** The stem of the root row a circuit drop points at (its `branchStem`, or its row id / rendered row index). */
+export function getDropTargetStem(circuit: Circuit, target: Pick<DropTarget, 'branchId' | 'branchStem'>): number | null {
+  if (typeof target.branchStem === 'number') return target.branchStem
+  if (!target.branchId) return null
+  const prefix = `branch-${circuit.id}-`
+  const index = target.branchId.startsWith(prefix) && /^\d+$/.test(target.branchId.slice(prefix.length)) ? Number(target.branchId.slice(prefix.length)) : -1
+  const branch = (circuit.branches ?? []).find((item, at) => item.id === target.branchId || at === index)
+  return branch && !branch.forkFrom ? (branch.stem ?? 0) : null
+}
+
 export function getCircuitTrunkPositionForDrop(target: DropTarget, circuit: Circuit): number {
-  // A circuit with risers keeps every trunk device on the shared part under the split.
+  // A circuit with risers keeps these devices on the shared part under the split; only a trunk switch dropped in a gap of the trunk's own stack goes between rows (`getCircuitTrunkSwitchPositionForDrop`).
   if (hasOneWireRisers(circuit)) return 0
   if (target.insertAfterCircuitContent) {
     return Math.max(
@@ -172,6 +183,10 @@ export function getWireDomainAtDropTarget(
     const circuit = callbacks.getCircuitById(target.circuitId)
     if (!circuit) return AC
     const trunkDevices = getOrderedTrunkDevices(circuit)
+
+    // A row of a stem with its own converter is one of that converter's DC outputs.
+    const rowStem = typeof target.circuitTrunkSegmentIndex === 'number' ? null : getDropTargetStem(circuit, target)
+    if (rowStem !== null && getStemConverter(circuit, rowStem)) return 'DC'
 
     // Segment-aware domain check for per-segment vertical trunk hitboxes.
     if (typeof target.circuitTrunkSegmentIndex === 'number' && !target.insertAfterCircuitContent) {

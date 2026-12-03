@@ -1,6 +1,7 @@
 import type { usePlanCanvasWiringModel } from '@/hooks/plan/usePlanCanvasWiringModel'
 import type { usePlanCanvasGeometry } from '@/hooks/plan/usePlanCanvasGeometry'
 import { useCallback } from 'react'
+import { useCanvasSelectAll } from '@/components/canvas/useCanvasSelectAll'
 import { useProjectStore } from '@/stores/projectStore'
 import {
   encodeStairPointId,
@@ -8,7 +9,7 @@ import {
   STAIR_POINT_ID_PREFIX,
 } from '@/lib/plan/planCanvasPointSelection'
 import { resolvePlanMarqueePlacementOwner } from '@/lib/plan/planMarqueeSelection'
-import type { Point } from '@/types/ui'
+import type { Point, Selection } from '@/types/ui'
 import type { Placement, Panel, Point2 } from '@/types/schema'
 import { getPlacementWorldBounds } from '@/utils/plan/placementBounds'
 import { segmentIntersectsRect } from '@/lib/geometry'
@@ -34,7 +35,7 @@ export function usePlanCanvasMarqueeSelection({
   activeFloor,
   visiblePlacements,
   getEndpointById,
-}: PlanCanvasMarqueeSelectionOptions) {
+}: PlanCanvasMarqueeSelectionOptions, setSelection: (selection: Selection) => void) {
   const getPlacementWorldBoundsMemo = useCallback(
     (pos: Point, rotationDeg: number, scale: number, socketCount: number, symbolType?: string) => {
       return getPlacementWorldBounds(
@@ -146,8 +147,8 @@ export function usePlanCanvasMarqueeSelection({
         }
 
         if (hasVertexSelection) {
-          // Encode vertices so BaseCanvas can store them.
-          return results
+          // Keep the vertex behavior while preserving graphic elements hit by the same marquee.
+          const vertices = results
             .filter(
               (r): r is { type: 'vertex'; wallId: string; pointIndex: number } =>
                 r.type === 'vertex'
@@ -158,6 +159,10 @@ export function usePlanCanvasMarqueeSelection({
                 : encodeWallPointId(r.wallId, r.pointIndex),
               type: 'wallPoint' as const,
             }))
+          const graphics = results.filter(
+            (r): r is { type: 'graphicElement'; id: string } => r.type === 'graphicElement'
+          )
+          return [...vertices, ...graphics]
         }
 
         return results.filter(
@@ -313,6 +318,8 @@ export function usePlanCanvasMarqueeSelection({
       activeFloor,
     ]
   )
+
+  useCanvasSelectAll('plan', handleFindElementsInRectangle, setSelection)
 
   return { getPlacementWorldBoundsMemo, handleFindElementsInRectangle }
 }

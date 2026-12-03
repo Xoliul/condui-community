@@ -49,6 +49,7 @@ import {
 import { assignTrikAutomaticCircuitLetters, assignTrikDocumentCircuitLetters } from '@/lib/import/trik/trikCircuitLetters'
 import { resolveTrikCircuitHead } from '@/lib/import/trik/trikCircuitHead'
 import { planTrikRisers, trikStemOf } from '@/lib/import/trik/trikRisers'
+import { isTrikHorizontalDomotica, trikDomoticaCombiOutputs, type TrikDomoticaLine } from '@/lib/import/trik/domoticaOutputs'
 import { normalizeTrikPanelNameKey, trikNumberedPanelName } from '@/lib/import/trik/shared'
 import { CIRCUIT_CONVERTER_MAX_CONNECTIONS } from '@/lib/layout/circuitConverterGeometry'
 import {
@@ -468,6 +469,12 @@ function buildTrikCircuitFromBreaker(
 
   if (walkRoot) {
     seedTrunkDevices()
+    // A domotica control CombiNode is a module: its Children are its outputs, its cells the control itself.
+    const domoticaCombis = new WeakSet<Element>()
+    // TRiK copies keep the DomoticaSturing Id, so a repeated one falls back to the CombiNode's own Id.
+    const combiIdByElement = new Map<Element, string>()
+    const claimedCombiIds = new Set<string>()
+    const domoticaLegCount = new Map<string, number>()
     const walk = (
       current: Element,
       branchKey: string,
@@ -475,9 +482,16 @@ function buildTrikCircuitFromBreaker(
       activeDomoticaModuleId?: string,
       activeDomoticaOutputRootNodeId?: string,
       converterOutput?: TrikNode['converterDcConnection'],
+      line?: TrikDomoticaLine,
     ): void => {
-      const traversalChildren = getTraversalChildren(current)
+      const traversalChildren = domoticaCombis.has(current)
+        ? trikDomoticaCombiOutputs(current)
+        : getTraversalChildren(current)
       if (traversalChildren.length === 0) return
+      const outputChildren = traversalChildren.filter((child) => child.tagName !== 'Nota')
+      // In a Leiding on a module output TRiK draws its symbols along the cable (one line, as Condui
+      // chains them) and a nested Leiding branching off it: that becomes a leg after the symbol before it.
+      let lastSymbolId: string | undefined
       const splitHere = !forceLinearBranch && traversalChildren.length > 1
       // A Leiding split below a device (also through Leidingen without a device between) forks after that device.
       let anchorOwner: Element | null | undefined = current
@@ -505,7 +519,44 @@ function buildTrikCircuitFromBreaker(
                 ),
               }
             : converterOutput
+        const isDirectDomoticaChild =
+          !!activeDomoticaModuleId && (current.tagName === 'DomoticaModule' || domoticaCombis.has(current))
+        const directOutputRootNodeId = isDirectDomoticaChild
+          ? (child.getAttribute('Id')?.trim() || activeDomoticaOutputRootNodeId)
+          : activeDomoticaOutputRootNodeId
+        let childLine = line
+        const legAnchor = lastSymbolId ?? line?.ownerNodeId
+        // The cable straight on a module output: TRiK taps every child off it. Its last child carries the
+        // line up to its end; every other child (a lamp, or a nested cable in series) taps the output wire.
+        const cableChildren = line?.head?.cable === current ? outputChildren.filter((candidate) =>
+          candidate.tagName !== 'Leiding' || getTraversalChildren(candidate).some((grandChild) => grandChild.tagName !== 'Nota')) : []
+        if (cableChildren.length > 1 && cableChildren.includes(child)) {
+          if (child !== cableChildren.at(-1) && activeDomoticaModuleId) {
+            const leg = (domoticaLegCount.get(activeDomoticaModuleId) ?? 0) + 1
+            domoticaLegCount.set(activeDomoticaModuleId, leg)
+            childLine = { ...line, leg: { afterNodeId: activeDomoticaModuleId, leg }, ownerNodeId: activeDomoticaModuleId }
+          }
+        } else if (
+          activeDomoticaModuleId && activeDomoticaOutputRootNodeId && !isDirectDomoticaChild &&
+          current.tagName === 'Leiding' && child.tagName === 'Leiding' && legAnchor &&
+          getTraversalChildren(child).some((grandChild) => grandChild.tagName !== 'Nota')
+        ) {
+          const leg = (domoticaLegCount.get(legAnchor) ?? 0) + 1
+          domoticaLegCount.set(legAnchor, leg)
+          childLine = { ...line, leg: { afterNodeId: legAnchor, leg }, ownerNodeId: legAnchor }
+        }
         const pushNode = (node: TrikNode) => {
+          if (node.domoticaParentNodeId === activeDomoticaModuleId) {
+            // The output's head is the first symbol of its main run, never one on a leg.
+            if (line?.head && !line.head.claimed && !childLine?.leg) {
+              line.head.claimed = true
+              node.domoticaDirectChild = true
+              node.domoticaOutputIndex = line.head.outputIndex
+            } else if (isDirectDomoticaChild) {
+              node.domoticaOutputIndex = outputChildren.indexOf(child)
+            }
+            if (childLine?.leg && !node.domoticaDirectChild) node.domoticaFork = childLine.leg
+          }
           // Output 0 is the converter's ordinary branch; only extra outputs need an explicit link.
           if (childConverterOutput && childConverterOutput.connectionIndex > 0) {
             node.converterDcConnection = childConverterOutput
@@ -516,10 +567,6 @@ function buildTrikCircuitFromBreaker(
             noteBranchKey(node.branchKey, trikStemOf(child, riserPlan))
           }
         }
-        const isDirectDomoticaChild = !!activeDomoticaModuleId && current.tagName === 'DomoticaModule'
-        const directOutputRootNodeId = isDirectDomoticaChild
-          ? (child.getAttribute('Id')?.trim() || activeDomoticaOutputRootNodeId)
-          : activeDomoticaOutputRootNodeId
         let forkLegKey: string | undefined
         if (forkAnchorId && child.tagName !== 'Nota') {
           // The first child with content continues the run; every other child (an open Leiding too) is a leg.
@@ -595,13 +642,26 @@ function buildTrikCircuitFromBreaker(
         if (child.tagName === 'CombiNode') {
           const combiNode = mapCombiNodeToDomoticaNode(child)
           if (combiNode) {
+            let combiId = combiIdByElement.get(child)
+            if (!combiId) {
+              combiId = claimedCombiIds.has(combiNode.id) ? trikElementId(child) : combiNode.id
+              claimedCombiIds.add(combiId)
+              combiIdByElement.set(child, combiId)
+            }
+            combiNode.id = combiId
             combiNode.branchKey = normalizedStructuralKey
             combiNode.domoticaParentNodeId = activeDomoticaModuleId
             combiNode.domoticaDirectChild = isDirectDomoticaChild
             combiNode.domoticaOutputRootNodeId = directOutputRootNodeId
             attachSatelliteNotasToNode(combiNode, child)
             attachSatelliteMarksToNode(combiNode, child)
+            combiNode.domoticaOutputCount = trikDomoticaCombiOutputs(child).filter((output) => output.tagName !== 'Nota').length
+            if (isTrikHorizontalDomotica(current, outputChildren, walkRoot, activeDomoticaModuleId)) combiNode.domoticaHorizontal = true
             pushNode(combiNode)
+            lastSymbolId = combiNode.id
+            // What TRiK draws after the control (a relay, a module, a load) goes on its outputs.
+            domoticaCombis.add(child)
+            walk(child, normalizedStructuralKey, forceLinearBranch, combiNode.id, directOutputRootNodeId, childConverterOutput)
             return
           }
         }
@@ -681,7 +741,12 @@ function buildTrikCircuitFromBreaker(
           attachSatelliteNotasToNode(mappedNode, child)
           attachChildNotasToNode(mappedNode, child)
           attachSatelliteMarksToNode(mappedNode, child)
+          if (child.tagName === 'DomoticaModule' && mappedNode.type === 'domotica') {
+            mappedNode.domoticaOutputCount = getTraversalChildren(child).filter((output) => output.tagName !== 'Nota').length
+            if (isTrikHorizontalDomotica(current, outputChildren, walkRoot, activeDomoticaModuleId)) mappedNode.domoticaHorizontal = true
+          }
           pushNode(mappedNode)
+          lastSymbolId = mappedNode.id
         }
         if (
           child.tagName === 'Schakelaar' ||
@@ -704,6 +769,13 @@ function buildTrikCircuitFromBreaker(
         const nextForceLinear =
           forceLinearBranch ||
           (child.tagName === 'Leiding' && current.tagName !== 'Leiding')
+        // A Leiding straight on a module is one output: its first symbol is the output's head.
+        const nextLine: TrikDomoticaLine | undefined =
+          nextDomoticaModuleId !== activeDomoticaModuleId
+            ? undefined
+            : isDirectDomoticaChild && !mappedNode && child.tagName === 'Leiding'
+              ? { head: { claimed: false, outputIndex: outputChildren.indexOf(child), cable: child } }
+              : mappedNode ? { ...childLine, ownerNodeId: mappedNode.id } : childLine
         walk(
           child,
           normalizedStructuralKey,
@@ -711,6 +783,7 @@ function buildTrikCircuitFromBreaker(
           nextDomoticaModuleId,
           nextDomoticaOutputRootNodeId,
           childConverterOutput,
+          nextLine,
         )
       })
     }
@@ -741,6 +814,7 @@ function buildTrikCircuitFromBreaker(
       controls.length = 0
       trunkConverter = undefined
       keepForkLegs = false
+      domoticaLegCount.clear()
       seedTrunkDevices()
       walk(walkRoot, '')
     }

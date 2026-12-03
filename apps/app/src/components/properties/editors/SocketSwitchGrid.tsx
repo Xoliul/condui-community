@@ -23,6 +23,7 @@ export function SocketSwitchGrid({ socketSymbol, socketProps, onChange }: Socket
   const socketIcon = `/symbols/outlets/${socketSymbol}.svg`
 
   return (
+    <>
     <OptionToggleGrid<SocketSwitchOption>
       label={t('endpoints.socketSwitchOption', 'Switch')}
       value={socketSwitchValue(socketProps)}
@@ -55,5 +56,20 @@ export function SocketSwitchGrid({ socketSymbol, socketProps, onChange }: Socket
         },
       ]}
     />
+    <label className="block text-sm text-gray-700 dark:text-gray-300">
+      {t('endpoints.socketRating', 'Amp rating')}
+      <select
+        value={socketProps?.ratingA ?? ''}
+        onChange={(event) =>
+          onChange({ ...socketProps, ratingA: event.target.value ? (Number(event.target.value) as 16 | 32) : undefined })
+        }
+        className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+      >
+        <option value="">{t('endpoints.socketSwitchNone', 'None')}</option>
+        <option value="16">16A</option>
+        <option value="32">32A</option>
+      </select>
+    </label>
+    </>
   )
 }

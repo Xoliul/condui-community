@@ -14,6 +14,7 @@ import { addGroundTrunkDeviceInProject, addSupplyTrunkDeviceInProject } from '@/
 import { updateCircuitInProject } from '@/lib/eendraad/circuitMutations'
 import { clonePlacementsForDuplicate, ensureSitplanPlacementsAt } from '@/lib/eendraad/duplicateSitplanHelpers'
 import { remapClonedEndpointDependencies } from '@/lib/eendraad/cloneCircuitContent'
+import { cloneDomoticaEndpointGroup, restoreDomoticaGroupSlots } from '@/lib/eendraad/duplicateDomoticaEndpointGroup'
 import { duplicateEndpointAtDropTargetInProject } from '@/lib/eendraad/duplicateEndpointAtDropTarget'
 import { moveSupplyTrunkDeviceAtDropTarget } from '@/lib/eendraad/supplyTrunkDeviceMove'
 import { reconcileDirectConverterDcDevices, reconcileSupplyAssemblyBranchProtections } from '@/lib/supplyAssembly/editorIntegration'
@@ -28,9 +29,40 @@ import { endpointSupportsMultiplier, getEndpointMultiplier } from '@/utils/endpo
 import { getEndpointMultiplierPlacementChanges } from '@/lib/properties/propertyActions'
 import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { findSupplyDeviceContainer } from '@/lib/eendraad/projectElectricalDomain'
+import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import { getSupplyDeviceMaxMultiplier, getSupplyDeviceSerialNumbers, supportsSupplyDeviceMultiplier } from '@/lib/supplyAssembly/inverterMultipliers'
 import { getDefaultSupplyConverterAcPhaseAssignment, getSupplyInverterUnitPhaseAssignments } from '@/lib/supplyAssembly/supplyConverterPhases'
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
+import { copyDcBranchCables } from '@/lib/supplyAssembly/duplicateDcBranchCables'
+import { cloneValue } from '@/utils/cloneValue'
+
+/**
+ * A copied domotica module is only a shell: give it a copy of everything on the outputs of the original
+ * (chains included), in its row, with its slots pointing at the copies. Returns the ids of the new endpoints.
+ */
+function copyDomoticaOutputs(project: ProjectV2, sourceId: string, copyId: string, newId: () => string): string[] {
+  const source = endpointFor(project, sourceId)
+  const copy = endpointFor(project, copyId)
+  if (!source || !copy || source.endpoint.symbol !== 'domotica' || source.endpoint.domoticaChildProps) return []
+  const group = cloneDomoticaEndpointGroup(source.endpoint, source.circuit, newId)
+  const intended = new Map([[copyId, cloneValue(group.parent.domoticaProps)],
+    ...group.children.map((child) => [child.id, cloneValue(child.domoticaProps)] as const)])
+  const created: string[] = []
+  let after = copyId
+  for (const child of group.children) {
+    // Symbols of a chained module already point at that module's copy.
+    if (child.domoticaChildProps!.parentEndpointId === group.parent.id) child.domoticaChildProps!.parentEndpointId = copyId
+    if (!addEndpointToProject(project, copy.circuit.id, child, after, undefined, newId)) throw new CommandError('check_failed', 'Domotica output could not be duplicated', { reason: 'endpoint_not_added' })
+    created.push(child.id)
+    after = child.id
+  }
+  const destination = circuitFor(project, copy.circuit.id)
+  if (destination) {
+    restoreDomoticaGroupSlots(destination, intended)
+    normalizeDomoticaCircuit(destination)
+  }
+  return created
+}
 
 function circuitFor(project: ProjectV2, id: string): Circuit | undefined {
   for (const panel of getEditableProjectElectricalPanels(project)) {
@@ -68,6 +100,29 @@ function deviceFor(project: ProjectV2, id: string) {
     .find((device) => device.id === id)
   const installationGround = getProjectElectricalInstallation(project)?.groundTrunkDevices?.find((device) => device.id === id)
   return ground || installationGround ? { device: (ground ?? installationGround)!, circuit: null, isGroundDevice: true as const } : undefined
+}
+
+/**
+ * Where the copy of a supply DC-bus branch goes so it lands right after the source branch. The
+ * layout orders branches by where each first appears in the feed, so the copy starts at the first
+ * device (after the source's own) that opens a different branch; strings the source keeps further
+ * down the list must not push the copy past neighbouring branches.
+ */
+function supplyBranchCopyIndex(ownerDevices: readonly TrunkDevice[], sources: readonly TrunkDevice[]): number {
+  const sourceIds = new Set(sources.map((device) => device.id))
+  const indexes = ownerDevices.flatMap((device, index) => sourceIds.has(device.id) ? [index] : [])
+  if (!indexes.length) return ownerDevices.length
+  const first = Math.min(...indexes)
+  const seenBranches = new Set<string>()
+  for (let index = 0; index < ownerDevices.length; index += 1) {
+    const device = ownerDevices[index]!
+    if (!device.supplyDcBusId) continue
+    const key = `${device.supplyDcBusId}:${device.supplyDcBusBranchId ?? device.id}`
+    const opensBranch = !seenBranches.has(key)
+    seenBranches.add(key)
+    if (index > first && opensBranch && !sourceIds.has(device.id)) return index
+  }
+  return Math.max(...indexes) + 1
 }
 
 function cloneEndpoint(source: Endpoint, newId: () => string): Endpoint {
@@ -161,6 +216,7 @@ export function applyElectricalDuplicateElements(
           })
           if (!result.ok || !result.newEndpointId) throw new CommandError('check_failed', 'Endpoint could not be duplicated', { reason: result.reason ?? 'duplicate_failed' })
           clonedEndpoints.push(result.newEndpointId)
+          clonedEndpoints.push(...copyDomoticaOutputs(project, source.endpoint.id, result.newEndpointId, env.newId))
           relatedCircuits.add(source.circuit.id)
         }
       } else {
@@ -249,9 +305,9 @@ export function applyElectricalDuplicateElements(
         }
         const ordered = [...expanded.values()].sort((a, b) => (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0))
         const ownerDevices = findSupplyDeviceContainer(project, first.device.id)?.devices ?? []
-        const lastIndex = Math.max(...ordered.map((device) => ownerDevices.findIndex((candidate) => candidate.id === device.id)).filter((n) => n >= 0))
+        const insertIndex = supplyBranchCopyIndex(ownerDevices, ordered)
         const branchMap = new Map<string, string>()
-        for (const source of ordered) {
+        const clones = ordered.map((source) => {
           const clone = cloneDevice(source, env.newId)
           if (clone.supplyDcBusId) {
             const sourceBranchId = clone.supplyDcBusBranchId ?? ''
@@ -260,9 +316,20 @@ export function applyElectricalDuplicateElements(
             if (!branchId) { branchId = env.newId(); branchMap.set(key, branchId) }
             clone.supplyDcBusBranchId = branchId
           }
-          if (!addSupplyTrunkDeviceInProject(project, clone, Math.max(0, lastIndex + 1) + clonedDevices.length, { panelId: first.supplyPanelId, feedScope: first.supplyFeedScope }).changed) throw new CommandError('check_failed', 'Supply device could not be duplicated', { reason: 'supply_device_not_added' })
+          return clone
+        })
+        // Strings name the converter they hang on; the copies must name the copied converter.
+        const cloneIdBySourceId = new Map(ordered.map((source, index) => [source.id, clones[index]!.id]))
+        for (const clone of clones) {
+          const connection = clone.converterDcConnection
+          const copiedConverterId = connection && cloneIdBySourceId.get(connection.converterId)
+          if (connection && copiedConverterId) clone.converterDcConnection = { ...connection, converterId: copiedConverterId }
+        }
+        for (const clone of clones) {
+          if (!addSupplyTrunkDeviceInProject(project, clone, insertIndex + clonedDevices.length, { panelId: first.supplyPanelId, feedScope: first.supplyFeedScope }).changed) throw new CommandError('check_failed', 'Supply device could not be duplicated', { reason: 'supply_device_not_added' })
           clonedDevices.push(clone.id)
         }
+        copyDcBranchCables(project, cloneIdBySourceId, env.newId)
       } else if (first.circuit) {
         const circuit = first.circuit
         if (deviceEntries.length === 1) {
@@ -326,16 +393,18 @@ export function applyElectricalDuplicateElements(
           const ordered = [...expanded.values()].sort((a, b) => (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0))
           const index = Math.min(...ordered.map((device) => device.trunkPosition ?? 0))
           const branchId = ordered.some((device) => device.supplyDcBusId && device.supplyDcBusBranchId) ? env.newId() : undefined
+          // A position counts the rows of a stem on a circuit with risers: copies keep the row of their source and nothing shifts.
+          const keepPositions = circuitHasRootStems(circuit)
           for (const source of ordered) {
             const clone = cloneDevice(source, env.newId)
-            clone.trunkPosition = index + clonedDevices.length
+            clone.trunkPosition = keepPositions ? source.trunkPosition ?? 0 : index + clonedDevices.length
             if (branchId && clone.supplyDcBusId) clone.supplyDcBusBranchId = branchId
             if (!addTrunkDeviceToProject(project, circuit.id, clone)) throw new CommandError('check_failed', 'Circuit device could not be duplicated', { reason: 'device_not_added' })
             clonedDevices.push(clone.id)
           }
           for (const source of ordered) {
             const current = circuit.trunkDevices?.find((device) => device.id === source.id)
-            if (current) current.trunkPosition = (current.trunkPosition ?? 0) + ordered.length
+            if (current && !keepPositions) current.trunkPosition = (current.trunkPosition ?? 0) + ordered.length
           }
           relatedCircuits.add(circuit.id)
         }
@@ -386,6 +455,7 @@ export function applyElectricalDuplicateElements(
       }, deps)
     if (!result.ok || (!result.newEndpointIds?.length && !result.newEndpointId)) throw new CommandError('check_failed', 'Endpoint could not be duplicated', { reason: result.reason ?? 'duplicate_failed' })
     clonedEndpoints.push(...(result.newEndpointIds ?? [result.newEndpointId!]))
+    if (ids.length === 1) clonedEndpoints.push(...copyDomoticaOutputs(project, ids[0]!, result.newEndpointIds?.[0] ?? result.newEndpointId!, env.newId))
     ensureSitplanPlacementsAt(project, clonedEndpoints, (id) => endpointFor(project, id)?.endpoint, (id, placement) => {
       const clone = endpointFor(project, id)?.endpoint
       if (clone) clone.placements.push(placement)
@@ -407,6 +477,13 @@ export function applyElectricalDuplicateElements(
       if (!addEndpointToProject(project, target.circuitId, clone, after, undefined, env.newId)) throw new CommandError('check_failed', 'Endpoint could not be pasted', { reason: 'endpoint_not_added' })
       clonedEndpoints.push(clone.id)
       after = clone.id
+      const sourceId = [...map].find(([, copied]) => copied === clone.id)?.[0]
+      // Outputs that were selected with the module come along as items; otherwise copy them with it.
+      if (sourceId && !input.items.some((item) => endpointFor(project, item.id)?.endpoint.domoticaChildProps?.parentEndpointId === sourceId)) {
+        const outputs = copyDomoticaOutputs(project, sourceId, clone.id, env.newId)
+        clonedEndpoints.push(...outputs)
+        if (outputs.length) after = outputs.at(-1)!
+      }
     }
     const destination = circuitFor(project, target.circuitId)
     if (destination && intendedDomoticaProps.size) {

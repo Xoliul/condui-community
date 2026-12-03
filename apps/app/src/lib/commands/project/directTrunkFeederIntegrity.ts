@@ -2,6 +2,7 @@ import type { ProjectV2 } from '@/types/projectV2'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { findLoadedDirectTrunkFeederCircuitIds } from '@/lib/eendraad/directTrunkFeeder'
 import { findLoadedStripLedSupplyTapCircuitIds } from '@/lib/supplyTaps/stripTapLoads'
+import { hasStrandedBackupTaps } from '@/lib/supplyTaps/followBackupLine'
 import { CommandError } from './types'
 
 /**
@@ -33,6 +34,19 @@ export function assertStripLedSupplyTapsCarryNoLoads(before: ProjectV2, after: P
   if ([...loaded].some((id) => !previous.has(id))) {
     throw new CommandError('check_failed', 'Only a protection can follow a terminal strip on a supply tap', {
       reason: 'unprotected_strip_tap_load',
+    })
+  }
+}
+
+/**
+ * Branches on an inverter's backup line need that line: shared AC ports, no changeover, and a
+ * breaker on it unless the board is split. An edit that would take the line away under them is
+ * refused instead of removing them.
+ */
+export function assertBackupTapsKeepTheirLine(before: ProjectV2, after: ProjectV2): void {
+  if (hasStrandedBackupTaps(before, after)) {
+    throw new CommandError('check_failed', 'Remove the branches on the inverter backup line first', {
+      reason: 'backup_line_tapped',
     })
   }
 }

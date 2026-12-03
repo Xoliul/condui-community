@@ -2,6 +2,7 @@ import { buildWireBusIndex } from './wireBusIndex'
 import { circuitIdFromWireAnchor, resolveConductorMarks } from './conductorMarks'
 import { isWireLabelVisibleForSegment } from '@/lib/wireLabelVisibility'
 import { wireRunAppearance } from './wireRunAppearance'
+import { getTrunkDevicePath } from '@/lib/eendraad/trunkDeviceStems'
 import { circuitHasRootStems, getBranchStem, getEmptyRiserWireAnchor } from './riserStems'
 import { applyWireInstallationSpecification, circuitWireSpecifications } from './circuitWireSpecifications'
 import { asRailCable, isRailFeederAnchor, railRunByGroup, secondaryBusFeederCircuitId } from './railWireRuns'
@@ -262,9 +263,8 @@ export function stampWireSegmentAnchors(
     ) {
       const circuit = circuits.get(segment.circuitId)
       if (!circuit) continue
-      const lastTrunk = [...(circuit.trunkDevices ?? [])]
-        .sort((a, b) => a.trunkPosition - b.trunkPosition)
-        .at(-1)
+      // The last device a stem's cable passes: the shared part, then the devices of that stem.
+      const lastTrunk = getTrunkDevicePath(circuit, segment.riserStem ?? 0).at(-1)
       if (lastTrunk && segment.fromElementId !== lastTrunk.id) continue
       // With manual risers every stem is its own cable: a stem's vertical depicts only that stem's roots.
       const stems = circuitHasRootStems(circuit)

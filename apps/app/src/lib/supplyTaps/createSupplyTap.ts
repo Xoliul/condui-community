@@ -9,8 +9,9 @@ import {
 import { getSymbolById } from '@/lib/symbols'
 import { createDefaultAcCircuitCable, DEFAULT_AC_CIRCUIT_WIRE_LABEL_FLAGS } from '@/lib/wires/circuitWireDefaults'
 import type { ProjectV2 } from '@/types/projectV2'
-import type { Circuit, Panel, TrunkDevice } from '@/types/schema'
+import type { Circuit, Panel } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
+import { getSupplyTapOwnerSupply, type SupplyTapOwnerSupply } from './backupLine'
 import { getGridSideTapDevices } from './legs'
 import { getSupplyTapSymbolKind } from './tapSymbols'
 import { getOrCreateSupplyTapsPanel, getSupplyTapsPanel } from './virtualPanel'
@@ -31,17 +32,17 @@ export interface CreateSupplyTapInput {
   searchPreset?: string
 }
 
-/** The owner main panel and its root-feed devices, read-only. */
+/** The owner main panel and the supply devices a tap can be fed through, read-only. */
 export function findSupplyTapOwner(
   project: ProjectV2,
   ownerPanelId: string
-): { panel: Panel; devices: readonly TrunkDevice[] } | null {
+): ({ panel: Panel } & SupplyTapOwnerSupply) | null {
   const panel = findPanelById(getProjectElectricalPanels(project), ownerPanelId)
   if (!panel || panel.virtual) return null
   const feed = getProjectElectricalInstallation(project)?.feedTopology?.rootFeeds?.find(
     (entry) => entry.panelId === ownerPanelId
   )
-  return feed ? { panel, devices: feed.trunkDevices ?? [] } : null
+  return feed ? { panel, ...getSupplyTapOwnerSupply(panel, feed.trunkDevices ?? []) } : null
 }
 
 /** An anchor must name a leg of the owner's supply and, when given, a tap-eligible device on it. */
@@ -53,6 +54,12 @@ export function checkSupplyTapAnchor(
   const owner = findSupplyTapOwner(project, ownerPanelId)
   if (!owner)
     return { ok: false, code: 'owner_not_found', message: 'Panel with a supply path not found' }
+  if (anchor.leg === 'converter-backup' && !owner.backupConverter)
+    return {
+      ok: false,
+      code: 'anchor_not_found',
+      message: 'This supply has no inverter backup line a tap can leave from',
+    }
   if (
     anchor.afterTrunkDeviceId !== undefined &&
     !getGridSideTapDevices(owner.devices, anchor.leg).some(
@@ -62,7 +69,7 @@ export function checkSupplyTapAnchor(
     return {
       ok: false,
       code: 'anchor_not_found',
-      message: 'The anchor device is not on the grid side of this supply',
+      message: 'The anchor device is not on that leg of this supply',
     }
   return { ok: true }
 }

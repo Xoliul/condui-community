@@ -33,7 +33,7 @@ export interface ProtectionLabelPart {
 /** Up-pointing triangle before residual trip current on the one-wire (e.g. △30mA). */
 export const RESIDUAL_CURRENT_DELTA = '△'
 
-export type ProtectionOneWireLabelRole = 'residual' | 'breaking' | 'specs'
+export type ProtectionOneWireLabelRole = 'residual' | 'breaking' | 'specs' | 'afdd'
 
 export type ProtectionOneWireLabelLine = {
   text: string
@@ -99,12 +99,31 @@ export function protectionLabelKeyAppliesToType(
   }
 }
 
+/**
+ * Arc-fault detection guards one final circuit, so it is offered on breakers and RCBOs only,
+ * although IEC 62606 also allows a unit on a plain RCD.
+ */
+const ARC_FAULT_TYPES: readonly string[] = ['MCB', 'RCBO']
+
+export function hasArcFaultDetection(source: ProtectionLike): boolean {
+  return source.arcFaultDetection === true && ARC_FAULT_TYPES.includes(getProtectionElectricalKind(source) ?? '')
+}
+
+/** The framed AFDD box drawn level with the breaker; it pushes no other line onto it. */
+function withArcFaultLine(source: ProtectionLike, lines: ProtectionOneWireLabelLine[]): ProtectionOneWireLabelLine[] {
+  if (!hasArcFaultDetection(source)) return lines
+  const box: ProtectionOneWireLabelLine = { text: 'AFDD', frame: true, role: 'afdd' }
+  const specs = lines.findIndex((line) => line.role === 'specs')
+  return specs < 0 ? [...lines, box] : [...lines.slice(0, specs), box, ...lines.slice(specs)]
+}
+
 /** Strip electrical fields that do not apply after a protection type change. */
 export function getProtectionTypeChangeClears(next: ProtectionType): {
   sensitivityMa?: undefined
   residualCurrentType?: undefined
   selective?: undefined
   superImmunized?: undefined
+  arcFaultDetection?: undefined
   curve?: undefined
   breakingCapacityKa?: undefined
   breakingCapacityOption?: undefined
@@ -114,6 +133,7 @@ export function getProtectionTypeChangeClears(next: ProtectionType): {
     residualCurrentType?: undefined
     selective?: undefined
     superImmunized?: undefined
+    arcFaultDetection?: undefined
     curve?: undefined
     breakingCapacityKa?: undefined
     breakingCapacityOption?: undefined
@@ -124,6 +144,7 @@ export function getProtectionTypeChangeClears(next: ProtectionType): {
     out.selective = undefined
     out.superImmunized = undefined
   }
+  if (!ARC_FAULT_TYPES.includes(next)) out.arcFaultDetection = undefined
   if (!protectionLabelKeyAppliesToType(next, 'protectionCharacteristic')) {
     out.curve = undefined
   }
@@ -343,7 +364,7 @@ export function getProtectionOneWireLabelLines(
 ): ProtectionOneWireLabelLine[] {
   const kind = getProtectionElectricalKind(source)
   const visible = getVisibleProtectionLabelParts(source)
-  if (visible.length === 0 && !source.selective && !source.superImmunized) return []
+  if (visible.length === 0 && !source.selective && !source.superImmunized) return withArcFaultLine(source, [])
 
   const byKey = new Map(visible.map((part) => [part.key, part]))
   const lines: ProtectionOneWireLabelLine[] = []
@@ -362,7 +383,7 @@ export function getProtectionOneWireLabelLines(
 
     const specsLine = buildSpecsWireLine(source, byKey)
     if (specsLine) lines.push(specsLine)
-    return lines
+    return withArcFaultLine(source, lines)
   }
 
   const breaking = byKey.get('protectionShortCircuit')
@@ -377,7 +398,7 @@ export function getProtectionOneWireLabelLines(
   const specsLine = buildSpecsWireLine(source, byKey)
   if (specsLine) lines.push(specsLine)
 
-  return lines
+  return withArcFaultLine(source, lines)
 }
 
 /**
@@ -388,6 +409,8 @@ export function getProtectionOneWireAnchorLineIndex(
 ): number {
   const n = lines.length
   if (n === 0) return 0
+  const arcFaultIdx = lines.findIndex((line) => line.role === 'afdd')
+  if (arcFaultIdx >= 0) return arcFaultIdx
   if (n === 1) return 0
   if (n === 2) return 0.5
   const breakingIdx = lines.findIndex((line) => line.role === 'breaking')
@@ -471,6 +494,7 @@ export function getProtectionInfoSummaryParts(source: ProtectionLike): string[] 
 
   if ((type === 'RCD' || type === 'RCBO') && source.selective) parts.push('S')
   if ((type === 'RCD' || type === 'RCBO') && source.superImmunized) parts.push('SI')
+  if (hasArcFaultDetection(source)) parts.push('AFDD')
   return parts
 }
 

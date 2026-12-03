@@ -30,6 +30,8 @@ export const cableSpec = z
         'XGB',
         'EXVB',
         'H07RN-F',
+        'NYM-J',
+        'NYY-J',
         'PV1-F',
         'H1Z2Z2-K',
         'H07V-K',
@@ -110,6 +112,7 @@ const socketProps = patchObject({
   waterproof: bool,
   socketCount: nullable(z.number().int().min(1).max(4)),
   modular: bool,
+  ratingA: nullable(z.union([z.literal(16), z.literal(32)])),
 })
 const switchProps = patchObject({
   poles: nullable(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])),
@@ -141,6 +144,7 @@ const domoticaChildProps = patchObject({
   channel: str,
   groups: stringArray,
   buttonAddresses: controlButtonAddresses,
+  fork: z.object({ afterEndpointId: str, leg: count }).strict().nullable(),
 })
 const controlLink = patchObject({ deviceId: str, channel: str, groups: stringArray, buttonAddresses: controlButtonAddresses })
 export const domoticaOutputWire = patchObject({
@@ -286,6 +290,15 @@ export const endpointPropSchemas = {
     hvacFunction: enumOrNull(['none', 'heat', 'cool', 'heat_cool']),
   }).nullable(),
   energyConversionProps: energyConversionProps.nullable(),
+  /** A fuse (`symbol: fuse`) or miniature circuit breaker (`symbol: mcb`) on a domotica output. */
+  protectionProps: patchObject({
+    ratingA: num,
+    curve: enumOrNull(['B', 'C', 'D', 'F', 'K', 'MA', 'Z', 'unknown']),
+    breakingCapacityKa: num,
+    breakingCapacityOption: str,
+    polesConfig: enumOrNull(['1P', '1P+N', '2P', '3P', '3P+N', '4P']),
+    poles: nullable(z.number().int().min(1).max(4)),
+  }).nullable(),
 }
 
 export const protectionPatchSchema = patchObject({
@@ -297,6 +310,7 @@ export const protectionPatchSchema = patchObject({
   residualCurrentType: enumOrNull(['AC', 'A', 'F', 'B']),
   selective: bool,
   superImmunized: bool,
+  arcFaultDetection: bool,
   breakingCapacityKa: num,
   breakingCapacityOption: str,
   surgeProtectionKind: enumOrNull(['standard', 'sparkGap']),

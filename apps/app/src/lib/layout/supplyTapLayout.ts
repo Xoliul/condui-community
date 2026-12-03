@@ -412,12 +412,55 @@ export function translateSupplyTapGeometry(
   }
 }
 
+/** The translated tap geometry per lane: the grid lane and an inverter's backup line differ. */
+export function splitSupplyTapPartsByLane(
+  placements: readonly SupplyTapPlacement[],
+  parts: {
+    circuitLayouts: BottomUpCircuitLayout[]
+    trunks: TrunkLayout[]
+    branches: BranchLayout[]
+  }
+) {
+  return [...new Set(placements.map((placement) => placement.laneY))].map((laneY) => {
+    const onLane = placements.filter((placement) => placement.laneY === laneY)
+    const ids = new Set(onLane.flatMap((placement) => placement.circuitIds))
+    const protectionIds = new Set(onLane.map((placement) => placement.protectionId))
+    return {
+      laneY,
+      circuitLayouts: parts.circuitLayouts.filter((layout) => ids.has(layout.circuit.id)),
+      trunks: parts.trunks.filter(
+        (trunk) =>
+          protectionIds.has(trunk.protectionId) ||
+          trunk.circuits.some((circuit) => ids.has(circuit.id))
+      ),
+      branches: parts.branches.filter((branch) => ids.has(branch.circuitId)),
+    }
+  })
+}
+
 /** Ids of the circuits a laid-out supply frame actually draws as taps (placed ones only). */
 export function getDrawnSupplyTapCircuitIds(panelLayout: {
   supplyTaps?: readonly Pick<SupplyTapPlacement, 'circuitIds'>[]
 }): ReadonlySet<string> {
   if (!panelLayout.supplyTaps?.length) return EMPTY_SET
   return new Set(panelLayout.supplyTaps.flatMap((placement) => placement.circuitIds))
+}
+
+/**
+ * The circuits of a frame that take ordinary branch targets, or null for all of them. In a frame
+ * that draws the supply those are its taps and the inverter's backup line; the rest of the supply
+ * has targets of its own.
+ */
+export function getBranchTargetCircuitIds(panelLayout: {
+  drawsSupplyAssembly?: boolean
+  supplyTaps?: readonly Pick<SupplyTapPlacement, 'circuitIds'>[]
+  circuits: ReadonlyArray<{ circuit: Pick<Circuit, 'id' | 'supplySource'> }>
+}): ReadonlySet<string> | null {
+  if (!panelLayout.drawsSupplyAssembly) return null
+  const backup = panelLayout.circuits.flatMap(({ circuit }) =>
+    circuit.supplySource?.kind === 'converter-backup' ? [circuit.id] : []
+  )
+  return new Set([...getDrawnSupplyTapCircuitIds(panelLayout), ...backup])
 }
 
 /** A tap's painted extent above its lane, kept out of by labels and metadata cards. */

@@ -13,6 +13,7 @@ import {
   pruneStaleElectricalEndpointRecords,
   syncManualChronologyForInstallDateUpdate,
 } from '@/lib/eendraad/projectElectricalDomain'
+import { insertTrunkDeviceInOrder } from './trunkSlotPosition'
 import { logger } from '@/lib/logger'
 import { findPanelById } from '@/lib/panel/panelTree'
 import { syncPanelAndSituationPlanDeviceVisibility } from '@/lib/plan/panelPlanPlacementVisibility'
@@ -222,11 +223,7 @@ export function addTrunkDeviceToProject(
     ensureRcboSensitivityOnTrunkDevice(device)
     // The properties panel must not initialize a newly selected converter as a second edit.
     if (device.type === 'conversion') device.conversionProps ??= {}
-    const insertIdx = result.circuit.trunkDevices.findIndex(
-      (candidate) => candidate.trunkPosition > device.trunkPosition
-    )
-    if (insertIdx >= 0) result.circuit.trunkDevices.splice(insertIdx, 0, device)
-    else result.circuit.trunkDevices.push(device)
+    insertTrunkDeviceInOrder(result.circuit.trunkDevices, device)
     syncSequentialEndpointBranchLabelsToCircuit(result.circuit, panel)
     syncPanelAndSituationPlanDeviceVisibility(project)
     return true

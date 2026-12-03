@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef, type MutableRefObject, type SetStateAction } from 'react'
-import { normalizeBusFeedSupplyFrameDrop } from '@/lib/layout/supplyFrameRole'
+import { normalizeBusFeedSupplyDrop } from '@/lib/layout/supplyFrameRole'
 import { protectionDropTargetHitsSource } from '@/lib/eendraad/eendraadAltDragDuplicate'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
 import { getEndpointTypeFromSymbol } from '@/utils'
@@ -88,6 +88,8 @@ export function useEendraadDragPreview(
     ) => SameSymbolAddMoreLayoutTarget | null
     isBlockedDropPosition?: (position: Point) => boolean
     clearBranchDrop?: () => void
+    /** Whether a target lies on a supply drawing, see `isSupplyDrawingDiagram`. */
+    drawsSupply?: (target: DropTarget) => boolean
     resolveBranchDrop?: (position: Point, symbol: SymbolMetadata) => {
       handled: boolean; intent: BranchDropIntent | null
     }
@@ -222,7 +224,12 @@ export function useEendraadDragPreview(
 
       // Normalize generic panel-frame hits (type:null with panelId) for protection
       // devices so they behave exactly like drops on the main bus of that panel.
-      let dropTarget: DropTarget = normalizeBusFeedSupplyFrameDrop(rawDropTarget, symbol)
+      let dropTarget: DropTarget = normalizeBusFeedSupplyDrop(
+        rawDropTarget,
+        symbol,
+        // Asked on every pointer move, so only for the symbols that care.
+        Boolean(symbol.busFeedKind && options?.drawsSupply?.(rawDropTarget))
+      )
       if (
         rawDropTarget.type === null &&
         rawDropTarget.panelId &&
@@ -253,20 +260,6 @@ export function useEendraadDragPreview(
         dropTarget = normalizeProtectionPlacementDropTarget(symbol, dropTarget)
       }
 
-      // Supply-assembly lanes use the full simulated layout preview. Keep the drag
-      // preview alive for every placeable symbol, not only endpoint/protection types.
-      if (isSupplyDropTarget(dropTarget)) {
-        // Match release eligibility before advertising a supply insertion.
-        if (!dropBehaviors[symbol.id]?.validTargets.includes(dropTarget.type) ||
-          (dropTarget.type === 'supplyConverterDcWire' && !dropTarget.supplyDcBusId &&
-            !canDropSymbolOnSupplyConverterDcWire(symbol.id, false))) {
-          setDragPreview(null)
-          return
-        }
-        setDragPreview({ position, symbolData: symbol, dropTarget })
-        return
-      }
-
       if (symbol.busFeedKind) {
         if (dropTarget.type === 'protection' || dropTarget.type === 'circuit') {
           dropTarget = { ...dropTarget, type: 'mainBus' }
@@ -280,6 +273,20 @@ export function useEendraadDragPreview(
         } else {
           setDragPreview(null)
         }
+        return
+      }
+
+      // Supply-assembly lanes use the full simulated layout preview. Keep the drag
+      // preview alive for every placeable symbol, not only endpoint/protection types.
+      if (isSupplyDropTarget(dropTarget)) {
+        // Match release eligibility before advertising a supply insertion.
+        if (!dropBehaviors[symbol.id]?.validTargets.includes(dropTarget.type) ||
+          (dropTarget.type === 'supplyConverterDcWire' && !dropTarget.supplyDcBusId &&
+            !canDropSymbolOnSupplyConverterDcWire(symbol.id, false))) {
+          setDragPreview(null)
+          return
+        }
+        setDragPreview({ position, symbolData: symbol, dropTarget })
         return
       }
 

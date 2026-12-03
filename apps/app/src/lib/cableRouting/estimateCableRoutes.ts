@@ -42,7 +42,7 @@ import { getDerivedCircuitKind } from '@/lib/circuitKind'
 import { resolvePlanPxPerMeter } from '@/lib/plan/planScale'
 import { findWireRunForAnchor, selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
 import { manualTraceFor } from './manualPlanWireTrace'
-import { createForkLegFeeders } from './forkLegFeeders'
+import { createDomoticaRunContinuation, createForkLegFeeders } from './forkLegFeeders'
 import type {
   CableSpec,
   Circuit,
@@ -1645,7 +1645,7 @@ export function estimateCableRoutes(
           return { location: device.route.to, link: device.link, group: `${device.link}${port}` }
         edge = incoming.get(edge.fromNodeId)
       }
-      const tail = trunkTailIndex >= 0 ? deviceRoutes[trunkTailIndex] : undefined
+      const tail = trunkTailIndex >= 0 && ![...visited].some((id) => id.startsWith('trunk-device:')) ? deviceRoutes[trunkTailIndex] : undefined
       if (tail?.to && !port)
         return { location: tail.to, link: -trunkTailIndex - 2, group: `${-trunkTailIndex - 2}` }
       return { location: board, link: -1, group: `board${port}` }
@@ -1654,7 +1654,7 @@ export function estimateCableRoutes(
     // Units: an ordered lighting branch, or a single free point. Different converter ports
     // and branch taps cannot be chained together just because they are close on the plan.
     const units: ChainStop[][] = []
-    const seen = new Set<string>()
+    const seen = new Set<string>(), continuesRun = createDomoticaRunContinuation(circuit.endpoints)
     const sequences = circuit.branches?.length
       ? circuit.branches.map((branch) => branch.endpointIds)
       : [circuit.endpoints.map((endpoint) => endpoint.id)]
@@ -1673,7 +1673,7 @@ export function estimateCableRoutes(
           if (
             previous &&
             rootFor(previous[0]!).group === rootFor(stop).group &&
-            stops.includes(previous[0]!)
+            stops.includes(previous[0]!) && continuesRun(stop.endpoint.id, previous.at(-1)!.endpoint.id)
           )
             previous.push(stop)
           else units.push([stop])

@@ -1,5 +1,6 @@
-import type { ExportScene } from './types'
+import type { ExportScene, PlannedExportPage } from './types'
 import type { EendraadSlicingResult } from './slicing/eendraadSlicing'
+import { applyFeedLabelLinesToScene, applyNotePlacementToScene } from './eendraadSceneEdits'
 
 // Numeric-only ownership instrumentation, eliminated from ordinary builds.
 const diagnostics = import.meta.env.VITE_E2E === '1' ? {
@@ -23,6 +24,8 @@ export function resetExportPageOwnershipForE2e(): void {
 
 export interface PreparedExportPage {
   sceneCount: number
+  /** Pages that continue the export right after this one, decided while preparing it. */
+  followUpPages?: PlannedExportPage[]
   acquireScene: (index: number) => ExportScene
   releaseScene: () => void
   dispose: () => void
@@ -81,7 +84,7 @@ export function createPreparedExportPage(
 export function createSlicedExportPage(
   fullScene: ExportScene,
   diagramId: string,
-  { slices, globalScale, mainBusY }: EendraadSlicingResult,
+  { slices, globalScale, mainBusY, packingDebug }: EendraadSlicingResult,
 ): PreparedExportPage {
   return createPreparedExportPage(slices.length, (index) => {
     const slice = slices[index]!
@@ -90,9 +93,14 @@ export function createSlicedExportPage(
       x: slice.x, y: slice.y, width: slice.width, height: slice.height,
       space: 'scene' as const,
     }
+    const rootNode = fullScene.rootNode.clone({ deep: true })
+    // Raster pages keep notes in the scene; vector pages draw them as overlays and
+    // place them with `eendraadSlice.notePlacements` instead.
+    for (const placement of slice.notePlacements ?? []) applyNotePlacementToScene(rootNode, placement)
+    if (slice.feedLabelLines) applyFeedLabelLinesToScene(rootNode, slice.feedLabelLines)
     return {
       ...fullScene,
-      rootNode: fullScene.rootNode.clone({ deep: true }),
+      rootNode,
       id: `eendraad-${diagramId}-slice-${index}`,
       bounds: {
         x: slice.x - overlapPx,
@@ -101,9 +109,18 @@ export function createSlicedExportPage(
         height: slice.height,
         space: 'scene',
       },
+      pageMarginMm: slice.pageMarginMm,
       contentClipRect: overlapPx > 0 ? contentRect : undefined,
       metadata: { circuitIds: slice.circuitIds.join(',') },
-      eendraadSlice: { globalScale, mainBusY, schematicTopMm: slice.schematicTopMm },
+      eendraadSlice: {
+        globalScale,
+        mainBusY,
+        schematicTopMm: slice.schematicTopMm,
+        infoBlockScale: slice.infoBlockScale,
+        notePlacements: slice.notePlacements,
+        feedLabelLines: slice.feedLabelLines,
+        ...(packingDebug?.[index] ? { packingDebug: packingDebug[index] } : {}),
+      },
     }
   }, () => fullScene.rootNode.destroy())
 }

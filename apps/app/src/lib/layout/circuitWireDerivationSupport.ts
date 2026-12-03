@@ -86,7 +86,9 @@ export function applyNodeWireInset(
 ): { x: number; y: number } {
   if (node.type === 'endpoint' && getNodeSymbolId(node) === 'domotica') {
     // A horizontal module is fed at its anchor column; the wire is not trimmed to a box edge.
+    // A module nested under a horizontal module is drawn the same way (its node carries the columns).
     if (isHorizontalDomotica(node.domainRef as Endpoint | undefined)) return point
+    if (node.visual?.type === 'symbol' && node.visual.horizontalDomotica) return point
     const dx = otherEnd.x - point.x
     const dy = otherEnd.y - point.y
     if (Math.abs(dx) >= Math.abs(dy)) {
@@ -288,6 +290,14 @@ export function resolveDomoticaOutputWireProperties(
     wireLengthM: output?.wireLengthM ?? base.wireLengthM,
     showWireLengthLabel: output?.showWireLengthLabel ?? base.showWireLengthLabel,
   }
+}
+
+/** The cable and routing of a wire further along a module output, past its first symbol. */
+export function getDomoticaFurtherWireProperties(base: ReturnType<typeof getCircuitWirePropertiesForDomain>) {
+  const {
+    cable, wireRoute, inTube, inWall, showFireClassLabel, wireLengthM, showWireLengthLabel,
+  } = resolveDomoticaOutputWireProperties(base, undefined)
+  return { cable, wireRoute, inTube, inWall, showFireClassLabel, wireLengthM, showWireLengthLabel }
 }
 
 /**

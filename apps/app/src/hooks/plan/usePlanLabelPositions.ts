@@ -12,9 +12,13 @@ import {
 import { wallAffectedLabelIds, type LabelSolveResume } from '@/lib/plan/labelWallInvalidation'
 import { buildWallObstacleRects } from '@/lib/plan/labelWallCollision'
 import { buildPlanWireObstacleRects, buildWireObstacleIndex } from '@/lib/plan/labelWireCollision'
-import { getQuadrantWallScores, type QuadrantScores } from '@/utils/planAutoOrient'
+import { getImageRectCoverage, getQuadrantWallScores, type QuadrantScores } from '@/utils/planAutoOrient'
 import { calculateLabelPositions } from '@/utils/plan/labelPositioning'
 import { useCanvasFontFamily } from '@/editions/community/communityHooks'
+import {
+  resolveSitplanSymbolSizeCm,
+  sitplanLabelFontSizePx,
+} from '@/lib/plan/sitplanSymbolMetrics'
 import type { Endpoint, Placement, PlanWireRoute, PlanWireRouteStyle, Point2, Wall } from '@/types/schema'
 import { PLAN_LABEL_IMAGE_SCORE_MAX_RECOMPUTES_PER_PASS } from '@/constants/canvasConstants'
 
@@ -87,7 +91,7 @@ function solvePlanLabels(inputs: PlanLabelSolveInputs, prior: PlanLabelSolveStat
   // Dimmed electrical content keeps completed positions during drawing; cold mounts do no solve.
   if (inputs.deferRecalculation) return { ...previousState, inputs }
   const { electrical, getEndpointById, placements, image: planImage,
-    imagePosition: planImagePosition, baseSymbolSizePx, labelRecalcKey, fontFamily,
+    imagePosition: planImagePosition, baseSymbolSizePx, labelFontSize, labelRecalcKey, fontFamily,
     enableImageWallSampling, walls: wallCollision, wires: wireCollision, allowSettledCache } = inputs
   const drag = usePlanDragVisualStore.getState()
   const settledInputs: SettledLabelInputs = {
@@ -97,6 +101,7 @@ function solvePlanLabels(inputs: PlanLabelSolveInputs, prior: PlanLabelSolveStat
     image: planImage,
     imagePosition: planImagePosition,
     baseSymbolSizePx,
+    labelFontSize,
     labelRecalcKey,
     fontFamily,
     enableImageWallSampling,
@@ -122,7 +127,8 @@ function solvePlanLabels(inputs: PlanLabelSolveInputs, prior: PlanLabelSolveStat
     previous.key.getEndpointById === geometryKey.getEndpointById &&
     previous.key.fingerprint === geometryKey.fingerprint) {
     const affected = wallAffectedLabelIds(
-      previous.walls, wallCollision, placements, getPlanLabelSourceById, baseSymbolSizePx, fontFamily
+      previous.walls, wallCollision, placements, getPlanLabelSourceById,
+      baseSymbolSizePx, fontFamily, labelFontSize
     )
     if (affected) resume = {
       startIndex: 0, wallAffectedIds: affected, positions: previousState.positions,
@@ -244,7 +250,11 @@ function solvePlanLabels(inputs: PlanLabelSolveInputs, prior: PlanLabelSolveStat
     fontFamily,
     wallObstacleRects,
     wireObstacleIndex,
-    resume
+    resume,
+    labelFontSize,
+    enableImageWallSampling && planImage && planImagePosition
+      ? (rect) => getImageRectCoverage({ image: planImage, imagePosition: planImagePosition }, rect)
+      : null,
   )
   const stableLabelPositions = reuseLabelPositions(
     previousState.positions,
@@ -277,11 +287,40 @@ export function usePlanLabelPositions(
   const fontFamily = useCanvasFontFamily()
   const electrical = useProjectStore((state) => state.currentProject?.disciplines.electrical)
   const projectId = useProjectStore((state) => state.currentProject?.project.id)
+  const labelFloorId = placements[0]?.floorId
+  const floorSymbolSizeCm = useProjectStore((state) =>
+    labelFloorId ? state.getFloorById(labelFloorId)?.sitplanSymbolSizeCm : undefined
+  )
+  const floorSymbolScale = useProjectStore((state) =>
+    labelFloorId ? state.getFloorById(labelFloorId)?.sitplanSymbolScale : undefined
+  )
+  const floorFloorPlan = useProjectStore((state) =>
+    labelFloorId ? state.getFloorById(labelFloorId)?.floorPlan : undefined
+  )
+  const floorScale = useProjectStore((state) =>
+    labelFloorId ? state.getFloorById(labelFloorId)?.scale : undefined
+  )
+  const floorImportAsset = useProjectStore((state) =>
+    labelFloorId ? state.getFloorById(labelFloorId)?.planImportAsset : undefined
+  )
+  const labelFontSize = useMemo(
+    () => sitplanLabelFontSizePx(
+      baseSymbolSizePx,
+      resolveSitplanSymbolSizeCm({
+        sitplanSymbolSizeCm: floorSymbolSizeCm,
+        sitplanSymbolScale: floorSymbolScale,
+        floorPlan: floorFloorPlan,
+        scale: floorScale,
+        planImportAsset: floorImportAsset,
+      }),
+    ),
+    [baseSymbolSizePx, floorSymbolSizeCm, floorSymbolScale, floorFloorPlan, floorScale, floorImportAsset]
+  )
   const labelContext = contextKey ?? `${projectId ?? ''}:${[...new Set(placements.map((row) => row.floorId))].join(',')}`
 
   const inputs = useMemo<PlanLabelSolveInputs>(() => ({
     placements, getEndpointById, labelRecalcKey, image: planImage, imagePosition: planImagePosition,
-    baseSymbolSizePx, fontFamily, enableImageWallSampling, walls: wallCollision, wires: wireCollision,
+    baseSymbolSizePx, labelFontSize, fontFamily, enableImageWallSampling, walls: wallCollision, wires: wireCollision,
     electrical, allowSettledCache, deferRecalculation, labelContext,
   }), [
     placements,
@@ -290,6 +329,7 @@ export function usePlanLabelPositions(
     planImage,
     planImagePosition,
     baseSymbolSizePx,
+    labelFontSize,
     fontFamily,
     enableImageWallSampling,
     wallCollision,

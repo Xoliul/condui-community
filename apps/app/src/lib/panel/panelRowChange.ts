@@ -27,7 +27,7 @@ import {
 
 const cellKey = (r: number, c: number) => `${r},${c}`
 
-function buildOccupancy(
+export function buildOccupancy(
   slots: PanelGridSlot[],
   widthOf: (s: PanelGridSlot) => number
 ): Set<string> {
@@ -40,14 +40,19 @@ function buildOccupancy(
   return used
 }
 
-function isFree(used: Set<string>, row: number, col: number, width: number): boolean {
+/** Mark the grid units a module takes. */
+export function reserve(used: Set<string>, row: number, col: number, width: number): void {
+  for (let i = 0; i < width; i++) used.add(cellKey(row, col + i))
+}
+
+export function isFree(used: Set<string>, row: number, col: number, width: number): boolean {
   for (let i = 0; i < width; i++) {
     if (used.has(cellKey(row, col + i))) return false
   }
   return true
 }
 
-function findOnRow(
+export function findOnRow(
   used: Set<string>,
   row: number,
   startCol: number,
@@ -67,7 +72,7 @@ function findOnRow(
   return null
 }
 
-function findOverflowSlot(
+export function findOverflowSlot(
   used: Set<string>,
   rows: number,
   panelCols: number,

@@ -1,4 +1,6 @@
 import type { Circuit, Endpoint, TrunkDevice } from '@/types/schema'
+import { circuitHasRootStems } from '@/lib/wires/riserStems'
+import { getConverterStem } from '@/lib/eendraad/stemConverters'
 
 export const CIRCUIT_CONVERTER_BLOCK_SIZE = 20
 export const CIRCUIT_CONVERTER_MIN_CONNECTIONS = 1
@@ -67,6 +69,23 @@ export function getCircuitConverterBodyGeometry(
       y: anchor.y - CIRCUIT_CONVERTER_TOP_WIRE_INSET,
     })),
   }
+}
+
+/**
+ * DC ports of a converter. One drawn reflected (on a supply tap, in the temporarily mirrored tree)
+ * grows left, so its ports stand to the left of the anchor.
+ */
+export function getCircuitConverterDcPorts(
+  device: TrunkDevice,
+  anchor: { x: number; y: number },
+  growth: 'left' | 'right' = 'right'
+) {
+  if (growth === 'right') return getCircuitConverterBodyGeometry(device, anchor).dcPorts
+  return Array.from({ length: getCircuitConverterDcConnectionCount(device) }, (_, index) => ({
+    index,
+    x: anchor.x - index * CIRCUIT_CONVERTER_BLOCK_SIZE,
+    y: anchor.y - CIRCUIT_CONVERTER_TOP_WIRE_INSET,
+  }))
 }
 
 /**
@@ -162,8 +181,11 @@ export function getCircuitConverterPrimaryBranch(circuit: Circuit, device: Trunk
   )
   if (hasExplicitPrimaryOutput) return undefined
   const endpointById = new Map(circuit.endpoints.map((endpoint) => [endpoint.id, endpoint]))
+  // With risers a converter's rows are those of its own stem: output 0 is the first of them.
+  const stem = circuitHasRootStems(circuit) ? getConverterStem(device) : null
   return (circuit.branches ?? []).find((branch) => {
     if (branch.dcBusId) return false
+    if (stem !== null && (!!branch.forkFrom || (branch.stem ?? 0) !== stem)) return false
     const endpoints = branch.endpointIds
       .map((endpointId) => endpointById.get(endpointId))
       .filter((endpoint): endpoint is Endpoint => endpoint !== undefined)
@@ -178,13 +200,16 @@ export function getCircuitConverterPrimaryBranch(circuit: Circuit, device: Trunk
 }
 
 export function getCircuitConverterPrimaryEndpointIds(circuit: Circuit): Set<string> {
-  const device = (circuit.trunkDevices ?? []).find(
+  // One widened converter per circuit, or one per stem on a circuit with risers.
+  const devices = (circuit.trunkDevices ?? []).filter(
     (candidate) =>
       supportsCircuitConverterDcConnections(candidate) &&
       getCircuitConverterDcConnectionCount(candidate) > 1
   )
   return new Set(
-    device ? (getCircuitConverterPrimaryBranch(circuit, device)?.endpointIds ?? []) : []
+    (circuitHasRootStems(circuit) ? devices : devices.slice(0, 1)).flatMap(
+      (device) => getCircuitConverterPrimaryBranch(circuit, device)?.endpointIds ?? []
+    )
   )
 }
 

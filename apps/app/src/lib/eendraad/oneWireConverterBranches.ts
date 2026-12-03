@@ -8,7 +8,7 @@ export function isOneWireConverterEndpoint(endpoint: Pick<Endpoint, 'symbol'>): 
 }
 
 interface BranchLike { id: string; endpointIds: readonly string[]; forkFrom?: { afterEndpointId: string } }
-interface CircuitLike { endpoints: readonly Pick<Endpoint, 'id' | 'symbol'>[]; branches?: readonly BranchLike[] }
+interface CircuitLike { endpoints: readonly (Pick<Endpoint, 'id' | 'symbol'> & Partial<Pick<Endpoint, 'domoticaChildProps'>>)[]; branches?: readonly BranchLike[] }
 
 /**
  * Root branches whose tree (the root and every leg below it) holds a converter
@@ -19,7 +19,8 @@ interface CircuitLike { endpoints: readonly Pick<Endpoint, 'id' | 'symbol'>[]; b
  */
 export function getOneWireConverterRootIds(circuit: CircuitLike): Set<string> {
   const result = new Set<string>()
-  const converters = new Set(circuit.endpoints.filter(isOneWireConverterEndpoint).map((endpoint) => endpoint.id))
+  // A transformer on a domotica output is a link of that output's chain, not a converter row.
+  const converters = new Set(circuit.endpoints.filter((endpoint) => isOneWireConverterEndpoint(endpoint) && !endpoint.domoticaChildProps).map((endpoint) => endpoint.id))
   if (!converters.size) return result
   const branches = circuit.branches ?? []
   const owner = new Map(branches.flatMap((branch) => branch.endpointIds.map((id) => [id, branch] as const)))
@@ -48,7 +49,7 @@ export function getOneWireConverterRootIds(circuit: CircuitLike): Set<string> {
 export function isEndpointInOneWireConverterTree(circuit: CircuitLike, endpointId: string): boolean {
   const branches = circuit.branches ?? []
   // Without stored branches the circuit is one implicit run.
-  if (!branches.length) return circuit.endpoints.some(isOneWireConverterEndpoint) && circuit.endpoints.some((endpoint) => endpoint.id === endpointId)
+  if (!branches.length) return circuit.endpoints.some((endpoint) => isOneWireConverterEndpoint(endpoint) && !endpoint.domoticaChildProps) && circuit.endpoints.some((endpoint) => endpoint.id === endpointId)
   const roots = getOneWireConverterRootIds(circuit)
   if (!roots.size) return false
   const owner = new Map(branches.flatMap((branch) => branch.endpointIds.map((id) => [id, branch] as const)))

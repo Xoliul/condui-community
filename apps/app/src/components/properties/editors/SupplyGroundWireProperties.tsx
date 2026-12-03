@@ -1,3 +1,4 @@
+import { useInstallationCountry } from '@/hooks/useInstallationCountry'
 import { editProperties } from '@/handlers/properties/editProperties'
 import { useInstallationProfile } from '@/hooks/useInstallationProfile'
 import { Eye, EyeOff } from 'lucide-react'
@@ -6,6 +7,7 @@ import CustomDropdown from '@/components/common/CustomDropdown'
 import type { CableSpec, CircuitPhaseAssignment, Installation, Panel } from '@/types/schema'
 import {
   applyCableKindChange,
+  cableOptionsForCountry,
   getAcWireTypeOptions,
   getDcWireTypeOptions,
   getGroundWireTypeOptions,
@@ -94,7 +96,7 @@ export function SupplyWireProperties({
     ? getDcWireTypeOptions(t('wires.other', 'Other'), {
         batteryCable: t('wires.batteryCable', 'Battery cable'),
       })
-    : getAcWireTypeOptions(t('wires.other', 'Other'))
+    : cableOptionsForCountry(getAcWireTypeOptions(t('wires.other', 'Other')), installation.address.country, supplyCable.kind)
 
   const thicknessOptions = getWireSectionOptions(isDC, installation.installationProfile)
 
@@ -308,7 +310,8 @@ export function GroundWireProperties({
   onUpdate: (updates: Partial<Installation>) => void
   t: (key: string, defaultValue?: string) => string
 }) {
-  const wireTypes = getGroundWireTypeOptions(t('wires.other', 'Other'))
+  const country = useInstallationCountry()
+  const wireTypes = cableOptionsForCountry(getGroundWireTypeOptions(t('wires.other', 'Other')), country, groundCable.kind)
 
   const installationProfile = useInstallationProfile()
   const thicknessOptions = getWireSectionOptions(false, installationProfile)

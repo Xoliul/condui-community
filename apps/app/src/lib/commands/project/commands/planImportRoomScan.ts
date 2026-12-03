@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { resolveSitplanSymbolSizeCm } from '@/lib/plan/sitplanSymbolMetrics'
 import { importRoomScanPlacements } from '@/lib/plan/roomScanPlacementImport'
 import { findPanelById } from '@/lib/panel/panelTree'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
@@ -41,7 +42,7 @@ export const planImportRoomScan = defineProjectCommand({
       origin: input.origin,
       quarterTurns: input.quarterTurns,
       pxPerMeter: roomPlanImportScale(draft),
-      symbolSizeCm: draft.building.floors.find((floor) => floor.id === input.floorId)?.sitplanSymbolSizeCm,
+      symbolSizeCm: resolveSitplanSymbolSizeCm(draft.building.floors.find((floor) => floor.id === input.floorId)),
       masterWallThickness: selectProjectFloorPlan(draft, input.floorId)?.masterWallThickness,
       newId: env.newId,
     })

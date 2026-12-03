@@ -1264,6 +1264,11 @@ export function buildPanelLayoutFrame(input: BuildPanelLayoutFrameInput): Bottom
     panel,
     diagramId: options.diagramId ?? panel.id,
     frameRole: options.frameRole ?? 'panel',
+    ...(options.drawsSupplyAssembly ? { drawsSupplyAssembly: true } : {}),
+    // Set wherever this frame paints the supply source (a plain board's own supply has no assembly flag).
+    ...(!isSubPanel && (options.supplyEndpointKind == null || options.supplyEndpointKind === 'mains') && voltageLabel
+      ? { supplyFeedLabel: voltageLabel }
+      : {}),
     ownerPanelId: options.ownerPanelId ?? panel.id,
     ...(options.compactSubPanelFeed ? { compactSubPanelFeed: true } : {}),
     supplyEndpointKind: options.supplyEndpointKind ?? 'mains',

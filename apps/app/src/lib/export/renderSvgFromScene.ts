@@ -29,16 +29,19 @@ export function disableBufferCanvasForSvgExport(root: Konva.Container): void {
  * @param scene Isolated export scene
  * @returns SVG string
  */
+/** Browsers refuse canvases beyond roughly this size; a far-off crop must not ask for more. */
+const MAX_TEMP_STAGE_PX = 16384
+
 export async function renderSvgFromScene(
   scene: ExportScene
 ): Promise<string> {
-  const tempStageWidth = Math.max(
-    1,
-    Math.ceil(scene.bounds.width + Math.abs(scene.bounds.x) * 2),
+  const tempStageWidth = Math.min(
+    MAX_TEMP_STAGE_PX,
+    Math.max(1, Math.ceil(scene.bounds.width + Math.abs(scene.bounds.x) * 2)),
   )
-  const tempStageHeight = Math.max(
-    1,
-    Math.ceil(scene.bounds.height + Math.abs(scene.bounds.y) * 2),
+  const tempStageHeight = Math.min(
+    MAX_TEMP_STAGE_PX,
+    Math.max(1, Math.ceil(scene.bounds.height + Math.abs(scene.bounds.y) * 2)),
   )
 
   // Create temporary stage with scene root

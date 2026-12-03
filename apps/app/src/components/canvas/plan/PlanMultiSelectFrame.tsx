@@ -39,7 +39,11 @@ export function PlanMultiSelectFrame({
   const dragStartRef = useRef<Point>({ x: 0, y: 0 })
   const dragLockPosRef = useRef<Point | null>(null)
 
-  if (selection.ids.length <= 1 || selection.type === 'trunkDevice') {
+  const selectedItemCount = selection.items?.length ?? selection.ids.length
+  const onlyTrunkDevices =
+    selection.type === 'trunkDevice' &&
+    (selection.items?.every((item) => item.type === 'trunkDevice') ?? true)
+  if (selectedItemCount <= 1 || onlyTrunkDevices) {
     return null
   }
 

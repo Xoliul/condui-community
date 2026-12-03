@@ -11,7 +11,7 @@ import { Search, X } from 'lucide-react'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { getSymbolIconPath, type SymbolMetadata } from '@/lib/symbols'
 import type { Point } from '@/types/ui'
-import { canSymbolAppearOnSituationPlan } from '@/lib/plan/situationPlanSymbolEligibility'
+import { canSymbolBeAddedFromSituationPlanLibrary } from '@/lib/plan/situationPlanSymbolEligibility'
 import { isSymbolAvailableInLibrary } from '@/lib/supplyTopologyFeature'
 import { searchLibrarySymbols } from '@/lib/library/librarySearch'
 import { getLibraryEntryKey } from '@/lib/library/searchPresets'
@@ -25,7 +25,7 @@ function filterByScope(symbols: SymbolMetadata[], scope: AddElementScope): Symbo
   if (scope === 'eendraad') {
     return symbols.filter((s) => s.scope === 'eendraad' || s.scope === 'both')
   }
-  return symbols.filter((s) => canSymbolAppearOnSituationPlan(s.id))
+  return symbols.filter((s) => canSymbolBeAddedFromSituationPlanLibrary(s.id))
 }
 
 interface AddElementPickerProps {

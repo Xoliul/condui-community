@@ -11,7 +11,9 @@ import { findCircuitOwner } from '@/lib/eendraad/projectElectricalDomain'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import {
   circuitHasHorizontalDomotica,
+  DOMOTICA_LAYOUT_MIXED_MESSAGE,
   getHorizontalDomoticaViolations,
+  hasMixedDomoticaLayouts,
   HORIZONTAL_DOMOTICA_NO_NESTING_MESSAGE,
   HORIZONTAL_DOMOTICA_NO_SUPPLY_MESSAGE,
   HORIZONTAL_DOMOTICA_TERMINAL_MESSAGE,
@@ -123,6 +125,8 @@ export function assertNoNewHorizontalDomoticaViolations(base: ProjectV2, next: P
   for (const circuit of [...walkPanels(getProjectElectricalPanels(next))].flatMap(collectCircuits)) {
     const previous = old.get(circuit.id)
     if (circuit === previous || !circuitHasHorizontalDomotica(circuit)) continue
+    if (hasMixedDomoticaLayouts(circuit) && !(previous && hasMixedDomoticaLayouts(previous)))
+      throw new CommandError('check_failed', DOMOTICA_LAYOUT_MIXED_MESSAGE, { reason: 'domotica_layout_mixed' })
     const before = previous ? getHorizontalDomoticaViolations(previous) : new Map()
     for (const [moduleId, now] of getHorizontalDomoticaViolations(circuit)) {
       const was = before.get(moduleId)

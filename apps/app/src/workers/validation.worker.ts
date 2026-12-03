@@ -2,8 +2,7 @@
 
 import { validateProjectWithCoverage } from '../lib/validation/core/engine'
 import type { Issue, ValidationProject } from '../lib/validation/core/types'
-import { beAreiBook1_2025 } from '../lib/validation/rules/be/be.areibook1.2025'
-import { loadRulePack } from '../lib/validation/core/rulepack-loader'
+import { validationRulePacks } from '../lib/validation/rules'
 import validationI18n, { prepareValidationLanguage } from '../lib/validation/validationI18n'
 import { collectJunctionValidationIssuesForEdition } from '@/lib/junction/junctionHostedHooks'
 
@@ -24,8 +23,7 @@ async function handleValidationRequest(request: ValidationRequest): Promise<void
   try {
     // Select the language after the await so it and the synchronous run share one JS turn.
     await prepareValidationLanguage(request.language)
-    const pack = loadRulePack(beAreiBook1_2025)
-    const run = validateProjectWithCoverage(request.project, { packs: [pack] })
+    const run = validateProjectWithCoverage(request.project, { packs: validationRulePacks() })
     // Missing execution evidence stays diagnostic; do not aggregate it into a user notice.
     const issues = [
       ...run.issues,

@@ -2,6 +2,9 @@
  * Store actions extracted to run on a mutable project (an Immer draft in the store or in a
  * project command, ADR 0003). The store slices call these and keep only their bookkeeping.
  */
+import { reconcileDirectBackupRailFeed } from '@/lib/supplyAssembly/directBackupRailFeed'
+import { removeConverterBackupLineOwner } from '@/lib/eendraad/converterBackupLine'
+import { repackForArcFaultChange } from '@/lib/panel/arcFaultRepack'
 import { projectMutationNow } from './mutationTime'
 import { suggestRotationForPlacement } from '@/utils/planAutoOrient'
 import { normalizeProtectionCapacityUpdates } from '@/lib/protectionDefaults'
@@ -138,6 +141,7 @@ import type {
 } from '@/types/schema'
 import type { OffGridSupplyAssembly } from '@/types/supplyAssembly'
 import { generateId } from '@/utils/id'
+import { retargetTapsAheadOfDevice } from '@/lib/supplyTaps/retargetTapsAhead'
 import { ensurePanelPlacement } from '@/utils/panelPlacement'
 import { ensureDefaultEarthingSeparators } from '@/utils/project'
 
@@ -189,6 +193,7 @@ export function addSupplyTrunkDeviceInProject(
     diagramId?: string
     supplyPanelInput?: boolean
     busSectionId?: string
+    supplyTapsAhead?: string[]
   }
 ): ProjectMutationResult {
   let __changed = false
@@ -245,6 +250,8 @@ export function addSupplyTrunkDeviceInProject(
     devices.forEach((item, index) => {
       item.trunkPosition = index
     })
+    if (target?.panelId && target.supplyTapsAhead?.length)
+      retargetTapsAheadOfDevice(project, target.panelId, devices, device, target.supplyTapsAhead)
     if (device.supplyPath === 'converter-branch') {
       setSupplyDevicePanelVisibility(project, device.id, true)
       const placementIds = new Set((device.placements ?? []).map((placement) => placement.id))
@@ -415,6 +422,7 @@ export function updateSupplyTrunkDeviceInProject(
           oldPoleWidth
         )
       }
+      repackForArcFaultChange(getEditableProjectElectricalPanels(project), supplyRef, project, nextUpdates)
       const newLabel = typeof nextUpdates.label === 'string' ? nextUpdates.label.trim() : oldLabel
       if (
         Object.prototype.hasOwnProperty.call(updates, 'label') &&
@@ -637,6 +645,7 @@ export function updateProtectionInProject(
             oldPoleWidth
           )
         }
+        repackForArcFaultChange(getEditableProjectElectricalPanels(project), protectionRef, project, nextUpdates)
 
         // If the protection label changed, update circuit codes to match, including clears.
         if (newLabel !== null && newLabel !== oldLabel) {
@@ -871,6 +880,10 @@ export function deleteProtectionInProject(
     if (!protectionToDelete) {
       return __result()
     }
+    if (!options?.removeBackupLine && removeConverterBackupLineOwner(project, id)) {
+      __changed = true
+      return __result()
+    }
     const linkedPanelIds = new Set([
       ...(protectionToDelete.subPanelId ? [protectionToDelete.subPanelId] : []),
       ...(protectionToDelete.circuits ?? []).flatMap((circuit) =>
@@ -948,6 +961,11 @@ export function deleteProtectionInProject(
         })
         healPlanWiring(project)
         pruneStaleElectricalEndpointRecords(project)
+        // Without its inverter backup chain the backup rail is fed by the inverter again.
+        const wasBackupChain = protectionCircuits.some(
+          (circuit) => circuit.supplySource?.kind === 'converter-backup'
+        )
+        if (wasBackupChain && affectedPanelId) reconcileDirectBackupRailFeed(project, affectedPanelId)
         return __result()
       }
     }
@@ -1101,6 +1119,8 @@ export function promoteDeletedProtectionSubcircuits(
 export interface DeleteProtectionOptions {
   /** Keep any linked secondary panels attached through an unprotected structural feeder. */
   preserveLinkedPanels?: boolean
+  /** Remove an inverter backup line as a whole, without a next breaker taking over its circuit. */
+  removeBackupLine?: boolean
 }
 
 /** Store action `addPanel` on a mutable project (extracted from panelSlice.ts). */

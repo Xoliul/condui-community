@@ -50,6 +50,32 @@ export function resolveSupplyBusRunStubX(
 }
 
 /**
+ * A split board fed straight from a converter (no changeover) has no single bus drop: deriveWires
+ * draws one riser per bus section, and none at the supply bend. Mirrors its `usesDirectSplitFeed`.
+ */
+export function resolveDirectSplitFeedRisers(
+  panelLayout: BottomUpPanelLayout,
+  busSegmentNodes: readonly LayoutNode[]
+): { gridX: number; backupX: number } | undefined {
+  if (panelLayout.supplyChangeoverBranches || !panelLayout.supplyConverterBranch) return undefined
+  const gridX = resolveSupplyBusRunStubX(busSegmentNodes, panelLayout.panel, 'normal')
+  const backupX = resolveSupplyBusRunStubX(busSegmentNodes, panelLayout.panel, 'backup')
+  return gridX != null && backupX != null ? { gridX, backupX } : undefined
+}
+
+/** A bus section riser's hit node. It starts below the rail, which keeps its own drop zone. */
+export function supplyBusRiserHitNode(
+  id: string,
+  x: number,
+  mainBus: { y: number; height?: number },
+  laneY: number,
+  hitZone: SupplyWireHitZone
+): LayoutNode | null {
+  const railBottom = mainBus.y + (mainBus.height || LAYOUT_CONSTANTS.BUS_THICKNESS)
+  return verticalSupplyHitNode(id, x, railBottom + HIT_PAD + 1, laneY, hitZone)
+}
+
+/**
  * X of the riser the changeover's two branch wires turn at, as deriveWires draws it. It is the
  * port-1 device's position when that riser carries devices; otherwise a fixed lead beside the
  * switch, even when the layout widened its own elbow for neighbouring labels.

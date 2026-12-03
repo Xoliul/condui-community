@@ -56,14 +56,12 @@ async function runElectricalProjectValidation(
   const snapshot = cloneValue(project)
   const [
     validationEngine,
-    { beAreiBook1_2025 },
-    { loadRulePack },
+    { validationRulePacks },
     { default: validationI18n, prepareValidationLanguage },
     { collectJunctionValidationIssuesForEdition },
   ] = await Promise.all([
     import('./core/engine'),
-    import('./rules/be/be.areibook1.2025'),
-    import('./core/rulepack-loader'),
+    import('./rules'),
     import('./validationI18n'),
     import('@/lib/junction/junctionHostedHooks'),
   ])
@@ -73,7 +71,7 @@ async function runElectricalProjectValidation(
     options?.language ??
       (typeof document === 'undefined' ? 'nl-BE' : document.documentElement?.lang || 'nl-BE')
   )
-  const baseRun = validationEngine.validateProjectWithCoverage(snapshot, { packs: [loadRulePack(beAreiBook1_2025)] })
+  const baseRun = validationEngine.validateProjectWithCoverage(snapshot, { packs: validationRulePacks() })
   const junctionIssues = (options?.collectJunctionIssues ?? collectJunctionValidationIssuesForEdition)(
     snapshot,
     validationI18n.t.bind(validationI18n)

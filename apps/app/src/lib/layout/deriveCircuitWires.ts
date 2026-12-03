@@ -1,8 +1,13 @@
 /** Circuit-level wire derivation, keeping recursive DC-bus and branch traversal together. */
+import { appendDomoticaLegWires } from './domoticaLegWires'
+import { appendNestedHorizontalDomoticaWires, getNestedHorizontalDomoticaFeedNode } from './nestedHorizontalDomoticaWires'
+import { createDomoticaForkCaptionOffset, getDomoticaOutputOffset, getDomoticaOutputSpan } from './domoticaOutputWireLabel'
 import { deriveWireAnchorKey } from '@/lib/projectV2/wireRuns'
 import { deriveSavedForkWires } from './deriveSavedForkWires'
-import { deriveCircuitColumnWires, getBranchNodeStem, getBranchRiserX, getCircuitCrossbarY, getTrunkOwnBranchNodes, isColumnTopBranch } from './deriveCircuitColumnWires'
+import { deriveCircuitColumnWires, deriveNestedRiserContinuation, getBranchNodeStem, isDrawnInColumns, getBranchRiserX, getCircuitCrossbarY, getTrunkOwnBranchNodes, isColumnTopBranch } from './deriveCircuitColumnWires'
 import { deriveManualRiserWires, deriveTrunkDeviceColumnWires, getManualRiserStems } from './deriveCircuitRiserWires'
+import { getAllDeviceNodes, getBackupChainTailX, getFeedingDeviceNodes, getOwnStackDeviceNodes } from './trunkDeviceNodes'
+import { deriveConverterBackupChainWires } from './deriveConverterBackupChainWires'
 import { logger } from '@/lib/logger'
 import { generateId } from '@/utils'
 import type { LayoutNode } from './layoutTree'
@@ -32,6 +37,7 @@ import {
   isPanelOnlySubPanelFeeder,
 } from './bottomUpLayout'
 import { applyWireInset } from './wireInsets'
+import { getHorizontalDomoticaOutputCount } from './domoticaHorizontalGeometry'
 import {
   buildHorizontalDomoticaFeedStub,
   getHorizontalDomoticaBody,
@@ -45,11 +51,10 @@ import {
   DOMOTICA_BOX_WIDTH,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-  DOMOTICA_OUTPUT_SPACING,
 } from '@/lib/domoticaLayout'
 import {
   CIRCUIT_CONVERTER_OUTPUT_BRANCH_LEAD,
-  getCircuitConverterBodyGeometry,
+  getCircuitConverterDcPorts,
   getCircuitConverterDcConnectionCount,
   supportsCircuitConverterDcConnections,
 } from './circuitConverterGeometry'
@@ -63,6 +68,7 @@ import {
   getCircuitWirePropertiesForDomain,
   getCircuitWirePropertiesFromResolvedOverride,
   resolveDomoticaOutputWireProperties,
+  getDomoticaFurtherWireProperties,
   findCircuitForProtection,
   findCircuitByIdInPanel,
 } from './circuitWireDerivationSupport'
@@ -188,7 +194,7 @@ function deriveCircuitConverterDcConnectionWires(
     x: converterNode.bounds.x,
     y: converterNode.bounds.y,
   }
-  const geometry = getCircuitConverterBodyGeometry(device, anchor)
+  const geometry = { dcPorts: getCircuitConverterDcPorts(device, anchor, converterNode.converterGrowthDirection) }
   const wireProps = getCircuitWirePropertiesForDomain(circuit, 'DC')
   const result: WireSegment[] = []
 
@@ -467,9 +473,7 @@ export function deriveMcbWires(
   // Find branches, trunk devices, direct endpoint children (sub-panel symbols), and parent wire end for this circuit
   const branchNodes = mcbNode.children.filter((c) => c.type === 'branch' && !c.branchLayout?.forkFrom && !c.branchLayout?.forkUnresolved)
   segments.push(...deriveSavedForkWires(mcbNode, circuit, panel))
-  const trunkDeviceNodes = mcbNode.children
-    .filter((c) => c.type === 'trunkDevice')
-    .sort((a, b) => b.bounds.y - a.bounds.y) // Sort by Y descending (bottom to top = MCB to branches)
+  const trunkDeviceNodes = getOwnStackDeviceNodes(mcbNode) // the trunk's own vertical, bottom to top; riser devices are derived with their riser
   // Sub-panel symbols sit directly on the MCB trunk (no branch)
   const directEndpointNodes = mcbNode.children.filter((c) => c.type === 'endpoint')
   const panelUsesSecondaryBusStem = hasPanelAttachmentOnSecondaryBus(protection, circuit)
@@ -573,10 +577,9 @@ export function deriveMcbWires(
     // spacing matches protection-like visuals and keeps room for future inserts.
     let topmostBranchWireY: number | null = null
     if (branchNodes.length > 0) {
-      const topmostBranch = getTrunkOwnBranchNodes(branchNodes).reduce((top, branch) =>
-        branch.bounds.y < top.bounds.y ? branch : top
-      )
-      topmostBranchWireY = topmostBranch.bounds.y + topmostBranch.bounds.height / 2
+      // The trunk's own stack may hold no row (a converter's outputs are drawn by its node).
+      const topmostBranch = getTrunkOwnBranchNodes(branchNodes).reduce<LayoutNode | null>((top, branch) => !top || branch.bounds.y < top.bounds.y ? branch : top, null)
+      topmostBranchWireY = topmostBranch ? topmostBranch.bounds.y + topmostBranch.bounds.height / 2 : null
     }
 
     let topmostEndpointInsetY: number | null = null
@@ -595,7 +598,7 @@ export function deriveMcbWires(
     const topmostDeviceY =
       trunkDeviceNodes.length > 0 ? trunkDeviceNodes[trunkDeviceNodes.length - 1]!.bounds.y : null
 
-    const parentWireEndY = parentWireEndNodes.length > 0 ? parentWireEndNodes[0]!.bounds.y : null
+    const parentWireEndY = parentWireEndNodes.length > 0 && !isDrawnInColumns(branchNodes) ? parentWireEndNodes[0]!.bounds.y : null
 
     const topCandidates = [
       topmostBranchWireY,
@@ -626,7 +629,9 @@ export function deriveMcbWires(
 
     // Build vertical wire segments — wire passes THROUGH the trunk device center.
     // The device symbol renders on top and visually covers the wire.
-    if (trunkDeviceNodes.length > 0) {
+    if (isHorizontalConverterBackup && trunkDeviceNodes.length > 0) {
+      segments.push(...deriveConverterBackupChainWires(mcbNode, circuit, panel.id))
+    } else if (trunkDeviceNodes.length > 0) {
       // Collect waypoints on the vertical wire: MCB → trunk devices → top wire end
       // waypoints are sorted from MCB (high Y) to top (low Y)
       const waypoints: { y: number; deviceId?: string }[] = [
@@ -931,7 +936,7 @@ export function deriveMcbWires(
       }
     }
 
-    for (const converterNode of trunkDeviceNodes) {
+    for (const converterNode of getAllDeviceNodes(mcbNode)) { // also the converters on risers
       segments.push(...deriveCircuitConverterDcConnectionWires(converterNode, circuit, panel))
     }
     for (const dcBusNode of trunkDeviceNodes.filter(
@@ -953,7 +958,7 @@ export function deriveMcbWires(
     for (const branchNode of branchNodes) {
       // A converter above this tap only converts the continuation of the trunk.
       // Earlier branches keep the domain and section of their actual feed.
-      const upstreamDevices = trunkDeviceNodes.filter((node) => node.bounds.y > branchNode.bounds.y)
+      const upstreamDevices = getFeedingDeviceNodes(mcbNode, circuit, branchNode, trunkDeviceNodes)
       let trunkDomainAtBranch: typeof DEFAULT_ELECTRICAL_DOMAIN = circuitBaseDomain
       for (const device of upstreamDevices) {
         trunkDomainAtBranch = getTrunkDomainAfterNode(trunkDomainAtBranch, device)
@@ -971,7 +976,7 @@ export function deriveMcbWires(
         branchNode,
         circuit,
         panel,
-        getBranchRiserX(mcbNode, branchNode, mcbX),
+        isHorizontalConverterBackup ? getBackupChainTailX(mcbNode) : getBranchRiserX(mcbNode, branchNode, mcbX),
         trunkDomainAtBranch,
         trunkOriginWireProps,
         rowSectionRef,
@@ -1027,7 +1032,7 @@ export function deriveMcbWires(
     )
     const secondaryBusY = explicitSecondaryBus
       ? explicitSecondaryBus.bounds.y + explicitSecondaryBus.bounds.height / 2
-      : verticalWireTopY
+      : (isDrawnInColumns(branchNodes) ? parentWireEndNodes[0]?.bounds.y : undefined) ?? verticalWireTopY
 
     const parentHasVisibleTrunkContent =
       branchNodes.length > 0 ||
@@ -1061,6 +1066,9 @@ export function deriveMcbWires(
         hideWireLabel: parentToBusWireProps.hideWireLabel,
       })
     }
+    // Rows in columns carry what is nested on top above the last column: its riser continues up to it.
+    const nestedRiser = deriveNestedRiserContinuation(mcbNode, branchNodes, mcbX, secondaryBusY, protection?.id, (section) => ({ ...getCircuitWirePropertiesForDomain(circuit, nestedCircuitDomain, section), panelId: panel.id, domain: nestedCircuitDomain, circuitId: circuit.id, ...section }))
+    if (nestedRiser) segments.push(nestedRiser)
     const secondaryBusAttachmentNodes = [...secondaryBusEndpointNodes, ...nestedMcbNodes]
     // If there are multiple attachments, draw a secondary busbar (horizontal line).
     if (secondaryBusAttachmentNodes.length > 1) {
@@ -1196,6 +1204,7 @@ function deriveBranchWires(
     .sort((a, b) =>
       runsLeftward ? b.bounds.x - a.bounds.x : a.bounds.x - b.bounds.x
     )
+    .map((node) => getNestedHorizontalDomoticaFeedNode(node, circuit.endpoints))
 
   if (endpointNodes.length === 0) return segments
   const domoticaNode = includeDomoticaOutputs && endpointNodes.find((node) => {
@@ -1212,10 +1221,10 @@ function deriveBranchWires(
       )
     )
     const endpointOutputWires = domotica?.domoticaProps?.endpointOutputWires ?? []
-    const domoticaHeight = Math.max(0, endpointCount - 1) * DOMOTICA_OUTPUT_SPACING
+    const domoticaHeight = getDomoticaOutputSpan(domotica, endpointCount)
     const firstOutputY = branchY - domoticaHeight
     // Horizontal module: the feed arrives at the anchor column and the outputs leave the top edge.
-    const horizontalBody = getHorizontalDomoticaBody(domoticaNode, branchY, endpointCount)
+    const horizontalBody = getHorizontalDomoticaBody(domoticaNode, branchY, endpointCount, circuit.endpoints)
 
     const addDomoticaOutputChain = (
       sourceNode: LayoutNode,
@@ -1228,16 +1237,9 @@ function deriveBranchWires(
       domain: typeof DEFAULT_ELECTRICAL_DOMAIN,
       port?: { x: number; y: number }
     ) => {
-      const childrenOnRow = endpointNodes
+      const outputNodes = endpointNodes
         .filter((n) => {
-          const ep = n.domainRef as {
-            domoticaChildProps?: {
-              parentEndpointId?: string
-              outputGroup?: string
-              outputIndex?: number
-            }
-          }
-          const childProps = ep?.domoticaChildProps
+          const childProps = (n.domainRef as Endpoint | undefined)?.domoticaChildProps
           return (
             childProps?.parentEndpointId === sourceNode.domainId &&
             (childProps?.outputGroup === group || childProps?.outputGroup === 'control') &&
@@ -1246,22 +1248,31 @@ function deriveBranchWires(
         })
         // A horizontal module's chain runs upward from its port; vertical rows run to the right.
         .sort((a, b) => (port ? b.bounds.y - a.bounds.y : a.bounds.x - b.bounds.x))
-
+      const labelOffsetAfterFork = createDomoticaForkCaptionOffset(outputNodes, !!port)
       // A board's receiving copy resolves the physical output independently of
       // the wire before the module. Keep both copies on the same exact row
       // section/circuit defaults; ordinary rows retain their existing fallback.
-      const rowBaseProps = childrenOnRow.some((node) => isDomoticaPanelFeedEndpoint(node.domainRef as Endpoint))
+      const rowBaseProps = outputNodes.some((node) => isDomoticaPanelFeedEndpoint(node.domainRef as Endpoint))
         ? getCircuitWirePropertiesForDomain(circuit, domain, {
             fromElementType: 'endpoint', fromElementId: sourceNode.domainId,
-            toElementType: 'endpoint', toElementId: childrenOnRow[0]?.domainId, domain,
+            toElementType: 'endpoint', toElementId: outputNodes[0]?.domainId, domain,
           })
         : baseProps
       const {
         cable: segmentCable, wireRoute: baseRoute, inTube: segmentInTube, inWall: segmentInWall,
-        hideWireLabel: segmentHideWireLabel, showFireClassLabel: segmentShowFireClassLabel,
+        showFireClassLabel: segmentShowFireClassLabel,
         wireLengthM: segmentWireLengthM, showWireLengthLabel: segmentShowWireLengthLabel,
       } = resolveDomoticaOutputWireProperties(rowBaseProps, wireProps)
 
+      // The output cable is the wire leaving the module; pieces after a symbol take the circuit cable.
+      const furtherAlong = (pieceDomain: typeof domain) => getDomoticaFurtherWireProperties(
+        pieceDomain === domain ? rowBaseProps : getCircuitWirePropertiesForDomain(circuit, pieceDomain))
+      const childrenOnRow = appendDomoticaLegWires(segments, outputNodes, circuit.endpoints, {
+        type: 'branch', cable: segmentCable, panelId: panel.id, domain, circuitId: circuit.id, inTube: segmentInTube,
+        inWall: segmentInWall, wireRoute: baseRoute, showFireClassLabel: segmentShowFireClassLabel,
+        wireLengthM: segmentWireLengthM, showWireLengthLabel: segmentShowWireLengthLabel,
+        domoticaOutputGroup: group, domoticaOutputIndex: index,
+      }, !!port, port ?? { x: sourceNode.bounds.x + DOMOTICA_BOX_WIDTH / 2, y: outputY }, furtherAlong(domain))
       const sourceBoxRightX = sourceNode.bounds.x + DOMOTICA_BOX_WIDTH / 2
       const start = port ? { x: port.x, y: port.y } : { x: sourceBoxRightX, y: outputY }
       const firstNode = childrenOnRow[0]
@@ -1289,12 +1300,12 @@ function deriveBranchWires(
         inTube: segmentInTube,
         inWall: segmentInWall,
         wireRoute: baseRoute,
-        hideWireLabel: segmentHideWireLabel,
+        hideWireLabel: wireProps?.hideWireLabel ?? true, // opt-in per output; only the wire after the module carries it
         showFireClassLabel: segmentShowFireClassLabel,
         wireLengthM: segmentWireLengthM,
         showWireLengthLabel: segmentShowWireLengthLabel,
         domoticaOutputGroup: group,
-        domoticaOutputIndex: index,
+        domoticaOutputIndex: index, wireLabelOffsetAlongWire: labelOffsetAfterFork(sourceNode.domainId),
       })
 
       let currentDomain = domain
@@ -1311,7 +1322,7 @@ function deriveBranchWires(
           type: 'branch',
           startPoint: applyNodeWireInset(fromPt, toPt, fromNode),
           endPoint: applyNodeWireInset(toPt, fromPt, toNode),
-          cable: segmentCable,
+          ...furtherAlong(currentDomain),
           panelId: panel.id,
           domain: currentDomain,
           circuitId: circuit.id,
@@ -1319,15 +1330,9 @@ function deriveBranchWires(
           fromElementType: 'endpoint',
           toElementId: toNode.domainId,
           toElementType: 'endpoint',
-          inTube: segmentInTube,
-          inWall: segmentInWall,
-          wireRoute: baseRoute,
-          hideWireLabel: segmentHideWireLabel,
-          showFireClassLabel: segmentShowFireClassLabel,
-          wireLengthM: segmentWireLengthM,
-          showWireLengthLabel: segmentShowWireLengthLabel,
+          hideWireLabel: true,
           domoticaOutputGroup: group,
-          domoticaOutputIndex: index,
+          domoticaOutputIndex: index, wireLabelOffsetAlongWire: labelOffsetAfterFork(fromNode.domainId),
         })
       }
     }
@@ -1356,7 +1361,7 @@ function deriveBranchWires(
     // Vertical: rows to the right of the box. Horizontal: ports on the top edge.
     const outputs = horizontalBody?.outputs ??
       Array.from({ length: endpointCount }, (_, index) =>
-        ({ index, x: 0, y: firstOutputY + index * DOMOTICA_OUTPUT_SPACING }))
+        ({ index, x: 0, y: firstOutputY + getDomoticaOutputOffset(domotica, index) }))
     for (const port of outputs) {
       addDomoticaOutputChain(
         domoticaNode, 'endpoint', port.index, port.y, DOMOTICA_BRANCH_LEAD,
@@ -1371,15 +1376,11 @@ function deriveBranchWires(
       const source = sourceNode.domainRef as Endpoint | undefined
       if (source?.symbol !== 'domotica') return
 
+      // Under a horizontal module the nested module is drawn horizontal too: feed stub and top ports.
+      if (horizontalBody) return appendNestedHorizontalDomoticaWires({ sourceNode, ancestry, endpointNodes, circuit, segments, panelId: panel.id, trunkDomainAtBranch, baseProps: inheritedBranchWireProps, addOutputChain: addDomoticaOutputChain })
       const nextAncestry = new Set(ancestry).add(sourceId)
-      const nestedCount = Math.max(
-        DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-        Math.min(
-          DOMOTICA_MAX_ENDPOINT_OUTPUTS,
-          Math.trunc(source.domoticaProps?.endpointCount ?? DOMOTICA_MIN_ENDPOINT_OUTPUTS)
-        )
-      )
-      const nestedVariableHeight = Math.max(0, nestedCount - 1) * DOMOTICA_OUTPUT_SPACING
+      const nestedCount = getHorizontalDomoticaOutputCount(source)
+      const nestedVariableHeight = getDomoticaOutputSpan(source, nestedCount)
       const nestedInputY = sourceNode.bounds.y + nestedVariableHeight / 2
       const nestedFirstOutputY = nestedInputY - nestedVariableHeight
       const nestedOutputWires = source.domoticaProps?.endpointOutputWires ?? []
@@ -1389,7 +1390,7 @@ function deriveBranchWires(
           sourceNode,
           'endpoint',
           index,
-          nestedFirstOutputY + index * DOMOTICA_OUTPUT_SPACING,
+          nestedFirstOutputY + getDomoticaOutputOffset(source, index),
           DOMOTICA_BRANCH_LEAD,
           nestedOutputWires[index],
           inheritedBranchWireProps,

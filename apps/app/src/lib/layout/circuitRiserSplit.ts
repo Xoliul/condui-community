@@ -5,6 +5,7 @@
  * span between the split and the first row of every riser (its cable caption) as without risers.
  */
 import type { Circuit, TrunkDevice } from '@/types/schema'
+import { getTrunkDeviceStem, isSharedTrunkDevice } from '@/lib/eendraad/trunkDeviceStems'
 import { getTrunkDeviceVerticalPaintHeight } from './trunkDeviceSpacing'
 import { CIRCUIT_RISER_SPLIT_RISE } from './layoutTreeCircuitColumns'
 
@@ -20,23 +21,26 @@ export interface RiserSplitGeometry {
 
 /** The topmost device of the shared part, if any. */
 function getTopSharedDevice(circuit: Pick<Circuit, 'trunkDevices'>): TrunkDevice | undefined {
-  return (circuit.trunkDevices ?? []).filter((device) => (device.trunkPosition ?? 0) === 0).at(-1)
+  return (circuit.trunkDevices ?? []).filter((device) => isSharedTrunkDevice(device)).at(-1)
 }
 
 export function getRiserSplitGeometry(
   circuit: Pick<Circuit, 'trunkDevices'>,
   startY: number,
   firstBranchY: number,
-  constants: { SYMBOL_SIZE: number; BRANCH_START_OFFSET: number },
+  constants: { SYMBOL_SIZE: number; BRANCH_START_OFFSET: number; TRUNK_DEVICE_SPACING: number },
   captionSpan: number,
 ): RiserSplitGeometry {
+  // A device written `riserStem: 0` stands on the trunk's own cable above the split, not on the shared part: its step is already in the split height, so the rows do not rise for it again.
+  const own = (circuit.trunkDevices ?? []).filter((device) => device.riserStem === 0 && device.trunkPosition === 0 && device.type !== 'conversion').length
   const top = getTopSharedDevice(circuit)
-  if (!top) return { lift: CIRCUIT_RISER_SPLIT_RISE }
-  // `firstBranchY` is the topmost device centre minus BRANCH_START_OFFSET.
-  const deviceY = firstBranchY + constants.BRANCH_START_OFFSET
+  if (!top) return { lift: CIRCUIT_RISER_SPLIT_RISE - own * (constants.SYMBOL_SIZE + constants.TRUNK_DEVICE_SPACING) }
+  // `firstBranchY` is the topmost device centre minus BRANCH_START_OFFSET; a converter stands above the shared part, one device step each.
+  const above = (circuit.trunkDevices ?? []).filter((device) => device.trunkPosition === 0 && getTrunkDeviceStem(device) === 0 && !isSharedTrunkDevice(device) && !device.converterDcConnection).length
+  const deviceY = firstBranchY + constants.BRANCH_START_OFFSET + above * (constants.SYMBOL_SIZE + constants.TRUNK_DEVICE_SPACING)
   const rise = Math.max(CIRCUIT_RISER_SPLIT_RISE, getTrunkDeviceVerticalPaintHeight(top, constants.SYMBOL_SIZE) / 2 + SPLIT_DEVICE_CLEARANCE)
   return {
-    lift: rise + Math.max(0, captionSpan - constants.BRANCH_START_OFFSET),
+    lift: rise + Math.max(0, captionSpan - constants.BRANCH_START_OFFSET) - own * (constants.SYMBOL_SIZE + constants.TRUNK_DEVICE_SPACING),
     splitRise: startY - deviceY + rise,
   }
 }

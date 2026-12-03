@@ -221,6 +221,7 @@ export function DockablePanelShell({
   return (
     <div
       ref={panelRef}
+      data-dock-panel={panelId}
       className={shellClassName}
       style={resolvedPanelStyle}
       onPointerDownCapture={(event) => {

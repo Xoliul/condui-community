@@ -37,11 +37,22 @@ export const MAX_FUSE_BY_SECTION: Record<number, number> = {
   35: 100,
 }
 
+/**
+ * A section between two rows of the table (0.8 mm², say) is judged as the next smaller row. Below
+ * the first or above the last row the table says nothing.
+ */
+function lookupSectionLimit(table: Record<number, number>, sectionMm2: number): number | undefined {
+  if (table[sectionMm2] !== undefined) return table[sectionMm2]
+  const rows = Object.keys(table).map(Number)
+  if (!(sectionMm2 > Math.min(...rows) && sectionMm2 < Math.max(...rows))) return undefined
+  return table[Math.max(...rows.filter((row) => row < sectionMm2))]
+}
+
 export function getMaxProtectionRatingForSection(
   sectionMm2: number,
   protectionType: ProtectionType
 ): number | undefined {
-  return (protectionType === 'FUSE' ? MAX_FUSE_BY_SECTION : MAX_BREAKER_BY_SECTION)[sectionMm2]
+  return lookupSectionLimit(protectionType === 'FUSE' ? MAX_FUSE_BY_SECTION : MAX_BREAKER_BY_SECTION, sectionMm2)
 }
 
 /**
@@ -322,9 +333,7 @@ export function buildCircuitCableValidationDebug(
   }
 
   const maxAdmissible =
-    effectiveSection != null && MAX_BREAKER_BY_SECTION[effectiveSection] != null
-      ? MAX_BREAKER_BY_SECTION[effectiveSection]
-      : undefined
+    effectiveSection != null ? getMaxProtectionRatingForSection(effectiveSection, 'MCB') : undefined
 
   const acSegments = segments
     .filter((s) => s.domain === 'AC' || s.domain == null)

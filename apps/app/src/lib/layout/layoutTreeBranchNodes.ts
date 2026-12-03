@@ -1,4 +1,5 @@
 /** Endpoint branch scene nodes, including labels and domotica insertion targets. */
+import { getDomoticaOutputPitch, getDomoticaOutputOffset, getDomoticaOutputSpan } from './domoticaOutputWireLabel'
 import { getEndpointNoteMinimumLeftX } from '@/lib/eendraad/endpointNoteLabelCollision'
 import { getVisibleEndpointNoteText } from '@/lib/conversionLabels'
 import { getControlButtonLabelLayout } from '@/lib/eendraad/controlButtonLabels'
@@ -9,7 +10,6 @@ import {
   DOMOTICA_CHILD_ON_DROP_ZONE_SIZE,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-  DOMOTICA_OUTPUT_SPACING,
 } from '@/lib/domoticaLayout'
 import { LAYOUT_CONSTANTS, type BottomUpPanelLayout } from './bottomUpLayout'
 import {
@@ -22,12 +22,13 @@ import {
   DOMOTICA_HORIZONTAL_LABEL_GAP,
   DOMOTICA_HORIZONTAL_LABEL_HEIGHT,
   DOMOTICA_HORIZONTAL_OUTPUT_LEAD,
-  getHorizontalDomoticaGeometry,
+  getHorizontalDomoticaInset,
   getHorizontalDomoticaNodeBounds,
-  isChildOfHorizontalDomotica,
-  isHorizontalDomotica,
+  isChildOfDrawnHorizontalDomotica,
+  isDrawnHorizontalDomotica,
 } from './domoticaHorizontalGeometry'
-import { getHorizontalDomoticaChildRotationDeg } from './horizontalDomoticaChildRotation'
+import { getHorizontalDomoticaColumns, getHorizontalDomoticaModuleGeometry } from './domoticaHorizontalColumns'
+import { getHorizontalDomoticaChildRotationDeg, getVerticalDomoticaChildRotationDeg } from './horizontalDomoticaChildRotation'
 import type { LayoutNode } from './layoutTree'
 import type { BranchLayout } from './wireSegments'
 
@@ -89,8 +90,9 @@ export function buildBranchNode(
 
     if (endpointElement) {
       const isDomoticaParent = endpoint.symbol === 'domotica'
-      const isHorizontalParent = isHorizontalDomotica(endpoint)
-      const isHorizontalChild = isChildOfHorizontalDomotica(endpoint, branch.endpoints)
+      const isHorizontalParent = isDrawnHorizontalDomotica(endpoint, branch.endpoints)
+      const isHorizontalChild = isChildOfDrawnHorizontalDomotica(endpoint, branch.endpoints)
+      const horizontalColumns = isHorizontalParent ? getHorizontalDomoticaColumns(endpoint, branch.endpoints) : undefined
       const isDomoticaChild = !!endpoint.domoticaChildProps
       const endpointMetadataCallout = branchMetadataCallouts.get(endpoint.id)
       const domoticaEndpointCount = isDomoticaParent
@@ -103,14 +105,14 @@ export function buildBranchNode(
           )
         : DOMOTICA_MIN_ENDPOINT_OUTPUTS
       const domoticaHeight =
-        DOMOTICA_BASE_HEIGHT + Math.max(0, domoticaEndpointCount - 1) * DOMOTICA_OUTPUT_SPACING
+        DOMOTICA_BASE_HEIGHT + getDomoticaOutputSpan(endpoint, domoticaEndpointCount)
 
       // Domotica box is drawn with center at position (EndpointSymbol: x = position.x - BOX_WIDTH/2)
       const endpointNode: LayoutNode = {
         id: endpointElement.id,
         type: 'endpoint',
         bounds: isHorizontalParent
-          ? getHorizontalDomoticaNodeBounds(endpointElement.position, domoticaEndpointCount)
+          ? getHorizontalDomoticaNodeBounds(endpointElement.position, domoticaEndpointCount, horizontalColumns, getHorizontalDomoticaInset(endpoint))
           : {
               x: endpointElement.position.x,
               y: isDomoticaParent
@@ -125,8 +127,11 @@ export function buildBranchNode(
           type: 'symbol',
           symbolId: endpoint.symbol || getDefaultSymbolForEndpointType(endpoint.type),
           label: endpoint.label,
-          rotationDeg: isHorizontalChild ? getHorizontalDomoticaChildRotationDeg(endpoint) : undefined,
+          rotationDeg: isHorizontalChild
+            ? getHorizontalDomoticaChildRotationDeg(endpoint)
+            : isDomoticaChild ? getVerticalDomoticaChildRotationDeg(endpoint) : undefined,
           isEndpointAtBranchEnd: endpointIndex === branch.endpoints.length - 1,
+          horizontalDomotica: horizontalColumns && { columns: horizontalColumns, inset: getHorizontalDomoticaInset(endpoint) },
           mirrorHorizontally: endpointElement.mirrorEndpointHorizontally,
           bottomLabelMinimumLeftX: constrainSingleEndpointLabel || isDomoticaParent
             ? getEndpointNoteMinimumLeftX(endpointElement.position.x, branch.branchX)
@@ -188,7 +193,8 @@ export function buildBranchNode(
                 x: endpointElement.position.x - DOMOTICA_HORIZONTAL_COLUMN_WIDTH / 2,
                 y:
                   intent === 'insertBefore'
-                    ? endpointElement.position.y + DOMOTICA_CHILD_ON_DROP_ZONE_SIZE / 2
+                    // A nested module is placed by its anchor: the wire below it starts at the anchor itself.
+                    ? endpointElement.position.y + (isDomoticaParent ? 0 : DOMOTICA_CHILD_ON_DROP_ZONE_SIZE / 2)
                     : endpointElement.position.y -
                       DOMOTICA_CHILD_ON_DROP_ZONE_SIZE / 2 -
                       sideZoneWidth,
@@ -220,7 +226,8 @@ export function buildBranchNode(
             previousEndpointId
           )
         )
-        if (isDomoticaChild) endpointNode.children.push(
+        // Nothing goes after a module nested on a horizontal module: it is the last device on its line.
+        if (isDomoticaChild && !(isDomoticaParent && isHorizontalChild)) endpointNode.children.push(
           sideZone(
             `${endpointElement.id}-drop-after`,
             symbolRight,
@@ -258,14 +265,14 @@ export function buildBranchNode(
         // One upright number label per output, beside the wire above the body (also exported).
         for (const label of getHorizontalOutputLabelPlacements(panelLayout, branch.endpoints, endpoint)) {
           children.push({
-            id: `${endpointElement.id}-output-label-${label.endpointId.split(':').at(-1)}`,
+            id: `${endpointElement.id}-output-label-${label.endpointId.split(':output:').at(-1)!.replace(/:/g, '-')}`,
             type: 'label',
             bounds: { x: label.x, y: label.y, width: DOMOTICA_HORIZONTAL_COLUMN_WIDTH - 2 * DOMOTICA_HORIZONTAL_LABEL_GAP, height: DOMOTICA_HORIZONTAL_LABEL_HEIGHT },
             visual: { type: 'label', text: label.text, align: 'left' },
             children: [],
           })
         }
-        const body = getHorizontalDomoticaGeometry(endpointElement.position, domoticaEndpointCount)
+        const body = getHorizontalDomoticaModuleGeometry(endpoint, endpointElement.position, branch.endpoints)
         const zoneHeight = DOMOTICA_HORIZONTAL_OUTPUT_LEAD + 5
         for (const port of body.outputs) {
           // Covers the stub above the port; padding 0 keeps neighbouring columns apart.
@@ -299,7 +306,7 @@ export function buildBranchNode(
             id: `${endpointElement.id}-domotica-endpoint-output-expand`,
             type: 'wire',
             bounds: {
-              x: body.anchor.x + domoticaEndpointCount * DOMOTICA_HORIZONTAL_COLUMN_WIDTH - DOMOTICA_HORIZONTAL_COLUMN_WIDTH / 2,
+              x: body.right + getHorizontalDomoticaInset(endpoint),
               y: body.top - DOMOTICA_HORIZONTAL_OUTPUT_LEAD,
               width: DOMOTICA_HORIZONTAL_COLUMN_WIDTH,
               height: zoneHeight,
@@ -319,14 +326,14 @@ export function buildBranchNode(
       } else if (isDomoticaParent) {
         // Match deriveWires: variable part only (no BASE_HEIGHT) for output Y positioning
         const domoticaVariableHeight =
-          Math.max(0, domoticaEndpointCount - 1) * DOMOTICA_OUTPUT_SPACING
+          getDomoticaOutputSpan(endpoint, domoticaEndpointCount)
         // Box center = position.x (EndpointSymbol draws box centered at position)
         const boxRightX = endpointElement.position.x + DOMOTICA_BOX_WIDTH / 2
 
         // Same as deriveWires: firstOutputY = branchY - domoticaVariableHeight
         const firstOutputY = endpointElement.position.y - domoticaVariableHeight
         for (let index = 0; index < domoticaEndpointCount; index++) {
-          const outputY = firstOutputY + index * DOMOTICA_OUTPUT_SPACING
+          const outputY = firstOutputY + getDomoticaOutputOffset(endpoint, index)
           // Hit zone overlaps box right edge and extends right along the wire for reliable drop detection
           const zoneWidth = DOMOTICA_BRANCH_LEAD + 30
           children.push({
@@ -363,7 +370,7 @@ export function buildBranchNode(
             type: 'wire',
             bounds: {
               x: boxRightX,
-              y: endpointElement.position.y + DOMOTICA_OUTPUT_SPACING / 2 - 10,
+              y: endpointElement.position.y + getDomoticaOutputPitch(endpoint) / 2 - 10,
               width: DOMOTICA_BRANCH_LEAD + 18,
               height: 20,
             },

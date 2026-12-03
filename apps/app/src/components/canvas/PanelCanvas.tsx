@@ -81,6 +81,8 @@ import type { PanelCanvasMode, Selection as CanvasSelection } from '@/types/ui'
 import type { EditorCapabilities } from '@/lib/viewerMode'
 import { clamp, rectContainsRect } from '@/lib/geometry'
 import { HierarchyPanelCanvas } from './panel/HierarchyPanelCanvas'
+import { moduleRefMatchesSelection } from './panel/hierarchyPanelSceneQueries'
+import { useCanvasSelectAll } from './useCanvasSelectAll'
 import { PanelOptionsMenu } from './panel/PanelOptionsMenu'
 import {
   buildPanelOptions,
@@ -94,19 +96,6 @@ import {
   usePanelOptionsMenuState,
   usePanelViewportHandlers,
 } from '@/hooks/panel'
-
-function moduleRefMatchesSelection(ref: PanelGridModuleRef, selection: CanvasSelection): boolean {
-  if (!selection.type || selection.ids.length === 0) return false
-  if (selection.type === 'protection')
-    return ref.kind === 'protection' && selection.ids.includes(ref.id)
-  if (selection.type === 'trunkDevice') {
-    return ref.kind === 'trunkDevice' && selection.ids.includes(ref.id)
-  }
-  if (selection.type === 'endpoint') {
-    return ref.kind === 'domotica' && selection.ids.includes(ref.endpointId)
-  }
-  return false
-}
 
 function getModuleSelectionBounds(
   placements: Array<{
@@ -197,7 +186,10 @@ const PANEL_RELATION_DEBUG_MODULE_LEGEND = [
   { label: 'Domotica module (MDOM)', color: '#8b5cf6' },
 ] as const
 
-export default function PanelCanvas({ onMultiFingerSwipe, capabilities }: PanelCanvasProps = {}) {
+export default function PanelCanvas({
+  onMultiFingerSwipe,
+  capabilities,
+}: PanelCanvasProps = {}) {
   const window = useCanvasWindow()
   const viewportUI = useViewportUIApi()
   const { t } = useTranslation()
@@ -945,6 +937,12 @@ export default function PanelCanvas({ onMultiFingerSwipe, capabilities }: PanelC
       return out
     },
     [combinedPlacements, getEndpointById, panel?.id]
+  )
+  useCanvasSelectAll(
+    'panel',
+    onFindElementsInRectangle,
+    (nextSelection) => viewportUI.getState().setSelection(nextSelection),
+    effectivePanelCanvasMode.kind === 'panel'
   )
 
   const supplyWireTarget = useMemo(() => {
@@ -2168,64 +2166,66 @@ export default function PanelCanvas({ onMultiFingerSwipe, capabilities }: PanelC
 
         {/* Floating right-side controls */}
         <CanvasFloatingControlRail
-          side="right"
-          verticalAlign="top"
-          offsetPx={12}
-          topOffsetPx={12}
-          zIndex={30}
-          menuOpen={panelOptionsMenuOpen || panelVisibilityMenuOpen}
-          dataCanvasOverlayAnchor="right"
-        >
-          <FloatingControl
-            icon={<PanelSelectorIcon className="w-6 h-6 text-gray-700 dark:text-gray-200" />}
-            label={t('panelCanvas.panelOptions', 'Panel options')}
-            tooltipDescription={buildPanelSelectorLabel(effectivePanelCanvasMode, panelMenuOptions)}
-            variant="menu"
             side="right"
-            open={panelOptionsMenuOpen}
-            onOpenChange={(open) => {
-              if (open) setPanelVisibilityMenuOpen(false)
-              setPanelOptionsMenuOpen(open)
-            }}
-            triggerTestId="e2e-panel-canvas-options"
+            verticalAlign="top"
+            offsetPx={12}
+            topOffsetPx={12}
+            zIndex={30}
+            menuOpen={panelOptionsMenuOpen || panelVisibilityMenuOpen} hideInCanvasViewer
+            dataCanvasOverlayAnchor="right"
           >
-            <PanelOptionsMenu
-              panelOptions={panelMenuOptions}
-              panelCanvasMode={effectivePanelCanvasMode}
-              selectedPanelForLayout={selectedPanelForLayout}
-              hierarchyFeedFromTop={hierarchyFeedFromTop}
-              feedSideDirection={feedSideDirection}
-              setPanelCanvasMode={setPanelCanvasMode}
-              setActivePanelId={setActivePanelId}
-              setSitplanPanelFilterId={setSitplanPanelFilterId}
-              syncSitplanFilterWithPanelView={syncSitplanFilterWithPanelView}
-              setHierarchyFeedFromTop={setHierarchyFeedFromTop}
-              updatePanelGrid={updatePanelGrid}
-              setFeedSideDirection={setFeedSideDirection}
-              showFeedControls={canEditProject}
-              onClose={closePanelOptionsMenu}
-            />
-          </FloatingControl>
-          <FloatingControl
-            icon={<VisibilityIcon className="w-6 h-6 text-gray-700 dark:text-gray-200" />}
-            label={t('panelCanvas.visibility', 'Visibility')}
-            tooltipDescription={t('panelCanvas.hiddenDevices', 'Hidden devices')}
-            variant="menu"
-            side="right"
-            open={panelVisibilityMenuOpen}
-            onOpenChange={(open) => {
-              if (open) closePanelOptionsMenu()
-              setPanelVisibilityMenuOpen(open)
-            }}
-            triggerTestId="e2e-panel-canvas-visibility"
-          >
-            <PanelVisibilityMenu
-              readOnly={!canEditProject}
-              showPanelName={effectivePanelCanvasMode.kind === 'all'}
-              targets={panelVisibilityTargets}
-              onShow={unhideModuleFromPanel}
-            />
-          </FloatingControl>
+            <FloatingControl
+              icon={<PanelSelectorIcon className="w-6 h-6 text-gray-700 dark:text-gray-200" />}
+              label={t('panelCanvas.panelOptions', 'Panel options')}
+              helpTopic="panel"
+              tooltipDescription={buildPanelSelectorLabel(effectivePanelCanvasMode, panelMenuOptions)}
+              variant="menu"
+              side="right"
+              open={panelOptionsMenuOpen}
+              onOpenChange={(open) => {
+                if (open) setPanelVisibilityMenuOpen(false)
+                setPanelOptionsMenuOpen(open)
+              }}
+              triggerTestId="e2e-panel-canvas-options"
+            >
+              <PanelOptionsMenu
+                panelOptions={panelMenuOptions}
+                panelCanvasMode={effectivePanelCanvasMode}
+                selectedPanelForLayout={selectedPanelForLayout}
+                hierarchyFeedFromTop={hierarchyFeedFromTop}
+                feedSideDirection={feedSideDirection}
+                setPanelCanvasMode={setPanelCanvasMode}
+                setActivePanelId={setActivePanelId}
+                setSitplanPanelFilterId={setSitplanPanelFilterId}
+                syncSitplanFilterWithPanelView={syncSitplanFilterWithPanelView}
+                setHierarchyFeedFromTop={setHierarchyFeedFromTop}
+                updatePanelGrid={updatePanelGrid}
+                setFeedSideDirection={setFeedSideDirection}
+                showFeedControls={canEditProject}
+                onClose={closePanelOptionsMenu}
+              />
+            </FloatingControl>
+            <FloatingControl
+              icon={<VisibilityIcon className="w-6 h-6 text-gray-700 dark:text-gray-200" />}
+              label={t('panelCanvas.visibility', 'Visibility')}
+              helpTopic="panel"
+              tooltipDescription={t('panelCanvas.hiddenDevices', 'Hidden devices')}
+              variant="menu"
+              side="right"
+              open={panelVisibilityMenuOpen}
+              onOpenChange={(open) => {
+                if (open) closePanelOptionsMenu()
+                setPanelVisibilityMenuOpen(open)
+              }}
+              triggerTestId="e2e-panel-canvas-visibility"
+            >
+              <PanelVisibilityMenu
+                readOnly={!canEditProject}
+                showPanelName={effectivePanelCanvasMode.kind === 'all'}
+                targets={panelVisibilityTargets}
+                onShow={unhideModuleFromPanel}
+              />
+            </FloatingControl>
         </CanvasFloatingControlRail>
         {panelRelationDebug && (
           <div className="absolute top-3 left-3 z-40 pointer-events-none rounded-md border border-slate-300/70 dark:border-slate-600/80 bg-white/92 dark:bg-slate-900/92 px-3 py-2 shadow-md">

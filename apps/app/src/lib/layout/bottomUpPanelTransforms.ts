@@ -56,18 +56,16 @@ function getSupplyTapMirrorShifts(panelLayout: BottomUpPanelLayout, axisX: numbe
 }
 
 /**
- * Mirror a detached supply frame's positioned geometry without mirroring text or symbol artwork.
- *
- * The supply topology and hit-zone builders still use their established right-to-left canonical
- * coordinates. This involutive transform lets those builders temporarily return to canonical
- * space while the public layout and rendered frame flow from left to right.
+ * Mirrors a frame's supply drawing. `wholeFrame` is a frame that holds nothing else (a detached
+ * supply frame); a board frame moves only what belongs to its supply. Both go through this one
+ * transform, so what a supply can draw looks and behaves the same in either. It is involutive:
+ * the topology and hit-zone builders return to canonical coordinates by applying it again.
  */
-export function mirrorDetachedSupplyPanelLayoutHorizontally(
-  panelLayout: BottomUpPanelLayout
+function mirrorSupplyGeometry(
+  panelLayout: BottomUpPanelLayout,
+  axisX: number,
+  wholeFrame: boolean
 ): void {
-  const axisX = panelLayout.frame.x + panelLayout.frame.width / 2
-  panelLayout.supplyMirrorAxisX = axisX
-
   panelLayout.supplyFlowDirection =
     panelLayout.supplyFlowDirection === 'left-to-right' ? 'right-to-left' : 'left-to-right'
 
@@ -75,6 +73,23 @@ export function mirrorDetachedSupplyPanelLayoutHorizontally(
   const tapShiftOf = (circuitId?: string, protectionId?: string): number | undefined =>
     (circuitId != null ? tapShifts.byCircuit.get(circuitId) : undefined) ??
     (protectionId != null ? tapShifts.byProtection.get(protectionId) : undefined)
+  const backupCircuitIds = new Set(
+    panelLayout.circuits.flatMap(({ circuit }) =>
+      circuit.supplySource?.kind === 'converter-backup' ? [circuit.id] : []
+    )
+  )
+  const movesCircuit = (circuitId?: string) =>
+    wholeFrame || (circuitId != null && backupCircuitIds.has(circuitId))
+  // Empty split rails belong to the supply drawing; a board's own bus does not.
+  const movesBus = wholeFrame || panelLayout.inlineEmptySplitRails === true
+  const isSupplyElement = (element: BottomUpLayoutElement) =>
+    element.type === 'supply' ||
+    element.type === 'ground' ||
+    (element.type === 'trunkDevice' &&
+      (element.id.startsWith('supplyTrunkDevice-') ||
+        element.id.startsWith('groundTrunkDevice-'))) ||
+    element.id === 'supply-continuation-label' ||
+    element.id === 'feed-output-label'
 
   panelLayout.elements.forEach((element) => {
     const tapShift = tapShiftOf(element.circuitId, element.protectionId)
@@ -82,6 +97,11 @@ export function mirrorDetachedSupplyPanelLayoutHorizontally(
       element.position.x += tapShift
       return
     }
+    const moves =
+      element.type === 'mainBus'
+        ? movesBus
+        : movesCircuit(element.circuitId) || isSupplyElement(element)
+    if (!moves) return
     if (
       element.width != null &&
       (element.type === 'mainBus' || element.type === 'branch' || element.type === 'trunk')
@@ -92,10 +112,8 @@ export function mirrorDetachedSupplyPanelLayoutHorizontally(
     }
     if (
       element.type === 'endpoint' &&
-      panelLayout.circuits.some(
-        ({ circuit }) =>
-          circuit.id === element.circuitId && circuit.supplySource?.kind === 'converter-backup'
-      )
+      element.circuitId != null &&
+      backupCircuitIds.has(element.circuitId)
     ) {
       element.mirrorEndpointHorizontally = !element.mirrorEndpointHorizontally
     }
@@ -109,6 +127,7 @@ export function mirrorDetachedSupplyPanelLayoutHorizontally(
       if (branch.labelX != null) branch.labelX += tapShift
       return
     }
+    if (!movesCircuit(branch.circuitId)) return
     branch.trunkX = mirrorPointX(branch.trunkX, axisX)
     branch.branchX = mirrorRectX(branch.branchX, branch.branchWidth, axisX)
   })
@@ -117,14 +136,16 @@ export function mirrorDetachedSupplyPanelLayoutHorizontally(
       tapShiftOf(undefined, trunk.protectionId) ??
       trunk.circuits.map((circuit) => tapShiftOf(circuit.id)).find((shift) => shift != null)
     if (tapShift != null) trunk.x += tapShift
-    else trunk.x = mirrorRectX(trunk.x, trunk.width, axisX)
+    else if (wholeFrame || trunk.circuits.some((circuit) => movesCircuit(circuit.id)))
+      trunk.x = mirrorRectX(trunk.x, trunk.width, axisX)
   })
-  panelLayout.mainBus.x = mirrorRectX(panelLayout.mainBus.x, panelLayout.mainBus.width, axisX)
+  if (movesBus) {
+    panelLayout.mainBus.x = mirrorRectX(panelLayout.mainBus.x, panelLayout.mainBus.width, axisX)
+  }
   panelLayout.supply.x = mirrorPointX(panelLayout.supply.x, axisX)
   if (panelLayout.supplyBend)
     panelLayout.supplyBend.x = mirrorPointX(panelLayout.supplyBend.x, axisX)
   if (panelLayout.ground) panelLayout.ground.x = mirrorPointX(panelLayout.ground.x, axisX)
-
   panelLayout.supplyDevices?.forEach((device) => {
     device.x = mirrorPointX(device.x, axisX)
     if (device.metadataCalloutRect) {
@@ -194,16 +215,22 @@ export function mirrorDetachedSupplyPanelLayoutHorizontally(
       circuit.x += tapShift
       return
     }
+    if (!movesCircuit(circuit.circuit.id)) return
     const protectionAnchorOffset = getProtectionAnchorOffset(circuit.leftReserve)
     circuit.x = mirrorPointX(circuit.x + protectionAnchorOffset, axisX) - protectionAnchorOffset
   })
   panelLayout.circuitNotes?.forEach((note) => {
-    note.x += tapShiftOf(note.circuitId) ?? mirrorPointX(note.x, axisX) - note.x
+    const tapShift = tapShiftOf(note.circuitId)
+    if (tapShift != null) note.x += tapShift
+    else if (movesCircuit(note.circuitId)) note.x = mirrorPointX(note.x, axisX)
   })
   panelLayout.layoutBlocks?.forEach((block) => {
     // The information block is a readable document control, not electrical
     // topology. Keep its established bottom-right frame anchor.
-    if (block.kind !== 'info-block') block.x = mirrorRectX(block.x, block.width, axisX)
+    const moves = wholeFrame
+      ? block.kind !== 'info-block'
+      : block.kind === 'supply-assembly' || (movesBus && block.kind === 'supply-stub')
+    if (moves) block.x = mirrorRectX(block.x, block.width, axisX)
   })
   // DC-bus branch labels intentionally keep their readable left/right side in
   // the mirrored drawing. Re-measure these blocks around the final symbol
@@ -223,9 +250,18 @@ export function mirrorDetachedSupplyPanelLayoutHorizontally(
     block.width = branchBounds.right - branchBounds.left + 8
     block.height = branchBounds.bottom - branchBounds.top + 8
   })
-  if (panelLayout.parentMcb) {
+  if (wholeFrame && panelLayout.parentMcb) {
     panelLayout.parentMcb.position.x = mirrorPointX(panelLayout.parentMcb.position.x, axisX)
   }
+}
+
+/** Mirror a detached supply frame's positioned geometry without mirroring text or artwork. */
+export function mirrorDetachedSupplyPanelLayoutHorizontally(
+  panelLayout: BottomUpPanelLayout
+): void {
+  const axisX = panelLayout.frame.x + panelLayout.frame.width / 2
+  panelLayout.supplyMirrorAxisX = axisX
+  mirrorSupplyGeometry(panelLayout, axisX, true)
 }
 
 /** Mirror only the lower supply/earthing assembly of an ordinary panel frame. */
@@ -234,137 +270,7 @@ export function mirrorInlineSupplyPanelLayoutHorizontally(panelLayout: BottomUpP
     panelLayout.supplyMirrorAxisX ??
     (panelLayout.supply.x + (panelLayout.supplyBend?.x ?? panelLayout.mainBus.x)) / 2
   panelLayout.supplyMirrorAxisX = axisX
-  panelLayout.supplyFlowDirection =
-    panelLayout.supplyFlowDirection === 'left-to-right' ? 'right-to-left' : 'left-to-right'
-
-  if (panelLayout.inlineEmptySplitRails) {
-    panelLayout.mainBus.x = mirrorRectX(
-      panelLayout.mainBus.x,
-      panelLayout.mainBus.width,
-      axisX
-    )
-    panelLayout.elements.forEach((element) => {
-      if (element.type === 'mainBus') {
-        element.position.x = mirrorRectX(element.position.x, element.width ?? 0, axisX)
-      }
-    })
-    panelLayout.layoutBlocks?.forEach((block) => {
-      if (block.kind === 'supply-stub') block.x = mirrorRectX(block.x, block.width, axisX)
-    })
-  }
-
-  const isSupplyElement = (element: BottomUpLayoutElement) =>
-    element.type === 'supply' ||
-    element.type === 'ground' ||
-    (element.type === 'trunkDevice' &&
-      (element.id.startsWith('supplyTrunkDevice-') ||
-        element.id.startsWith('groundTrunkDevice-'))) ||
-    element.id === 'supply-continuation-label' ||
-    element.id === 'feed-output-label' ||
-    (element.circuitId != null &&
-      panelLayout.circuits.some(
-        ({ circuit }) =>
-          circuit.id === element.circuitId && circuit.supplySource?.kind === 'converter-backup'
-      ))
-
-  panelLayout.elements.forEach((element) => {
-    if (isSupplyElement(element)) {
-      element.position.x = mirrorPointX(element.position.x, axisX)
-    }
-  })
-  panelLayout.supply.x = mirrorPointX(panelLayout.supply.x, axisX)
-  if (panelLayout.supplyBend)
-    panelLayout.supplyBend.x = mirrorPointX(panelLayout.supplyBend.x, axisX)
-  if (panelLayout.ground) panelLayout.ground.x = mirrorPointX(panelLayout.ground.x, axisX)
-  panelLayout.supplyDevices?.forEach((device) => {
-    device.x = mirrorPointX(device.x, axisX)
-    if (device.metadataCalloutRect) {
-      const { left, right } = device.metadataCalloutRect
-      device.metadataCalloutRect.left = mirrorPointX(right, axisX)
-      device.metadataCalloutRect.right = mirrorPointX(left, axisX)
-    }
-    device.topLabelPlacements?.forEach((placement) => {
-      placement.x = mirrorRectX(placement.x, placement.width, axisX)
-      placement.offsetX *= -1
-    })
-  })
-  panelLayout.groundDevices?.forEach((device) => {
-    device.x = mirrorPointX(device.x, axisX)
-  })
-  if (panelLayout.supplyChangeoverBranches) {
-    panelLayout.supplyChangeoverBranches.x = mirrorPointX(
-      panelLayout.supplyChangeoverBranches.x,
-      axisX
-    )
-    panelLayout.supplyChangeoverBranches.elbowX = mirrorPointX(
-      panelLayout.supplyChangeoverBranches.elbowX,
-      axisX
-    )
-    panelLayout.supplyChangeoverBranches.slotEndX = mirrorPointX(
-      panelLayout.supplyChangeoverBranches.slotEndX,
-      axisX
-    )
-    const converterInputTap = panelLayout.supplyChangeoverBranches.converterInputTap
-    if (converterInputTap) {
-      converterInputTap.x = mirrorPointX(converterInputTap.x, axisX)
-      converterInputTap.riserX = mirrorPointX(converterInputTap.riserX, axisX)
-    }
-  }
-  if (panelLayout.supplyConverterBranch) {
-    panelLayout.supplyConverterBranch.x = mirrorPointX(panelLayout.supplyConverterBranch.x, axisX)
-    panelLayout.supplyConverterBranch.dcEndX = mirrorPointX(
-      panelLayout.supplyConverterBranch.dcEndX,
-      axisX
-    )
-    if (panelLayout.supplyConverterBranch.dcTopEndX != null) {
-      panelLayout.supplyConverterBranch.dcTopEndX = mirrorPointX(
-        panelLayout.supplyConverterBranch.dcTopEndX,
-        axisX
-      )
-    }
-    panelLayout.supplyConverterBranch.dcPorts?.forEach((port) => {
-      port.x = mirrorPointX(port.x, axisX)
-      port.endX = mirrorPointX(port.endX, axisX)
-    })
-  }
-  if (panelLayout.supplyConverterBackup) {
-    const { x1, x2 } = panelLayout.supplyConverterBackup
-    panelLayout.supplyConverterBackup.x1 = mirrorPointX(x2, axisX)
-    panelLayout.supplyConverterBackup.x2 = mirrorPointX(x1, axisX)
-  }
-  panelLayout.circuits.forEach((circuitLayout) => {
-    if (circuitLayout.circuit.supplySource?.kind !== 'converter-backup') return
-    const protectionAnchorOffset = getProtectionAnchorOffset(circuitLayout.leftReserve)
-    circuitLayout.x =
-      mirrorPointX(circuitLayout.x + protectionAnchorOffset, axisX) - protectionAnchorOffset
-  })
-  panelLayout.branches.forEach((branch) => {
-    const circuit = panelLayout.circuits.find(
-      ({ circuit }) => circuit.id === branch.circuitId
-    )?.circuit
-    if (circuit?.supplySource?.kind !== 'converter-backup') return
-    branch.trunkX = mirrorPointX(branch.trunkX, axisX)
-    branch.branchX = mirrorRectX(branch.branchX, branch.branchWidth, axisX)
-  })
-  panelLayout.trunks.forEach((trunk) => {
-    if (!trunk.circuits.some((circuit) => circuit.supplySource?.kind === 'converter-backup')) {
-      return
-    }
-    trunk.x = mirrorRectX(trunk.x, trunk.width, axisX)
-  })
-  panelLayout.circuitNotes?.forEach((note) => {
-    const circuit = panelLayout.circuits.find(
-      ({ circuit }) => circuit.id === note.circuitId
-    )?.circuit
-    if (circuit?.supplySource?.kind === 'converter-backup') {
-      note.x = mirrorPointX(note.x, axisX)
-    }
-  })
-  panelLayout.layoutBlocks?.forEach((block) => {
-    if (block.kind === 'supply-assembly') {
-      block.x = mirrorRectX(block.x, block.width, axisX)
-    }
-  })
+  mirrorSupplyGeometry(panelLayout, axisX, false)
 }
 
 export function reflowSupplyInfoBlockAfterMirror(
@@ -399,7 +305,9 @@ export function expandPanelFrameLeftForMirroredSupply(panelLayout: BottomUpPanel
     ...(panelLayout.layoutBlocks ?? [])
       .filter((block) => block.kind === 'supply-assembly')
       .map((block) => block.x),
-    panelLayout.supply.x - LAYOUT_CONSTANTS.SYMBOL_SIZE / 2
+    panelLayout.supply.x - LAYOUT_CONSTANTS.SYMBOL_SIZE / 2,
+    // The empty DC lane of an inverter takes drops, so the frame reaches its end.
+    panelLayout.supplyConverterBranch?.dcEndX ?? Number.POSITIVE_INFINITY
   )
   const requiredFrameLeft = mirroredSupplyLeft - 20
   if (requiredFrameLeft >= panelLayout.frame.x) return

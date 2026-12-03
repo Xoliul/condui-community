@@ -276,6 +276,7 @@ function trunkDeviceFromProtection(
       : {}),
     ...(targetProtection.selective != null ? { selective: targetProtection.selective } : {}),
     ...(targetProtection.superImmunized != null ? { superImmunized: targetProtection.superImmunized } : {}),
+    ...(targetProtection.arcFaultDetection != null ? { arcFaultDetection: targetProtection.arcFaultDetection } : {}),
     ...(targetProtection.poles ? { poles: targetProtection.poles } : {}),
   }
 }

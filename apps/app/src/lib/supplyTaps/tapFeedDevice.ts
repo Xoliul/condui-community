@@ -1,5 +1,6 @@
 import type { Circuit, Installation, Panel, PanelGridModuleRef, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
+import { getSupplyTapOwnerSupply } from './backupLine'
 import { getSupplyTapUpstreamDevices } from './upstreamTrunkDevices'
 import { getSupplyTapsPanel, isSupplyTapsPanel } from './virtualPanel'
 
@@ -9,18 +10,18 @@ import { getSupplyTapsPanel, isSupplyTapsPanel } from './virtualPanel'
  */
 export function getSupplyTapUpstreamDevicesForOwner(
   installation: Pick<Installation, 'feedTopology' | 'mainSupply'>,
-  ownerPanelId: string,
+  owner: Panel,
   anchor: SupplyTapAnchor
 ): TrunkDevice[] {
   const topology = installation.feedTopology
-  const feeds = (topology?.rootFeeds ?? []).filter((feed) => feed.panelId === ownerPanelId)
+  const feeds = (topology?.rootFeeds ?? []).filter((feed) => feed.panelId === owner.id)
   const feed =
     feeds.find((candidate) =>
       (candidate.trunkDevices ?? []).some((device) => device.id === anchor.afterTrunkDeviceId)
     ) ?? feeds[0]
   return getSupplyTapUpstreamDevices(
     topology?.sharedFeed.trunkDevices ?? installation.mainSupply.supplyTrunkDevices,
-    feed?.trunkDevices,
+    getSupplyTapOwnerSupply(owner, feed?.trunkDevices ?? []).devices,
     anchor
   )
 }
@@ -28,10 +29,10 @@ export function getSupplyTapUpstreamDevicesForOwner(
 /** The supply device a tap is wired from: the nearest device upstream of its anchor. */
 export function getSupplyTapFeedDevice(
   installation: Pick<Installation, 'feedTopology' | 'mainSupply'>,
-  ownerPanelId: string,
+  owner: Panel,
   anchor: SupplyTapAnchor
 ): TrunkDevice | undefined {
-  return getSupplyTapUpstreamDevicesForOwner(installation, ownerPanelId, anchor).at(-1)
+  return getSupplyTapUpstreamDevicesForOwner(installation, owner, anchor).at(-1)
 }
 
 /** First panel module of an unprotected tap circuit, when it has one. */
@@ -56,7 +57,7 @@ export function getSupplyTapModulesFedByDevice(
     const taps = isSupplyTapsPanel(panel) ? undefined : getSupplyTapsPanel(panel)
     if (taps) {
       const fedHere = (anchor: SupplyTapAnchor | undefined) =>
-        anchor != null && getSupplyTapFeedDevice(installation, panel.id, anchor)?.id === deviceId
+        anchor != null && getSupplyTapFeedDevice(installation, panel, anchor)?.id === deviceId
       for (const protection of taps.protections)
         if (fedHere(protection.supplyTap)) refs.push({ kind: 'protection', id: protection.id })
       for (const circuit of taps.circuits) {
@@ -86,7 +87,7 @@ export function getSupplyTapProtectionFeedDevice(
     return undefined
   }
   const owner = findOwner(panels)
-  return owner ? getSupplyTapFeedDevice(installation, owner.id, protection.supplyTap) : undefined
+  return owner ? getSupplyTapFeedDevice(installation, owner, protection.supplyTap) : undefined
 }
 
 /**
@@ -104,7 +105,7 @@ export function getSupplyTapModuleFeedDevice(
       const circuit = getSupplyTapsPanel(panel)?.circuits.find((item) => item.id === ref.circuitId)
       const first = circuit ? firstCircuitModule(circuit) : undefined
       if (circuit?.supplyTap && first?.kind === 'trunkDevice' && first.id === ref.id)
-        return getSupplyTapFeedDevice(installation, panel.id, circuit.supplyTap)
+        return getSupplyTapFeedDevice(installation, panel, circuit.supplyTap)
       const nested = visit(panel.subPanels ?? [])
       if (nested) return nested
     }

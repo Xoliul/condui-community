@@ -17,19 +17,30 @@ import { CommandError, type CommandEnv, type CommandResult } from './types'
 import { resolveCreatedReferences } from './batchReferences'
 import { assertNoNewDuplicateIds, assertNoNewPlanPlacementConflicts } from './planPlacementIntegrity'
 import { assertNoNewHorizontalDomoticaViolations } from './horizontalDomoticaIntegrity'
-import { assertDirectTrunkFeedersCarryNoLoads, assertStripLedSupplyTapsCarryNoLoads } from './directTrunkFeederIntegrity'
+import { assertNoNewLooseOutputProtections } from './outputProtectionIntegrity'
+import { assertDirectTrunkFeedersCarryNoLoads, assertStripLedSupplyTapsCarryNoLoads, assertBackupTapsKeepTheirLine } from './directTrunkFeederIntegrity'
+import { hasDirectBackupRail, reconcileDirectBackupRailFeeds } from '@/lib/supplyAssembly/directBackupRailFeed'
+import { followBackupLineTaps } from '@/lib/supplyTaps/followBackupLine'
 
 /**
  * Domain repairs that must hold after any change, whoever made it. They used to run only as
  * live store subscribers; running them here keeps headless and draft results identical.
  */
-function finalizeProjectDomain(base: ProjectV2, next: ProjectV2): ProjectV2 {
+function finalizeProjectDomain(base: ProjectV2, edited: ProjectV2): ProjectV2 {
+  // Removing an inverter touches only the supply, so this runs before the panel check.
+  const next = followBackupLineTaps(base, edited)
   if (getProjectElectricalPanels(next) === getProjectElectricalPanels(base)) return next
-  const followed = wireAnchorDomainsNeedFollowing(next)
+  // Any command may reorder, move or paste a device of an inverter backup chain.
+  const rewired = hasDirectBackupRail(next)
     ? produce(next, (draft) => {
-        followWireAnchorDomains(draft as ProjectV2)
+        reconcileDirectBackupRailFeeds(draft as ProjectV2)
       })
     : next
+  const followed = wireAnchorDomainsNeedFollowing(rewired)
+    ? produce(rewired, (draft) => {
+        followWireAnchorDomains(draft as ProjectV2)
+      })
+    : rewired
   return raiseSchemaVersionFromContent(followed)
 }
 
@@ -136,7 +147,9 @@ export function applyCommandBatch(
   assertNoNewPlanPlacementConflicts(base, project)
   assertNoNewDuplicateIds(base, project)
   assertNoNewHorizontalDomoticaViolations(base, project)
+  assertNoNewLooseOutputProtections(base, project)
   assertDirectTrunkFeedersCarryNoLoads(base, project)
   assertStripLedSupplyTapsCarryNoLoads(base, project)
+  assertBackupTapsKeepTheirLine(base, project)
   return { project, results, events }
 }

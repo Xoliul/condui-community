@@ -33,9 +33,9 @@
     "rejected": "This edit cannot preserve the branch topology."
   },
   "findPanel": {
-    "title": "Find panel",
-    "placeholder": "Search panels…",
-    "empty": "No panels found",
+    "title": "Find",
+    "placeholder": "Search panels or component labels…",
+    "empty": "No panels or components found",
     "oneWire": "One-wire diagram",
     "panelView": "Panel layout",
     "planView": "Situation plan",
@@ -165,7 +165,9 @@
   "terminalStrip": {
     "pin": "Terminal number",
     "circuitConflict": "{{label}} is assigned to different circuits.",
-    "circuitConflictRemediation": "Use a separate terminal number for each circuit."
+    "circuitConflictRemediation": "Use a separate terminal number for each circuit.",
+    "component": "Terminal strip",
+    "pinCount": "Pin count"
   },
   "appUpdate": {
     "banner": "A new version of the app is available.",
@@ -215,7 +217,16 @@
     "confirm": "Confirm",
     "moreActions": "More actions",
     "none": "None",
-    "mixed": "Mixed"
+    "mixed": "Mixed",
+    "hide": "Hide on diagram",
+    "show": "Show on diagram",
+    "label": "Label",
+    "loading": "Loading...",
+    "name": "Name",
+    "no": "No",
+    "noResults": "No results",
+    "saving": "Saving...",
+    "select": "Select"
   },
   "home": {
     "footerCopyright": "© {{year}} {{brand}}",
@@ -265,6 +276,10 @@
       "used_few": "{{used}} of {{count}} free cloud projects used",
       "used_many": "{{used}} of {{count}} free cloud projects used",
       "blocked": "Free cloud project available again on {{date}}"
+    },
+    "cloudSessionRequired": {
+      "title": "Cloud session unavailable",
+      "body": "Your local projects could not be copied to the cloud because your session is missing or has expired. Sign in again and try once more."
     }
   },
   "dialog": {
@@ -333,6 +348,8 @@
     "joinRisers": "Join on one trunk",
     "deleteEmptyRiser": "Remove empty riser",
     "addPanelAtDomoticaOutput": "Add panel at output",
+    "addBreakerAtDomoticaOutput": "Add breaker at output",
+    "addFuseAtDomoticaOutput": "Add fuse at output",
     "addSupplyTransformer": "Add supply transformer",
     "placeholder": "Search commands",
     "empty": "No matching commands",
@@ -871,7 +888,7 @@
     "createFirst": "Create Your First Project",
     "deleteConfirmTitle": "Delete {{name}}?",
     "deleteConfirmMessage": "Are you sure you want to delete {{name}}? This action cannot be undone.",
-    "deleteConfirmCooldown": "You can create a new cloud project from {{date}}.",
+    "deleteConfirmCooldown": "Deleting this project will block your free cloud slot until {{date}}. You cannot move this or another free project to the cloud before then.",
     "deleteConfirmIrreversible": "Deletion cannot be undone.",
     "importDownloaded": "Import downloaded project",
     "importDownloadedInvalidFile": "Please select a .zip or .pdf project export file.",
@@ -903,6 +920,28 @@
     "openExampleProject": "Open Example project",
     "exampleTitle": "Try an example project",
     "exampleDescription": "See how a finished setup looks.",
+    "examples": {
+      "demo": {
+        "title": "Family home",
+        "description": "Single-family home with one-wire diagram and plan."
+      },
+      "demo_backup": {
+        "title": "Backup power",
+        "description": "Grid-connected home with inverter and battery backup."
+      },
+      "demo_offgrid": {
+        "title": "Off-grid",
+        "description": "Solar, battery and inverter without a grid supply."
+      },
+      "demo_domotica": {
+        "title": "Smart villa",
+        "description": "KNX and DALI lighting, shutters, pool house, solar and EV charging."
+      },
+      "demo_industrial": {
+        "title": "Workshop",
+        "description": "Three-phase woodworking shop with machines and an office."
+      }
+    },
     "view": "View",
     "create": "Create project",
     "download": "Download project",
@@ -935,7 +974,8 @@
       "overwrite": "Keep my version"
     },
     "serverReloaded": "Updated with changes saved elsewhere",
-    "deleteConfirmFreeProject": "This is your free cloud project. Its versions are deleted too. Want an earlier version back? Open Versions instead.",
+    "deleteConfirmNotRecommended": "We don't recommend deleting your cloud project.",
+    "deleteConfirmFreeProject": "Everything is lost, including all versions. Need an older version? Use Versions.",
     "versionsHint": "Looking for a safe backup? Your cloud project keeps versions automatically.",
     "versionsHintDismiss": "Don't show again",
     "localBadge": "Local · not backed up",
@@ -954,7 +994,14 @@
       "syncedMessage": "“{{name}}” was imported and is in the cloud.",
       "deviceOnlyTitle": "Kept on this device only",
       "cloudFailedMessage": "Could not reach the cloud. The project is on this device."
-    }
+    },
+    "demoFailedBody": "The bundled example project could not be loaded. Please try again later.",
+    "demoFailedTitle": "Demo project could not open",
+    "demoOpeningBody": "Loading the example directly in demo mode.",
+    "demoOpeningTitle": "Opening demo project",
+    "notFound": "No project loaded",
+    "renameHint": "Double-click to rename",
+    "template": "Template"
   },
   "infoBlock": {
     "drawingSettings": "Project drawing",
@@ -1005,7 +1052,11 @@
     "lineToNeutral": "Line-to-Neutral (V)",
     "lineToLine": "Line-to-Line (V)",
     "notes": "Notes",
-    "earthResistance": "Earth resistance"
+    "earthResistance": "Earth resistance",
+    "countryGermany": "Germany",
+    "notFound": "Installation not found",
+    "openInGoogleMaps": "Open in Google Maps",
+    "streetPlaceholder": "Street and number"
   },
   "panels": {
     "title": "Distribution boards",
@@ -1049,7 +1100,8 @@
     "diagramEarthingSystemGrid": "Earthing system (grid): {{earthing}}",
     "diagramEarthingSystemBackup": "Earthing system (backup): {{earthing}}",
     "expectedShortCircuit": "Expected max. short-circuit current",
-    "diagramShortCircuit": "Ik max: {{ka}} kA"
+    "diagramShortCircuit": "Ik max: {{ka}} kA",
+    "notFound": "Panel not found"
   },
   "panel": {
     "deleteConfirmTitle": "Delete Panel(s)?",
@@ -1104,7 +1156,10 @@
     "deleteLinkedPanelMessage": "Linked panel: {{panelNames}}",
     "deleteLinkedPanelAction": "Delete panel too",
     "deleteProtectionAction": "Delete protection only",
-    "labelTextHint": "Short text for the cabinet label; replaces the notes on the label."
+    "labelTextHint": "Short text for the cabinet label; replaces the notes on the label.",
+    "arcFaultDetection": "Arc-fault detection (AFDD)",
+    "label": "Label",
+    "notFound": "Protection device not found"
   },
   "circuits": {
     "title": "Circuits",
@@ -1143,7 +1198,8 @@
     "notesShow": "Show on diagram",
     "notesVertical": "Draw notes vertically",
     "notesHorizontal": "Draw notes horizontally",
-    "notesHint": "What this circuit feeds, shown on the one-wire diagram."
+    "notesHint": "What this circuit feeds, shown on the one-wire diagram.",
+    "notFound": "Circuit not found"
   },
   "planDrop": {
     "dialogTitle": "Add to circuit",
@@ -1363,8 +1419,11 @@
       "layout_horizontal": "Horizontal",
       "bodyDefault": "Domotica",
       "labelText": "Label text",
+      "layout_locked": "Fixed: all modules of the circuit share one layout",
       "layout_horizontal_blocked_last": "Must be last on its circuit",
       "layout_horizontal_blocked_nested": "Contains modules",
+      "layout_horizontal_blocked_nested_last": "A module on an output must be last on its line",
+      "layout_horizontal_blocked_legs": "Has branches on an output",
       "layout_horizontal_blocked_supply": "Not on the supply side",
       "control_programmed": "Program.",
       "control_wireless": "Wireless",
@@ -1406,7 +1465,8 @@
       "brand": "Brand",
       "model": "Model",
       "serialNumber": "Serial number",
-      "power": "Power"
+      "power": "Power",
+      "title": "Device details"
     },
     "energyConversion": {
       "groupTitle": "Energy conversion"
@@ -1425,14 +1485,22 @@
       "safety_open_short": "Open",
       "shortCircuitProtected": "Short-circuit-proof",
       "protective": "Protective transformer",
-      "overlayLabel": "Transformer label (overlay)"
+      "overlayLabel": "Transformer label (overlay)",
+      "overlayLabelPlaceholder": "Short label drawn on the symbol"
     },
     "conversion": {
       "pMaxPrimary": "Pmax U prim (VA)",
       "pMaxSecondary": "Pmax U sec (VA)",
       "dcOutputVoltage": "DC output (V)",
       "dcInputMinVoltage": "DC min input (V)"
-    }
+    },
+    "socketRating": "Amp rating",
+    "accumulating": "Accumulating",
+    "notFound": "Endpoint not found",
+    "switchPoles4": "4 poles",
+    "switchVerklikkerlamp": "Indicator light",
+    "waterproof": "Waterproof",
+    "withFan": "With fan"
   },
   "frames": {
     "title": "Frame",
@@ -1569,12 +1637,21 @@
     "labelAlignCenter": "Align center",
     "labelAlignRight": "Align right",
     "labelAlignJustify": "Spread text",
-    "panelLayout": "Panel Layout"
+    "panelLayout": "Panel Layout",
+    "autoArrangeVisibleConfirm": "This will fully replace the current layout of the visible panels. Continue?",
+    "rewirePickTarget": "Select target module"
   },
   "panelFilter": {
     "title": "Panel filter",
     "allPanels": "All panels",
     "syncWithPanelView": "Sync with Panel view"
+  },
+  "mcpViewer": {
+    "openInCondui": "Open in Condui",
+    "loading": "Loading project…",
+    "loadFailed": "Couldn’t load the project",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen"
   },
   "canvas": {
     "detachView": "Detach canvas",
@@ -1689,7 +1766,11 @@
         "terminalNumberingCable": "Per cable",
         "terminalFormat": "Format"
       }
-    }
+    },
+    "maximizeView": "Maximize canvas",
+    "restoreView": "Restore layout",
+    "selectPathItem": "Select {{type}}",
+    "selectionPath": "Selection path"
   },
   "planImport": {
     "collabTooLarge": "This floor plan is too large for live collaboration. Try a smaller image or import fewer pages at once.",
@@ -1785,6 +1866,11 @@
     "grayscalePreview": "Grayscale preview"
   },
   "wallScan": {
+    "start": "Scan walls",
+    "startTooltip": "Detect walls from the plan image",
+    "confirmTitle": "Scan walls?",
+    "confirmMessage": "Finds walls, doors, windows and stairs. You preview the result first.",
+    "confirmStart": "Start scan",
     "scanning": "Recognizing walls…",
     "found_one": "{{count}} wall found",
     "found_few": "{{count}} walls found",
@@ -1817,7 +1903,8 @@
       "topPairBottomWide": "Two top, one bottom",
       "topWideBottomPair": "One top, two bottom",
       "grid": "Two by two"
-    }
+    },
+    "compactPanelSelector": "Panel"
   },
   "floorPlanTools": {
     "drawMode": "Draw mode",
@@ -2177,7 +2264,9 @@
       "light_sensor": "Twilight switch",
       "contact": "Contact",
       "domotica_horizontal": "Domotica (horizontal)"
-    }
+    },
+    "noSymbols": "No symbols",
+    "symbols": "symbols"
   },
   "earthing": {
     "deleteConfirmTitle": "Remove earthing?"
@@ -2317,8 +2406,8 @@
       }
     },
     "title": "AREI Validation",
-    "disabledOutsideBelgium": "Validation disabled outside Belgium.",
-    "belgianRulesOnly": "The app currently only checks AREI rules for Belgium.",
+    "disabledOutsideBelgium": "No validation rules for this country.",
+    "belgianRulesOnly": "Checks are available for Belgium (AREI) and, in basic form, for Germany.",
     "errors": "Errors",
     "warnings": "Warnings",
     "info": "Info",
@@ -2617,6 +2706,43 @@
           "message": "Supply transformer data is incomplete",
           "details": "Non-domestic diagrams state the characteristics of the sources, including the apparent power and short-circuit voltage of a supply transformer.",
           "remediation": "Select the supply transformer and enter its rated power and short-circuit voltage."
+        }
+      },
+      "de.vde0100.basic": {
+        "socket-rcd": {
+          "message": "Socket circuits without 30 mA protection",
+          "details": "Socket circuits up to 32 A need a residual-current device of 30 mA or less (DIN VDE 0100-410, 411.3.3).",
+          "remediation": "Put an RCD or RCBO of 30 mA or less upstream of these circuits."
+        },
+        "lighting-rcd": {
+          "message": "Lighting circuits without 30 mA protection",
+          "details": "Lighting circuits in dwellings need a residual-current device of 30 mA or less (DIN VDE 0100-410, 411.3.4).",
+          "remediation": "Put an RCD or RCBO of 30 mA or less upstream of these circuits."
+        },
+        "surge-protection": {
+          "message": "No surge protection found",
+          "details": "New and substantially renovated installations generally need surge protection (DIN VDE 0100-443). Check whether this applies.",
+          "remediation": "Add a surge protection device to the main distribution board or supply."
+        },
+        "rcd-type-ac": {
+          "message": "Type AC residual-current device",
+          "details": "Type AC devices are not permitted in Germany (DIN VDE 0100-530, 531.3.3).",
+          "remediation": "Use type A, F or B."
+        },
+        "minimum-section": {
+          "message": "Cable cross-section below 1.5 mm²",
+          "details": "Fixed copper power and lighting circuits need at least 1.5 mm² (DIN VDE 0100-520).",
+          "remediation": "Use a conductor of 1.5 mm² or more."
+        },
+        "ev-residual-protection": {
+          "message": "Charging point not protected against DC fault current",
+          "details": "A charging point needs its own residual-current protection of at least type A and 30 mA, with DC fault detection or type B (DIN VDE 0100-722).",
+          "remediation": "Use a type B device, or type A with DC fault detection built into the charger."
+        },
+        "ev-dedicated-circuit": {
+          "message": "Charging point shares its circuit",
+          "details": "Each charging point needs its own circuit (DIN VDE 0100-722).",
+          "remediation": "Move the other loads to another circuit."
         }
       }
     },
@@ -3032,7 +3158,18 @@
       "AREI": {
         "code": "AREI",
         "title": "General Regulation on Electrical Installations"
+      },
+      "VDE": {
+        "code": "DIN VDE",
+        "title": "German electrical standards"
       }
+    },
+    "basicChecksOnly": "Basic checks only: protection, minimum cable size and EV charging. Not a DIN VDE verification.",
+    "titleGermany": "DIN VDE Validation",
+    "infos": "info(s)",
+    "labels": {
+      "unnamedCircuit": "[unnamed circuit]",
+      "unnamedProtection": "[unnamed protection]"
     }
   },
   "placement": {
@@ -3052,6 +3189,10 @@
   },
   "export": {
     "notForInspection": "Not for inspection",
+    "sitplanSheetPage": "{{sheet}} → p. {{page}}",
+    "sitplanPageOnly": "p. {{page}}",
+    "sitplanPanelLine": "Panel: {{name}}",
+    "sitplanBuilding": "Building {{n}}",
     "dialog": {
       "title": "Export to PDF",
       "selectCanvases": "Select canvases to export",
@@ -3062,7 +3203,9 @@
       "sitplan": "Sitplan (Floor plan)",
       "sitplanShort": "Situation plan",
       "mergePlanPages": "Merge plan pages",
+      "mergePlanPagesPerBuilding": "Combine panels per building",
       "mergePlanPagesWarning": "Duplicate labels detected; merged pages may be confusing.",
+      "splitLargePlans": "Split large plans",
       "options": "Options",
       "theme": "Theme",
       "themeLight": "Light",
@@ -3072,6 +3215,7 @@
       "pagesForPanel": "{{count}} pages for distribution board",
       "pagesForSitplan": "{{count}} pages for sitplan",
       "totalPages": "Total: {{count}} pages",
+      "symbolsSmall": "{{board}}: symbols {{size}} mm",
       "total": "Total",
       "editablePremiumTooltip": "Unlock this project or upgrade to Premium to embed editable project data.",
       "installDates": "Include install dates",
@@ -3213,7 +3357,8 @@
     "deleteConfirmMessage": "Are you sure you want to delete {{name}}? Placements on this floor will be moved to another floor. This cannot be undone.",
     "cannotDeleteLast": "At least one floor must remain.",
     "referenceOverlayShow": "Show this floor as a faint underlay while drawing on another floor",
-    "referenceOverlayHide": "Hide underlay for this floor"
+    "referenceOverlayHide": "Hide underlay for this floor",
+    "reorder": "Reorder floor"
   },
   "hiddenItemsDialog": {
     "description": "Select one or more items to show again on the plan.",
@@ -3386,7 +3531,10 @@
     "lengthFromPlan": "Estimated from plan",
     "calibratePlan": "Set the plan scale to estimate lengths",
     "lengthEstimateStale": "Plan changed. Review this length.",
-    "useLengthEstimate": "Use ≈ {{value}} m"
+    "useLengthEstimate": "Use ≈ {{value}} m",
+    "hideDomainChangeLabel": "Hide domain change label",
+    "showDomainChangeLabel": "Show domain change label",
+    "showLabel": "Show Wire Label"
   },
   "plan": {
     "doorProperties": "Door",
@@ -3421,7 +3569,8 @@
     "labelPlaceholder": "Name (same name = same board on sitplan)",
     "pickExisting": "Pick existing…",
     "noExisting": "No existing names",
-    "labelHelp": "Same name on multiple symbols = one board on sitplan. Change name to add a second board."
+    "labelHelp": "Same name on multiple symbols = one board on sitplan. Change name to add a second board.",
+    "unlink": "Unlink this junction panel to give it its own sitplan panel."
   },
   "ground": {
     "trunkDevice": "Ground wire device"
@@ -3929,6 +4078,17 @@
     "downloadPdf": "Download as PDF"
   },
   "junctionEditor": {
+    "coreRoles": "Core roles",
+    "coreOutput": "Output",
+    "coreRole": {
+      "ctrl": "Control",
+      "Lsw": "Switched",
+      "N": "Neutral",
+      "L1": "Phase L1",
+      "L2": "Phase L2",
+      "L3": "Phase L3",
+      "spare": "Spare"
+    },
     "openEditor": "Open editor",
     "panelTitle": "Junction editor",
     "cables": "Cables",
@@ -4238,7 +4398,146 @@
     "unavailable": "This cabinet is not available.",
     "createFailed": "The project could not be created.",
     "previewTitle": "Cabinet preview",
+    "previewLoading": "Loading preview",
+    "previewFailed": "Preview could not open",
     "intro": "You bought this cabinet from <partner>{{partner}}</partner>.",
     "introBody": "Draw your home's one-wire schematic for free with <condui>Condui</condui>: the wired cabinet is already drawn, so you don't start from a blank page."
+  },
+  "help": {
+    "button": "Help",
+    "searchAliases": "help guide tutorial video documentation",
+    "title": "Help",
+    "pick": "Click what you're stuck on",
+    "pickAgain": "Pick something else",
+    "pickingStatus": "Help mode: click what you're stuck on",
+    "propertiesOf": "Properties: {{name}}",
+    "aboutSymbol": "About this symbol: {{name}}",
+    "back": "Back",
+    "with": "Help with: {{topic}}",
+    "watchVideo": "Watch the video",
+    "rules": "Rules (AREI)",
+    "topics": {
+      "librarySymbol": "Library symbol",
+      "versions": "Versions",
+      "sharing": "Sharing and QR",
+      "storage": "Local and cloud projects",
+      "importFiles": "Import",
+      "settings": "Settings and shortcuts",
+      "undo": "Undo and redo",
+      "canvases": "Views and zoom",
+      "planWiring": "Wiring on the floor plan",
+      "planImage": "Floor plan image and scale",
+      "floors": "Floors",
+      "labelMode": "Label mode",
+      "panelArrange": "Arrange the panel",
+      "rewire": "Rewiring",
+      "installDates": "Install dates",
+      "naming": "Automatic naming",
+      "domotica": "Home automation",
+      "projectDetails": "Project details",
+      "installationDetails": "Installation details",
+      "cables": "Cables and wires",
+      "wallProperties": "Walls, doors and stairs",
+      "supplyAssembly": "Supply assembly",
+      "supplyDevice": "Supply component",
+      "board": "Distribution board",
+      "protection": "Protection",
+      "point": "Socket, light or device",
+      "wireDevice": "Device on a circuit",
+      "menu": "Top bar and export",
+      "library": "Symbol library",
+      "properties": "Properties",
+      "oneWire": "One-wire diagram",
+      "plan": "Floor plan",
+      "panel": "Panel layout",
+      "documents": "Documents",
+      "validation": "Warnings and checks",
+      "tally": "Hardware tally",
+      "comments": "Comments",
+      "quickPlacer": "Quick placer",
+      "importPlan": "Import a floor plan",
+      "drawPlan": "Draw a floor plan",
+      "labels": "Labels",
+      "exportPdf": "Export to PDF",
+      "validationIssue": "Validation message"
+    },
+    "arei": {
+      "symbols": "All symbols explained",
+      "protection": "Protection devices",
+      "wiring": "Cables and wiring",
+      "supply": "Solar, batteries and EV charging",
+      "issues": "Common rules explained"
+    },
+    "docs": {
+      "labelMode": "Label mode",
+      "sharing": "Sharing and QR",
+      "storage": "Local or cloud",
+      "importFiles": "Import formats",
+      "createProject": "Create a project",
+      "domotica": "Home automation and addresses",
+      "library": "Symbol Library",
+      "placeSymbols": "Place symbols",
+      "quickPlacer": "Quick placer",
+      "oneWire": "One-wire",
+      "firstOneWire": "First circuit",
+      "advancedOneWire": "Advanced one-wire",
+      "autoLabel": "Automatic labels",
+      "supplyFrame": "Supply frame",
+      "backupSupplies": "Backup and off-grid",
+      "plan": "Plan",
+      "importPlan": "Import floor plan",
+      "drawPlan": "Draw plan",
+      "drawMode": "Draw mode",
+      "floors": "Manage floors",
+      "panel": "Panel",
+      "rewireCabinet": "Rewire cabinet",
+      "labelStrips": "Export panel labels",
+      "documents": "Documents view",
+      "properties": "Properties",
+      "validation": "Validation",
+      "tally": "Hardware tally",
+      "comments": "Comments",
+      "pdfExport": "PDF export",
+      "versions": "Versions",
+      "shortcuts": "Settings and shortcuts",
+      "installDates": "Install dates"
+    },
+    "welcome": "Welcome to Condui",
+    "documentation": "Documentation",
+    "videoTutorials": "Video tutorials",
+    "contactSupport": "Contact support",
+    "videos": {
+      "firstProject": "Your first project",
+      "oneWire": "Draw circuits and branches",
+      "placeSymbols": "Place symbols on the floor plan",
+      "supply": "Solar, battery and backup power",
+      "importPlan": "Import a floor plan",
+      "drawPlan": "Draw a floor plan",
+      "panel": "Rewire a distribution board",
+      "labels": "Create panel labels",
+      "ipad": "Draw on iPad",
+      "offline": "Use Condui offline on iPad"
+    },
+    "aboutRule": "The rule behind this"
+  },
+  "actions": {
+    "undo": "Undo",
+    "redo": "Redo"
+  },
+  "notes": {
+    "formatting": "Text Formatting",
+    "formattingHint": "Select text and use formatting buttons",
+    "notFound": "Note not found"
+  },
+  "errors": {
+    "boundary": {
+      "title": "Something went wrong",
+      "reported": "The error was reported automatically. You can reload the app to continue.",
+      "reload": "You can reload the app to continue.",
+      "reference": "Reference: {{id}}",
+      "referenceTitle": "Crash reference",
+      "reloadButton": "Reload app",
+      "communityMessage": "Reload the app to continue. Error details are available in your browser console."
+    }
   }
 }

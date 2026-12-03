@@ -34,6 +34,16 @@ function wallIdsFromWallPointSelection(ids: string[]): string {
  * re-render the full PlanCanvas tree (WallRenderer subscribes to selection locally).
  */
 export function planCanvasGeometrySelectionRenderKey(selection: Selection): string {
+  if (selection.items) {
+    const geometryItems = selection.items.filter((item) => GEO_SELECTION_TYPES.has(item.type))
+    if (geometryItems.length > 0) {
+      const signature = geometryItems
+        .map((item) => `${item.type}:${item.id}`)
+        .sort()
+        .join(',')
+      return `geo:mixed:${signature}`
+    }
+  }
   const type = selection.type
   if (!type || selection.ids.length === 0) return 'none'
   if (!GEO_SELECTION_TYPES.has(type)) return 'none'

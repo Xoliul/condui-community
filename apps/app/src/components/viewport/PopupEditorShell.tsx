@@ -26,7 +26,7 @@ import PropertiesPanel from '@/components/properties/PropertiesPanel'
 import { HardwareTallyPanelContent as Tally } from '@/components/tally/HardwareTallyPanel'
 import Validation from '@/components/validation/ValidationIssuesDialog'
 import { getProjectElectricalInstallation } from '@/lib/projectV2/electrical'
-import { getValidationJurisdiction } from '@/lib/validation/core/jurisdiction'
+import { hasValidationRules } from '@/lib/validation/core/jurisdiction'
 
 /** Supplied by the hosted layout so Community keeps its existing feature boundary. */
 export interface PopupComments {
@@ -180,7 +180,7 @@ export function PopupEditorShell({
           <ValidationStateIcon
             className="h-5 w-5"
             disabledOutsideBelgium={
-              country !== undefined && getValidationJurisdiction(country) !== 'BE'
+              country !== undefined && !hasValidationRules(country)
             }
           />
         </button>

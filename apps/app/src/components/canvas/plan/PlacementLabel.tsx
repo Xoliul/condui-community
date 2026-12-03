@@ -27,7 +27,7 @@ export function PlacementLabel({ endpoint, labelPosition, labelFontSize }: Place
   )
   if (!endpoint.label || !labelPosition) return null
 
-  const { width, height } = getLabelBoxSize(endpoint.label, labelFontSize, fontFamily)
+  const { width, height, fontSize } = getLabelBoxSize(endpoint.label, labelFontSize, fontFamily)
 
   return (
     <Text
@@ -36,7 +36,7 @@ export function PlacementLabel({ endpoint, labelPosition, labelFontSize }: Place
       offsetX={width / 2}
       offsetY={height / 2}
       text={endpoint.label}
-      fontSize={labelFontSize}
+      fontSize={fontSize}
       fontFamily={fontFamily}
       fill={colorOverride ?? colors.textColor}
       align="left"

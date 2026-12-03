@@ -1,24 +1,12 @@
 import { useMemo } from 'react'
 import type { Floor } from '@/types/schema'
 import { useViewportUIStore as useUIStore } from '@/components/viewport/ViewportUIStore'
-import { clamp } from '@/lib/geometry'
-import { isPositiveFinite, resolvePlanPxPerMeter } from '@/lib/plan/planScale'
+import { isPositiveFinite, resolveFloorPxPerMeter } from '@/lib/plan/planScale'
 import {
   DEFAULT_SYMBOL_SIZE_CM,
-  MIN_SYMBOL_SIZE_CM,
-  MAX_SYMBOL_SIZE_CM,
   PLAN_SYMBOL_FALLBACK_PX,
-  PLAN_LABEL_FONT_SIZE_AT_FALLBACK,
 } from '@/constants/planConstants'
-
-/** Label scale factor vs symbol size: 20 cm = 1.3 (30% bigger), 10 cm = 0.7 (30% smaller), 50 cm = 2.0 (double). */
-function getLabelScaleFactor(symbolSizeCm: number): number {
-  const cm = clamp(symbolSizeCm, MIN_SYMBOL_SIZE_CM, MAX_SYMBOL_SIZE_CM)
-  if (cm <= DEFAULT_SYMBOL_SIZE_CM) {
-    return 0.7 + (1.3 - 0.7) * (cm - MIN_SYMBOL_SIZE_CM) / (DEFAULT_SYMBOL_SIZE_CM - MIN_SYMBOL_SIZE_CM)
-  }
-  return 1.3 + (2.0 - 1.3) * (cm - DEFAULT_SYMBOL_SIZE_CM) / (MAX_SYMBOL_SIZE_CM - DEFAULT_SYMBOL_SIZE_CM)
-}
+import { resolveSitplanSymbolSizeCm, sitplanLabelFontSizePx } from '@/lib/plan/sitplanSymbolMetrics'
 
 /**
  * Calculate pixels per meter from floor scale.
@@ -26,7 +14,7 @@ function getLabelScaleFactor(symbolSizeCm: number): number {
  * Shared helper so all plan scale consumers stay in sync.
  */
 export function calculatePxPerMeter(floor: Floor | null): number | null {
-  return resolvePlanPxPerMeter(floor?.scale)
+  return resolveFloorPxPerMeter(floor)
 }
 
 /**
@@ -39,14 +27,7 @@ export function usePlanScale(activeFloor: Floor | null, previewPxPerMeter?: numb
     () => isPositiveFinite(previewPxPerMeter) ? previewPxPerMeter : calculatePxPerMeter(activeFloor),
     [activeFloor, previewPxPerMeter]
   )
-  const symbolSizeCmFromUi = useUIStore((s) => s.planVisibility.symbolSizeCm ?? DEFAULT_SYMBOL_SIZE_CM)
-  const symbolSizeCm = Math.max(
-    MIN_SYMBOL_SIZE_CM,
-    Math.min(
-      MAX_SYMBOL_SIZE_CM,
-      activeFloor?.sitplanSymbolSizeCm ?? symbolSizeCmFromUi
-    )
-  )
+  const symbolSizeCm = useMemo(() => resolveSitplanSymbolSizeCm(activeFloor), [activeFloor])
   const planGridSize = useUIStore((s) => s.planView.gridSize)
 
   const baseSymbolSizePx = useMemo(
@@ -84,10 +65,10 @@ export function usePlanScale(activeFloor: Floor | null, previewPxPerMeter?: numb
   )
 
   const planLabelFontSize = useMemo(
-    () =>
-      PLAN_LABEL_FONT_SIZE_AT_FALLBACK *
-      (baseSymbolSizePx / PLAN_SYMBOL_FALLBACK_PX) *
-      getLabelScaleFactor(symbolSizeCm),
+    () => sitplanLabelFontSizePx(
+      baseSymbolSizePx,
+      symbolSizeCm,
+    ),
     [baseSymbolSizePx, symbolSizeCm]
   )
 

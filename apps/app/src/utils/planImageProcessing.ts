@@ -6,6 +6,7 @@
  */
 
 import {
+  bandRowCount,
   createImagePixelSampler,
   mapCanvasPixelsInBands,
   releaseCanvas,
@@ -17,6 +18,7 @@ import {
   removeWhitePixelsInPlace,
 } from '@/lib/image/planImagePixelOps'
 import {
+  encodeCanvasAsIndexedPngIfGrey,
   invertImageColorsInWorker,
   planImageWorkerSupported,
   removeWhiteBackgroundInWorker,
@@ -66,6 +68,50 @@ function editImageToDataUrl(
   }
 }
 
+/**
+ * Like `editImageToDataUrl`, but greyscale results are encoded as a much smaller palette PNG.
+ * Colour images, or any encoder failure, keep the browser's own PNG encoding.
+ */
+async function editImageToDataUrlIndexed(
+  image: HTMLImageElement,
+  edit: (data: Uint8ClampedArray) => void,
+): Promise<string> {
+  const canvas = document.createElement('canvas')
+  try {
+    const size = fitCanvasSize(image.naturalWidth || image.width, image.naturalHeight || image.height)
+    canvas.width = size.width
+    canvas.height = size.height
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return ''
+    ctx.drawImage(image, 0, 0, size.width, size.height)
+    mapCanvasPixelsInBands(ctx, canvas.width, canvas.height, edit)
+    const indexed = await encodeCanvasAsIndexedPngIfGrey(
+      ctx,
+      canvas.width,
+      canvas.height,
+      bandRowCount(canvas.width),
+    )
+    if (indexed) {
+      try {
+        return await blobToDataUrl(indexed)
+      } catch {
+        // Fall through to the browser encoder.
+      }
+    }
+    return canvas.toDataURL('image/png')
+  } finally {
+    releaseCanvas(canvas)
+  }
+}
+
+async function removeWhiteBackgroundIndexed(image: HTMLImageElement): Promise<string> {
+  return editImageToDataUrlIndexed(image, (data) => removeWhitePixelsInPlace(data, 240, 20))
+}
+
+async function invertImageColorsIndexed(image: HTMLImageElement): Promise<string> {
+  return editImageToDataUrlIndexed(image, (data) => invertForDarkModeInPlace(data))
+}
+
 /** Same as regular background processing, but only when a painted white page is detected. */
 export async function processPdfRasterBackground(
   imageDataUrl: string,
@@ -96,7 +142,7 @@ export async function processPdfRasterBackground(
     }
     // Remove every near-white pixel, not only the page margin: rooms enclosed by walls are
     // white too, and left opaque they invert to black blocks in dark mode.
-    const processedDataUrl = editImageToDataUrl(img, (data) =>
+    const processedDataUrl = await editImageToDataUrlIndexed(img, (data) =>
       removeWhitePixelsInPlace(data, threshold, tolerance),
     )
     if (!processedDataUrl) throw new Error('Failed to create canvas context')
@@ -258,11 +304,11 @@ export async function processPlanImage(
     // source in one pass equals remove-then-invert without the intermediate PNG round trip.
     const processedDataUrl = invertForDarkMode
       ? useWorker
-        ? await invertImageColorsInWorker(img).catch(() => invertImageColors(img))
-        : invertImageColors(img)
+        ? await invertImageColorsInWorker(img).catch(() => invertImageColorsIndexed(img))
+        : await invertImageColorsIndexed(img)
       : useWorker
-        ? await removeWhiteBackgroundInWorker(img).catch(() => removeWhiteBackground(img))
-        : removeWhiteBackground(img)
+        ? await removeWhiteBackgroundInWorker(img).catch(() => removeWhiteBackgroundIndexed(img))
+        : await removeWhiteBackgroundIndexed(img)
     return { processedDataUrl, hasWhiteBackground: true, originalDataUrl: imageDataUrl }
   } finally {
     releaseImage(img)

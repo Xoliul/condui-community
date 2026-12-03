@@ -8,6 +8,7 @@ import {
   invertSvgForDarkMode,
 } from '@/utils/planImageProcessing'
 import { importedPlanAssetUsesSvgContent, type Floor } from '@/types/schema'
+import { registerPlanImageDisplaySize } from '@/utils/planAutoOrient'
 import { logger } from '@/lib/logger'
 import { flushPendingProjectHistory } from '@/stores/slices/projectStoreHistory'
 import { runProjectCommand } from '@/stores/liveProjectCommandSession'
@@ -122,6 +123,7 @@ export function usePlanImage(
         const img = new window.Image()
         img.onload = () => {
           if (cancelled) return
+          registerPlanImageDisplaySize(img, canonicalAsset?.width, canonicalAsset?.height)
           setLoadedPlan({ image: img, floorId: loadFloorId })
           // Check if there's already a plan image on this floor
           const floorId = activeFloorIdRef.current
@@ -152,6 +154,7 @@ export function usePlanImage(
         const img = new window.Image()
         img.onload = () => {
           if (cancelled) return
+          registerPlanImageDisplaySize(img, canonicalAsset?.width, canonicalAsset?.height)
           setLoadedPlan({ image: img, floorId: loadFloorId })
           const floorId = activeFloorIdRef.current
           const floor = floorId ? useProjectStore.getState().getFloorById(floorId) : undefined
@@ -176,6 +179,8 @@ export function usePlanImage(
       cancelled = true
     }
   }, [
+    canonicalAsset?.width,
+    canonicalAsset?.height,
     planImageDataUrl,
     planImageProcessedDataUrl,
     hasWhiteBackground,

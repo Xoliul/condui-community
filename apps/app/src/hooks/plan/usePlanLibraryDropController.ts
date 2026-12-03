@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom'
 import { logger } from '@/lib/logger'
 import { useProjectStore } from '@/stores/projectStore'
 import { runProjectCommand } from '@/stores/liveProjectCommandSession'
-import { canSymbolAppearOnSituationPlan } from '@/lib/plan/situationPlanSymbolEligibility'
+import { canSymbolBeAddedFromSituationPlanLibrary } from '@/lib/plan/situationPlanSymbolEligibility'
 import { getSymbolById, type SymbolMetadata } from '@/lib/symbols'
 import type { CanvasDropMeta, Point } from '@/types/ui'
 import { usePendingImportStore } from '@/stores/pendingImportStore'
@@ -117,7 +117,7 @@ export function usePlanLibraryDropController({
         return
       }
 
-      if (!canSymbolAppearOnSituationPlan(symbol.id)) {
+      if (!canSymbolBeAddedFromSituationPlanLibrary(symbol.id)) {
         logger.warn('PlanCanvas: Symbol is unavailable on the situation plan:', symbol.id)
         return
       }
@@ -280,7 +280,7 @@ export function usePlanLibraryDropController({
         !symbol?.id ||
         !Number.isFinite(position.x) ||
         !Number.isFinite(position.y) ||
-        !canSymbolAppearOnSituationPlan(symbol.id)
+        !canSymbolBeAddedFromSituationPlanLibrary(symbol.id)
       ) {
         setLibraryDropPreview(null)
         return

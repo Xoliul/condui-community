@@ -201,10 +201,16 @@ export function isGeneratedCommonPanelHandoff(
   assembly: OffGridSupplyAssembly,
   handoff: OffGridSupplyAssembly['loadHandoffs'][number]
 ): boolean {
+  const prefix = `${assembly.id}-panel-load-`
+  if (!handoff.id.startsWith(prefix)) return false
+  const panelId = handoff.id.slice(prefix.length)
+  const { target } = handoff
+  // On a split board the converter owner's grid rail takes this handoff on its own root feed.
   return (
-    (handoff.target.kind === 'panel-input' || handoff.target.kind === 'panel-bus-input') &&
-    handoff.id === `${assembly.id}-panel-load-${handoff.target.panelId}` &&
-    handoff.handoffNodeId === `${assembly.id}-panel-handoff-${handoff.target.panelId}`
+    (target.kind === 'root-feed' ||
+      ((target.kind === 'panel-input' || target.kind === 'panel-bus-input') &&
+        target.panelId === panelId)) &&
+    handoff.handoffNodeId === `${assembly.id}-panel-handoff-${panelId}`
   )
 }
 

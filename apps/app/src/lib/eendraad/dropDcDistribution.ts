@@ -1,3 +1,4 @@
+import { applyRiserDropPlacement, isConverterBlockedOnStem, startConverterRiser } from './trunkSlotPosition'
 import {
   getNextTerminalStripLabel,
   getTerminalStripTrunkConnectionProps,
@@ -53,7 +54,18 @@ export function addCircuitTrunkDeviceAtDrop(
   callbacks: DropBehaviorCallbacks
 ): void {
   if (!target.circuitId) return
+  if (isConverterBlockedOnStem(_circuit, trunkDevice, target)) return
+  // A converter on the new-riser box starts the riser it heads.
+  const riserBranches = startConverterRiser(_circuit, trunkDevice, target, callbacks.newId?.() ?? generateId())
+  if (riserBranches) {
+    callbacks.updateCircuit(target.circuitId, { branches: riserBranches })
+    callbacks.addTrunkDevice(target.circuitId, trunkDevice)
+    return
+  }
+  // On a circuit with risers a slot puts the device on its riser or between the rows of the trunk.
+  const onRiser = applyRiserDropPlacement(_circuit, trunkDevice, target)
   callbacks.addTrunkDevice(target.circuitId, trunkDevice)
+  if (onRiser) return
   const updatedCircuit = callbacks.getCircuitById(target.circuitId)
   const list = updatedCircuit?.trunkDevices ? [...updatedCircuit.trunkDevices] : null
   if (!list) return

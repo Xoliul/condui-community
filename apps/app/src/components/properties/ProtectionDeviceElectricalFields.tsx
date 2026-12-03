@@ -105,6 +105,7 @@ export interface ProtectionDeviceElectricalFieldsProps {
   residualCurrentType?: ResidualCurrentType
   selective?: boolean
   superImmunized?: boolean
+  arcFaultDetection?: boolean
   breakingCapacityKa?: number
   breakingCapacityOption?: string
   surgeProtectionKind?: SurgeProtectionKind
@@ -119,6 +120,7 @@ export interface ProtectionDeviceElectricalFieldsProps {
     residualCurrentType?: ResidualCurrentType | undefined
     selective?: boolean
     superImmunized?: boolean
+    arcFaultDetection?: boolean
     breakingCapacityKa?: number
     breakingCapacityOption?: string
     surgeProtectionKind?: SurgeProtectionKind
@@ -142,6 +144,7 @@ export function ProtectionDeviceElectricalFields({
   residualCurrentType,
   selective,
   superImmunized,
+  arcFaultDetection,
   breakingCapacityKa,
   breakingCapacityOption,
   surgeProtectionKind,
@@ -550,11 +553,16 @@ export function ProtectionDeviceElectricalFields({
         </div>
       )}
 
-      {hasResidual && (
+      {(hasResidual || isMCB) && (
         <div className="flex flex-wrap gap-2">
           {([
-            { key: 'selective', label: t('protections.selective', 'Selective (S)'), active: selective },
-            { key: 'superImmunized', label: t('protections.superImmunized', 'Super immunized (SI)'), active: superImmunized },
+            ...(hasResidual ? ([
+              { key: 'selective', label: t('protections.selective', 'Selective (S)'), active: selective },
+              { key: 'superImmunized', label: t('protections.superImmunized', 'Super immunized (SI)'), active: superImmunized },
+            ] as const) : []),
+            ...(isMCB || isRCBO ? ([
+              { key: 'arcFaultDetection', label: t('protections.arcFaultDetection', 'Arc-fault detection (AFDD)'), active: arcFaultDetection },
+            ] as const) : []),
           ] as const).map(({ key, label, active }) => (
             <button
               key={key}

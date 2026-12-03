@@ -70,6 +70,8 @@ import {
   DomoticaChildAddressFields,
 } from './ControlLinkFields'
 import { EndpointMountingField } from './EndpointMountingField'
+import { DomoticaOutputProtectionFields } from './DomoticaOutputProtectionFields'
+import { isDomoticaOutputProtection } from '@/lib/eendraad/domoticaOutputProtection'
 import { DomoticaRowLabelField } from '../shared/DomoticaRowLabelField'
 import {
   findDomoticaRowRoot,
@@ -618,12 +620,10 @@ export function EndpointProperties({
         />
       )}
       {symbol === 'domotica' && (
-        <DomoticaEndpointFields
-          endpointId={endpointId}
-          endpoint={endpoint}
-          onUpdate={onUpdate}
-          t={panelStringT(t)}
-        />
+        <DomoticaEndpointFields endpointId={endpointId} endpoint={endpoint} onUpdate={onUpdate} t={panelStringT(t)} />
+      )}
+      {isDomoticaOutputProtection(endpoint) && (
+        <DomoticaOutputProtectionFields endpointId={endpointId} endpoint={endpoint} onUpdate={onUpdate} />
       )}
 
       {/* Energy conversion devices: transformer, rectifier, inverter, DC‑DC converter */}

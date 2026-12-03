@@ -58,7 +58,9 @@ export function computeAreiCircuitEndpointLimitCount(circuit: Circuit): {
     const isDomoticaParent = ep.symbol === 'domotica'
     const isJunction =
       ep.symbol === 'junction_box' ||
-      ep.symbol === 'junction_panel'
+      ep.symbol === 'junction_panel' ||
+      ep.symbol === 'mcb' || // a fuse or breaker on a module output feeds loads, it is not one
+      ep.symbol === 'fuse'
     const isSocketForDomoticaParent =
       ep.type === 'socket' && domoticaParentLabels.includes(ep.label)
     const isFixedOnSocketBranch = fixedOnSocketBranchIds.has(ep.id)

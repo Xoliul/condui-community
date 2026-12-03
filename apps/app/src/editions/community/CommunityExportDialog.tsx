@@ -5,6 +5,7 @@ import { useEendraadLayout } from '@/hooks/eendraad/useEendraadLayout'
 import { useProjectStore } from '@/stores/projectStore'
 import { useUIStore } from '@/stores/uiStore'
 import { calculatePageCounts, type PageCountSummary } from '@/lib/export/calculatePageCount'
+import { EendraadSymbolSizeWarning } from '@/components/export/EendraadSymbolSizeWarning'
 import type { ExportOptions, ExportTheme } from '@/lib/export/types'
 import { useEffectiveInstallerProfile } from '@/hooks/useEffectiveInstallerProfile'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
@@ -40,6 +41,7 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
   const [includeInstallDates, setIncludeInstallDates] = useState(previousOptions?.includeInstallDates ?? false)
   const [includeSignature, setIncludeSignature] = useState(previousOptions?.includeSignature ?? true)
   const [mergePlanPages, setMergePlanPages] = useState(previousOptions?.mergePlanPages ?? false)
+  const [splitLargePlans, setSplitLargePlans] = useState(previousOptions?.splitLargePlans !== false)
   const [theme, setTheme] = useState<ExportTheme>(previousOptions?.theme ?? 'light')
   const hasMultiplePanels = Boolean(
     currentProject && countElectricalPanels(getProjectElectricalPanels(currentProject)) > 1
@@ -54,6 +56,7 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
       includePanel,
       includeSitplan,
       mergePlanPages: hasMultiplePanels && mergePlanPages,
+      splitLargePlans,
       includeInstallDates: includeEendraad && includeInstallDates,
       includeSignature: hasSignature ? includeSignature : false,
       
@@ -67,6 +70,7 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
       includeSignature,
       includeSitplan,
       mergePlanPages,
+      splitLargePlans,
       hasMultiplePanels,
       theme,
     ]
@@ -189,7 +193,9 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
               <SitplanIcon className="-ml-1 h-6 w-6" />
             </span>
             <span className="min-w-0 flex-1 text-sm font-medium">
-              {t('export.dialog.mergePlanPages', 'Merge plan pages')}
+              {splitLargePlans
+                ? t('export.dialog.mergePlanPagesPerBuilding', 'Combine panels per building')
+                : t('export.dialog.mergePlanPages', 'Merge plan pages')}
             </span>
             {includeSitplan && mergePlanPages && hasDuplicatePlanLabels ? (
               <span
@@ -208,6 +214,23 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
             ) : null}
           </button>
         ) : null}
+        {includeSitplan ? (
+          <button
+            type="button"
+            aria-pressed={splitLargePlans}
+            onClick={() => setSplitLargePlans((value) => !value)}
+            className={`mb-3 w-full flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+              splitLargePlans
+                ? 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
+                : 'border-gray-300 bg-white text-gray-700 hover:border-sky-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300'
+            }`}
+          >
+            <SitplanIcon className="h-6 w-6 shrink-0" aria-hidden />
+            <span className="min-w-0 text-sm font-medium">
+              {t('export.dialog.splitLargePlans', 'Split large plans')}
+            </span>
+          </button>
+        ) : null}
         <h4 className="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">
           {t('export.dialog.theme', 'Export theme')}
         </h4>
@@ -221,6 +244,13 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
           className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
         />
       </div>
+
+      <EendraadSymbolSizeWarning
+        enabled={includeEendraad}
+        project={currentProject}
+        layout={layout}
+        paperSize="A4"
+      />
 
       <div className="border-t border-gray-200 pt-3 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
         <div>

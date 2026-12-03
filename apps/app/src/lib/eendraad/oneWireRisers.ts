@@ -1,7 +1,8 @@
 import type { Branch, Circuit } from '@/types/schema'
 import { canEditOneWireForks } from './oneWireForkProject'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
-import { hasOnlyRiserCompatibleTrunkDevices } from './oneWireRiserDevices'
+import { hasOnlyRiserModelDevices, isRiserConverterDevice } from './oneWireRiserDevices'
+import { remapDeviceStems } from './trunkDeviceStems'
 
 type BranchesOnly = Pick<Circuit, 'branches'>
 
@@ -17,12 +18,17 @@ export function hasStemFields(circuit: BranchesOnly): boolean {
 
 /**
  * Risers exist only on ordinary AC final circuits without sub-circuits or nested protections (the fork
- * eligibility already excludes the latter two). Trunk devices are allowed when they all sit on the shared part
- * under the split: energy meters, terminal strips, junction boxes/panels and trunk switches (see
- * `isRiserCompatibleTrunkDevice`); converters, inline protections and devices between rows are not.
+ * eligibility already excludes the latter two). Trunk devices are allowed when they are of the supported types, on the shared part
+ * under the split or between the rows of the trunk's own stack: energy meters, terminal strips, junction boxes/panels, trunk switches and relays (see
+ * `isRiserCompatibleTrunkDevice`); a trunk converter (one per stem) is too; inline protections and changeovers are not.
  */
 export function canEditOneWireRisers(circuit: Circuit): boolean {
-  return !circuit.subCircuitIds?.length && hasOnlyRiserCompatibleTrunkDevices(circuit) && canEditOneWireForks(circuit)
+  return !circuit.subCircuitIds?.length && hasOnlyRiserModelDevices(circuit) && canEditOneWireForks(circuit, { plainConverterOk: true })
+}
+
+/** A riser needs something on the trunk: symbols, or a converter heading it (its rows follow). */
+export function hasRiserTrunkContent(circuit: Pick<Circuit, 'endpoints' | 'trunkDevices'>): boolean {
+  return circuit.endpoints.length > 0 || !!circuit.trunkDevices?.some((device) => isRiserConverterDevice(device) && !device.riserStem)
 }
 
 /** Stem of every branch, legs taking the stem of their root. Null when a leg cannot be resolved. */
@@ -68,6 +74,7 @@ export function normalizeCircuitStems(circuit: Circuit): boolean {
   if (!stems) return false
   const used = [...new Set(stems.values())].sort((a, b) => a - b)
   const rank = new Map(used.map((stem, index) => [stem, index]))
+  remapDeviceStems(circuit, rank) // devices on a riser follow its renumbering
   const sorted = branches.map((branch, index) => ({ branch, index, key: rank.get(stems.get(branch.id)!)! }))
     .sort((a, b) => a.key - b.key || a.index - b.index)
   let changed = false

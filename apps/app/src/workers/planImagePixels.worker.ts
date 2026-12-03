@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
-import { mapCanvasPixelsInBands } from '../utils/canvasPixelOps'
+import { bandRowCount, mapCanvasPixelsInBands } from '../utils/canvasPixelOps'
+import { encodeCanvasAsIndexedPngIfGrey } from '../lib/image/indexedPng'
 import { invertForDarkModeInPlace, removeWhitePixelsInPlace } from '../lib/image/planImagePixelOps'
 
 type WorkerInMessage =
@@ -39,6 +40,9 @@ async function editBitmapToPng(
     if (typeof canvas.convertToBlob !== 'function') {
       throw new Error('planImagePixels.worker: convertToBlob unavailable')
     }
+    // Greyscale plans compress ~5x smaller as a palette PNG; colour images keep the default.
+    const indexed = await encodeCanvasAsIndexedPngIfGrey(ctx, width, height, bandRowCount(width))
+    if (indexed) return indexed
     return await canvas.convertToBlob({ type: 'image/png' })
   } finally {
     canvas.width = 0

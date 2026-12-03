@@ -3,21 +3,13 @@ import { collectDomoticaRowLabelPlacements } from '@/lib/layout/domoticaRowLabel
 import { runWithControlLinkNotes } from '@/lib/controlLink/controlLinkNoteContext'
 import type { BottomUpPanelLayout } from '@/lib/layout/bottomUpLayout'
 import { estimateProtectionNameLabelWidth, LAYOUT_CONSTANTS } from '@/lib/layout/bottomUpLayout'
-import {
-  CIRCUIT_NOTES_FONT_SIZE,
-  CIRCUIT_NOTES_LINE_HEIGHT,
-  CIRCUIT_NOTES_VERTICAL_X_NUDGE,
-  estimateCircuitNotesRenderedWidth,
-  estimateCircuitNotesWidth,
-  getCircuitNotesVisualLines,
-  measureCircuitNotesLineWidth,
-  normalizeCircuitNotesText,
-} from '@/lib/layout/circuitNoteMetrics'
+import { normalizeCircuitNotesText } from '@/lib/layout/circuitNoteMetrics'
 import type { ExportTheme, SceneBounds, ComposedPagePlacement } from './types'
 import type { Note, WireSegment } from '@/types/schema'
 import { noteContentToLines } from '@/utils/noteMarkdown'
 import { getEendraadExportColors } from './eendraadExportColors'
 import { getExportFontFamily } from './fontPostProcessor'
+import { buildCircuitNoteOverlays } from './eendraadNoteOverlays'
 import {
   isFireClassLabelVisibleForSegment,
   isWireLabelVisibleForSegment,
@@ -26,6 +18,8 @@ import {
 import {
   computeVerticalWireLabelLayout,
   computeVerticalWireLabelStackLayout,
+  computeHorizontalWireLabelStackLayout,
+  getWireLabelOrientationForSegment,
   formatWireLabel,
   getWireFireClassLabel,
   getWireLabelAlignForSegment,
@@ -45,7 +39,6 @@ const SUBPANEL_PARENT_TAG_FONT_SIZE = 10
 /** PDF-only extra gap so rotated specs clear the drop; canvas already uses DISTANCE_FROM_WIRE. */
 const WIRE_LABEL_PDF_DISTANCE_NUDGE_PX = 2
 const LABEL_Y_OFFSET = 8
-const NOTES_FONT_SIZE = 10
 const SECONDARY_BUS_REFERENCE_FONT_SIZE = 8
 const SECONDARY_BUS_REFERENCE_Y_OFFSET = 10
 const SECONDARY_BUS_REFERENCE_TEXT_CHAR_WIDTH = 0.62
@@ -53,71 +46,6 @@ const SECONDARY_BUS_REFERENCE_MIN_TEXT_WIDTH = 10
 const SECONDARY_BUS_REFERENCE_TEXT_GAP = 7
 const SECONDARY_BUS_REFERENCE_ARROW_LENGTH = 22
 
-interface CircuitNoteLinePlacement {
-  text: string
-  x: number
-  y: number
-  width: number
-  rotationDeg: number
-}
-
-function getCircuitNoteLinePlacements(params: {
-  text: string
-  x: number
-  y: number
-  orientation: 'horizontal' | 'vertical'
-  fontFamily: string
-}): CircuitNoteLinePlacement[] {
-  const text = normalizeCircuitNotesText(params.text)
-  const wrappingWidth = estimateCircuitNotesWidth(
-    text,
-    params.fontFamily,
-    CIRCUIT_NOTES_FONT_SIZE
-  )
-  const lines = getCircuitNotesVisualLines(
-    text,
-    params.fontFamily,
-    CIRCUIT_NOTES_FONT_SIZE,
-    wrappingWidth
-  )
-  const renderedWidth = estimateCircuitNotesRenderedWidth(
-    text,
-    params.fontFamily,
-    CIRCUIT_NOTES_FONT_SIZE
-  )
-  const blockHeight = lines.length * CIRCUIT_NOTES_LINE_HEIGHT
-  const isVertical = params.orientation === 'vertical'
-  const groupX = params.x + (isVertical ? CIRCUIT_NOTES_VERTICAL_X_NUDGE : 0)
-  const groupY = isVertical ? params.y - renderedWidth / 2 : params.y
-  const textTop = isVertical
-    ? -blockHeight / 2
-    : -blockHeight + CIRCUIT_NOTES_LINE_HEIGHT / 2
-
-  return lines.map((line, index) => {
-    const width = measureCircuitNotesLineWidth(
-      line,
-      params.fontFamily,
-      CIRCUIT_NOTES_FONT_SIZE
-    )
-    const localCenterY =
-      textTop + index * CIRCUIT_NOTES_LINE_HEIGHT + CIRCUIT_NOTES_FONT_SIZE / 2
-    return isVertical
-      ? {
-          text: line,
-          x: groupX + localCenterY,
-          y: groupY + width / 2,
-          width,
-          rotationDeg: -90,
-        }
-      : {
-          text: line,
-          x: groupX - width / 2,
-          y: groupY + localCenterY,
-          width,
-          rotationDeg: 0,
-        }
-  })
-}
 const SECONDARY_BUS_REFERENCE_ARROW_HEAD_LENGTH = 6
 const SECONDARY_BUS_REFERENCE_ARROW_HEAD_HALF_HEIGHT = 3
 const SECONDARY_BUS_REFERENCE_STROKE_WIDTH = 1.2
@@ -333,31 +261,18 @@ export function collectEendraadTextOverlays(
       const text = normalizeCircuitNotesText(note.label)
       if (!text || note.notesVisible === false) continue
 
-      const placements = getCircuitNoteLinePlacements({
-        text,
-        x: note.x,
-        y: note.y,
-        orientation: note.notesOrientation ?? 'horizontal',
-        fontFamily,
-      })
-      placements.forEach((placement, index) => {
-        overlays.push({
-          id: `circuit-notes-${note.circuitId}-${index}`,
-          kind: 'circuit-note',
+      overlays.push(
+        ...buildCircuitNoteOverlays({
           circuitId: note.circuitId,
-          text: placement.text,
-          x: placement.x,
-          y: placement.y,
-          fontSize: NOTES_FONT_SIZE,
-          fontStyle: 'italic',
+          text,
+          x: note.x,
+          y: note.y,
+          orientation: note.notesOrientation ?? 'horizontal',
+          fontFamily,
           color: colors.secondaryText ?? colors.textColor,
-          align: 'left',
-          rotationDeg: placement.rotationDeg,
-          estimatedWidthPx: placement.width,
-          estimatedHeightPx: CIRCUIT_NOTES_FONT_SIZE,
           notesVisible: note.notesVisible,
         })
-      })
+      )
     }
   }
 
@@ -464,6 +379,24 @@ export function collectEendraadWireLabelOverlays(
       offsetAlongWire,
       exportLabelOrigin,
     )
+
+    if (getWireLabelOrientationForSegment(wireSegment) === 'horizontal') {
+      // Caption above a horizontal wire (a vertical domotica module's output): unrotated, centred on the wire.
+      const horizontal = computeHorizontalWireLabelStackLayout({ mainText, fireClassText, wireLengthText, fontFamily, fontSize: WIRE_LABEL_FONT_SIZE })
+      if (!horizontal) continue
+      const centerX = (wireSegment.startPoint.x + labelEndPoint.x) / 2 + offsetAlongWire
+      const anchorY = wireSegment.startPoint.y - distanceFromWire
+      for (const [suffix, line] of [['main', horizontal.main], ['fire', horizontal.fireClass], ['length', horizontal.wireLength]] as const) {
+        if (!line) continue
+        overlays.push({
+          id: `wire-label-${wireSegment.id}-${suffix}`, kind: 'wire-label', circuitId: wireSegment.circuitId, text: line.renderedText,
+          x: centerX, y: anchorY + line.y + WIRE_LABEL_FONT_SIZE / 2, fontSize: WIRE_LABEL_FONT_SIZE, fontStyle: 'normal',
+          color: colors.wireColor, align: 'center', rotationDeg: 0, estimatedWidthPx: line.textWidth, estimatedHeightPx: WIRE_LABEL_FONT_SIZE,
+          debugWireStart: wireSegment.startPoint, debugWireEnd: wireSegment.endPoint,
+        })
+      }
+      continue
+    }
 
     if (fireClassText || wireLengthText) {
       const stackLayout = computeVerticalWireLabelStackLayout({
@@ -912,6 +845,8 @@ export function getWireLabelPdfInsertionPoint(
   // left-aligned insertion along the rotated text. Do not add a leftover
   // top-baseline jump in the perpendicular axis — that parks the specs
   // a full text-height (or more) away from the wire.
+  // Unrotated caption (above a horizontal wire): its left edge is half the width left of the centre.
+  if (rotation === 0) return { x: anchor.x - textWidth / 2, y: anchor.y }
   return rotatePointAround(
     {
       x: anchor.x + textWidth / 2,

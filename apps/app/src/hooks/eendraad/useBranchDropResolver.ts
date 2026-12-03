@@ -36,7 +36,7 @@ const emptyTargets = (): BranchDropTargets => ({
  */
 function usePrefetchSupplyTapLanes(project: ProjectV2 | null | undefined, layout: BottomUpLayoutResult | null | undefined) {
   useEffect(() => {
-    if (!project || !layout?.panels.some((panel) => panel.frameRole === 'supply')) return
+    if (!project || !layout?.panels.some((panel) => panel.drawsSupplyAssembly)) return
     const idle = typeof requestIdleCallback === 'function'
     let handle = 0
     const schedule = (delayMs: number) => {

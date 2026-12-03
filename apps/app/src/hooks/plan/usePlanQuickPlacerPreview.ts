@@ -3,6 +3,11 @@ import { useMemo } from 'react'
 
 import type { Placement } from '@/types/schema'
 import { calculateLabelPositions } from '@/utils/plan/labelPositioning'
+import { useProjectStore } from '@/stores/projectStore'
+import {
+  resolveSitplanSymbolSizeCm,
+  sitplanLabelFontSizePx,
+} from '@/lib/plan/sitplanSymbolMetrics'
 
 import { buildQuickPlacerCircuits, flattenQuickPlacerCircuit } from '@/lib/plan/quickPlacer'
 
@@ -37,6 +42,12 @@ export function usePlanQuickPlacerPreview({
   baseSymbolSizePx,
   fontFamily,
 }: PlanQuickPlacerPreviewOptions) {
+  const getFloorById = useProjectStore((state) => state.getFloorById)
+  const activeFloor = activeFloorId ? getFloorById(activeFloorId) : null
+  const planLabelFontSize = sitplanLabelFontSizePx(
+    baseSymbolSizePx,
+    resolveSitplanSymbolSizeCm(activeFloor),
+  )
   const quickPlacerCircuits = useMemo(
     () => buildQuickPlacerCircuits(electricalReadProject, getCircuitIdentifier),
     [electricalReadProject, getCircuitIdentifier]
@@ -94,7 +105,11 @@ export function usePlanQuickPlacerPreview({
         (id) => (id === quickPlacerFastEndpoint.id ? quickPlacerFastEndpoint : getEndpointById(id)),
         null,
         baseSymbolSizePx,
-        fontFamily
+        fontFamily,
+        null,
+        null,
+        undefined,
+        planLabelFontSize,
       ).get(quickPlacerFastPreviewPlacement.id)
     },
     [
@@ -102,6 +117,7 @@ export function usePlanQuickPlacerPreview({
       quickPlacerFastEndpoint,
       getEndpointById,
       baseSymbolSizePx,
+      planLabelFontSize,
       fontFamily,
     ]
   )

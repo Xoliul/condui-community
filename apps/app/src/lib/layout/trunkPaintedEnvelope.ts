@@ -45,6 +45,16 @@ function collectDescendantIds(
   return ids
 }
 
+export interface TrunkPaintedEnvelopeOptions {
+  /**
+   * Paint only this circuit's own branches, devices and notes. A parent circuit
+   * (RCD) otherwise unions every nested circuit, so it spans their tallest note.
+   */
+  ownOnly?: boolean
+  /** Leave notes out; export packing places them as separate rectangles. */
+  excludeNotes?: boolean
+}
+
 /**
  * Same cyan trunk rectangle as the one-wire debug overlay: circuit x/width and
  * the painted vertical extent of that trunk's branches, devices, and notes.
@@ -52,8 +62,11 @@ function collectDescendantIds(
 export function getCircuitTrunkPaintedEnvelope(
   panelLayout: BottomUpPanelLayout,
   circuitLayout: BottomUpCircuitLayout,
+  options: TrunkPaintedEnvelopeOptions = {},
 ): TrunkPaintedEnvelope {
-  const circuitIds = collectDescendantIds(panelLayout, circuitLayout)
+  const circuitIds = options.ownOnly
+    ? new Set([circuitLayout.circuit.id])
+    : collectDescendantIds(panelLayout, circuitLayout)
   let minY = panelLayout.mainBus.y - LAYOUT_CONSTANTS.SYMBOL_SIZE
   let maxY = panelLayout.mainBus.y + LAYOUT_CONSTANTS.SYMBOL_SIZE / 2
 
@@ -86,6 +99,7 @@ export function getCircuitTrunkPaintedEnvelope(
     }
   }
   for (const note of panelLayout.circuitNotes ?? []) {
+    if (options.excludeNotes) break
     if (!circuitIds.has(note.circuitId) || note.notesVisible === false) continue
     const noteBounds = getCircuitNotesPaintBounds(note.label, note.notesOrientation)
     const clearance =

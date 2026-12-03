@@ -33,9 +33,9 @@
     "rejected": "Ta zmiana nie zachowa struktury gałęzi."
   },
   "findPanel": {
-    "title": "Znajdź rozdzielnicę",
-    "placeholder": "Szukaj rozdzielnic…",
-    "empty": "Nie znaleziono rozdzielnic",
+    "title": "Szukaj",
+    "placeholder": "Szukaj rozdzielnic lub etykiet komponentów…",
+    "empty": "Nie znaleziono rozdzielnic ani komponentów",
     "oneWire": "Schemat jednokreskowy",
     "panelView": "Układ rozdzielnicy",
     "planView": "Plan instalacji",
@@ -165,7 +165,9 @@
   "terminalStrip": {
     "pin": "Numer zacisku",
     "circuitConflict": "{{label}} jest przypisany do różnych obwodów.",
-    "circuitConflictRemediation": "Użyj osobnego numeru zacisku dla każdego obwodu."
+    "circuitConflictRemediation": "Użyj osobnego numeru zacisku dla każdego obwodu.",
+    "component": "Listwa zaciskowa",
+    "pinCount": "Liczba zacisków"
   },
   "appUpdate": {
     "banner": "Dostępna jest nowa wersja aplikacji.",
@@ -215,7 +217,16 @@
     "confirm": "Potwierdź",
     "moreActions": "Więcej promocji",
     "none": "Brak",
-    "mixed": "Mieszane"
+    "mixed": "Mieszane",
+    "hide": "Ukryj na schemacie",
+    "show": "Pokaż na schemacie",
+    "label": "Etykieta",
+    "loading": "Ładowanie...",
+    "name": "Nazwa",
+    "no": "Nie",
+    "noResults": "Brak wyników",
+    "saving": "Zapisywanie...",
+    "select": "Wybierz"
   },
   "home": {
     "footerCopyright": "© {{year}} {{brand}}",
@@ -265,6 +276,10 @@
       "used_few": "Wykorzystano {{used}} z {{count}} bezpłatnych projektów w chmurze",
       "used_many": "Wykorzystano {{used}} z {{count}} bezpłatnych projektów w chmurze",
       "blocked": "Bezpłatny projekt w chmurze znów dostępny {{date}}"
+    },
+    "cloudSessionRequired": {
+      "title": "Sesja w chmurze niedostępna",
+      "body": "Nie udało się skopiować Twoich projektów lokalnych do chmury, ponieważ sesja jest niedostępna lub wygasła. Zaloguj się ponownie i spróbuj jeszcze raz."
     }
   },
   "dialog": {
@@ -333,6 +348,8 @@
     "joinRisers": "Połącz na jednym pniu",
     "deleteEmptyRiser": "Usuń pusty pion",
     "addPanelAtDomoticaOutput": "Dodaj rozdzielnicę na wyjściu",
+    "addBreakerAtDomoticaOutput": "Dodaj wyłącznik nadprądowy na wyjściu",
+    "addFuseAtDomoticaOutput": "Dodaj bezpiecznik na wyjściu",
     "addSupplyTransformer": "Dodaj transformator zasilający",
     "placeholder": "Szukaj poleceń",
     "empty": "Brak pasujących poleceń",
@@ -871,7 +888,7 @@
     "createFirst": "Stwórz swój pierwszy projekt",
     "deleteConfirmTitle": "Usunąć {{name}}?",
     "deleteConfirmMessage": "Czy na pewno chcesz usunąć {{name}}? Tej akcji nie można cofnąć.",
-    "deleteConfirmCooldown": "Nowy projekt w chmurze utworzysz dopiero od {{date}}.",
+    "deleteConfirmCooldown": "Usunięcie tego projektu zablokuje bezpłatne miejsce w chmurze do {{date}}. Wcześniej nie możesz przenieść tego ani innego bezpłatnego projektu do chmury.",
     "deleteConfirmIrreversible": "Usunięcia nie można cofnąć.",
     "importDownloaded": "Importuj pobrany projekt",
     "importDownloadedInvalidFile": "Wybierz eksport projektu .zip lub .pdf.",
@@ -903,6 +920,28 @@
     "openExampleProject": "Otwórz przykładowy projekt",
     "exampleTitle": "Wypróbuj przykładowy projekt",
     "exampleDescription": "Zobacz jak wygląda gotowy projekt.",
+    "examples": {
+      "demo": {
+        "title": "Dom rodzinny",
+        "description": "Dom jednorodzinny ze schematem jednokreskowym i planem."
+      },
+      "demo_backup": {
+        "title": "Zasilanie awaryjne",
+        "description": "Dom podłączony do sieci z falownikiem i akumulatorem awaryjnym."
+      },
+      "demo_offgrid": {
+        "title": "Off-grid",
+        "description": "Fotowoltaika, akumulator i falownik bez przyłącza do sieci."
+      },
+      "demo_domotica": {
+        "title": "Inteligentna willa",
+        "description": "Oświetlenie KNX i DALI, rolety, pool house, fotowoltaika i ładowarka EV."
+      },
+      "demo_industrial": {
+        "title": "Warsztat",
+        "description": "Trójfazowa stolarnia z maszynami i biurem."
+      }
+    },
     "view": "Do obejrzenia",
     "create": "Utwórz projekt",
     "download": "Pobierz projekt",
@@ -935,7 +974,8 @@
       "overwrite": "Zachowaj moją wersję"
     },
     "serverReloaded": "Zaktualizowano o zmiany zapisane gdzie indziej",
-    "deleteConfirmFreeProject": "To Twój darmowy projekt w chmurze. Jego wersje również zostaną usunięte. Chcesz wrócić do wcześniejszej wersji? Otwórz zamiast tego Wersje.",
+    "deleteConfirmNotRecommended": "Nie zalecamy usuwania projektu w chmurze.",
+    "deleteConfirmFreeProject": "Wszystko zostanie utracone, także wszystkie wersje. Potrzebujesz starszej wersji? Użyj Wersji.",
     "versionsHint": "Szukasz bezpiecznej kopii zapasowej? Twój projekt w chmurze automatycznie zapisuje wersje.",
     "versionsHintDismiss": "Nie pokazuj ponownie",
     "localBadge": "Lokalny · bez kopii",
@@ -954,7 +994,14 @@
       "syncedMessage": "Zaimportowano „{{name}}” i jest w chmurze.",
       "deviceOnlyTitle": "Zachowano tylko na tym urządzeniu",
       "cloudFailedMessage": "Nie udało się połączyć z chmurą. Projekt jest na tym urządzeniu."
-    }
+    },
+    "demoFailedBody": "Nie udało się wczytać dołączonego projektu przykładowego. Spróbuj ponownie później.",
+    "demoFailedTitle": "Nie udało się otworzyć projektu demo",
+    "demoOpeningBody": "Wczytywanie przykładu bezpośrednio w trybie demo.",
+    "demoOpeningTitle": "Otwieranie projektu demo",
+    "notFound": "Nie wczytano projektu",
+    "renameHint": "Kliknij dwukrotnie, aby zmienić nazwę",
+    "template": "Szablon"
   },
   "infoBlock": {
     "drawingSettings": "Rysunek projektu",
@@ -1005,7 +1052,11 @@
     "lineToNeutral": "Faza zerowa (V)",
     "lineToLine": "Faza-Faza (V)",
     "notes": "Notatki",
-    "earthResistance": "Rezystancja uziemienia"
+    "earthResistance": "Rezystancja uziemienia",
+    "countryGermany": "Niemcy",
+    "notFound": "Nie znaleziono instalacji",
+    "openInGoogleMaps": "Otwórz w Mapach Google",
+    "streetPlaceholder": "Ulica i numer"
   },
   "panels": {
     "title": "Płyta",
@@ -1049,7 +1100,8 @@
     "diagramEarthingSystemGrid": "System uziemienia (sieć): {{earthing}}",
     "diagramEarthingSystemBackup": "Układ uziemienia (zapasowy): {{earthing}}",
     "expectedShortCircuit": "Spodziewany maks. prąd zwarciowy",
-    "diagramShortCircuit": "Ik max: {{ka}} kA"
+    "diagramShortCircuit": "Ik max: {{ka}} kA",
+    "notFound": "Nie znaleziono rozdzielnicy"
   },
   "panel": {
     "deleteConfirmTitle": "Usunąć płytę(y)?",
@@ -1104,7 +1156,10 @@
     "deleteLinkedPanelMessage": "Płytka połączona: {{panelNames}}",
     "deleteLinkedPanelAction": "Usuń także płytkę",
     "deleteProtectionAction": "Usuń tylko zabezpieczenia",
-    "labelTextHint": "Krótki tekst na etykietę rozdzielnicy; zastępuje notatki na etykiecie."
+    "labelTextHint": "Krótki tekst na etykietę rozdzielnicy; zastępuje notatki na etykiecie.",
+    "arcFaultDetection": "Detekcja łuku (AFDD)",
+    "label": "Etykieta",
+    "notFound": "Nie znaleziono urządzenia zabezpieczającego"
   },
   "circuits": {
     "title": "Obwody",
@@ -1143,7 +1198,8 @@
     "notesShow": "Pokaż na schemacie",
     "notesVertical": "Rysuj notatki pionowo",
     "notesHorizontal": "Rysuj notatki poziomo",
-    "notesHint": "Co zasila ten obwód, widoczne na schemacie jednokreskowym."
+    "notesHint": "Co zasila ten obwód, widoczne na schemacie jednokreskowym.",
+    "notFound": "Nie znaleziono obwodu"
   },
   "planDrop": {
     "dialogTitle": "Dodaj do kręgu",
@@ -1363,8 +1419,11 @@
       "layout_horizontal": "Poziomy",
       "bodyDefault": "Domotica",
       "labelText": "Tekst etykiety",
+      "layout_locked": "Stałe: wszystkie moduły obwodu mają ten sam układ",
       "layout_horizontal_blocked_last": "Musi być ostatni w obwodzie",
       "layout_horizontal_blocked_nested": "Zawiera moduły",
+      "layout_horizontal_blocked_nested_last": "Moduł na wyjściu musi być ostatni w swojej linii",
+      "layout_horizontal_blocked_legs": "Ma odgałęzienia na wyjściu",
       "layout_horizontal_blocked_supply": "Niedostępne po stronie zasilania",
       "control_programmed": ".",
       "control_wireless": "Bezprzewodowe",
@@ -1406,7 +1465,8 @@
       "brand": "Model",
       "model": "Model",
       "serialNumber": "Numer seryjny",
-      "power": "Zasilanie"
+      "power": "Zasilanie",
+      "title": "Szczegóły urządzenia"
     },
     "energyConversion": {
       "groupTitle": "Konwersja energii"
@@ -1425,14 +1485,22 @@
       "safety_open_short": "Otwarte",
       "shortCircuitProtected": "Odporny na zwarcia",
       "protective": "Transformator ochronny",
-      "overlayLabel": "Etykieta transformatora"
+      "overlayLabel": "Etykieta transformatora",
+      "overlayLabelPlaceholder": "Krótka etykieta na symbolu"
     },
     "conversion": {
       "pMaxPrimary": "Pmax U podkład (VA)",
       "pMaxSecondary": "Pmax U sec (VA)",
       "dcOutputVoltage": "Wyjście DC (V)",
       "dcInputMinVoltage": "DC min. wejście (V)"
-    }
+    },
+    "socketRating": "Prąd znamionowy",
+    "accumulating": "Akumulacyjny",
+    "notFound": "Nie znaleziono punktu końcowego",
+    "switchPoles4": "4 bieguny",
+    "switchVerklikkerlamp": "Lampka ostrzegawcza",
+    "waterproof": "Wodoodporny",
+    "withFan": "Z wentylatorem"
   },
   "frames": {
     "title": "Rama",
@@ -1569,12 +1637,21 @@
     "labelAlignCenter": "Centrum",
     "labelAlignRight": "Wyrównaj w prawo",
     "labelAlignJustify": "Rozłożony tekst",
-    "panelLayout": "Układ płytki"
+    "panelLayout": "Układ płytki",
+    "autoArrangeVisibleConfirm": "Spowoduje to całkowite zastąpienie bieżącego układu widocznych rozdzielnic. Kontynuować?",
+    "rewirePickTarget": "Wybierz moduł docelowy"
   },
   "panelFilter": {
     "title": "Filtr płytowy",
     "allPanels": "Wszystkie płyty",
     "syncWithPanelView": "Synchronizacja z widokiem tablicy"
+  },
+  "mcpViewer": {
+    "openInCondui": "Otwórz w Condui",
+    "loading": "Wczytywanie projektu…",
+    "loadFailed": "Nie udało się wczytać projektu",
+    "fullscreen": "Pełny ekran",
+    "exitFullscreen": "Zamknij pełny ekran"
   },
   "canvas": {
     "detachView": "Odłącz widok",
@@ -1689,7 +1766,11 @@
         "terminalNumberingCable": "Na kabel",
         "terminalFormat": "Format"
       }
-    }
+    },
+    "maximizeView": "Maksymalizuj widok",
+    "restoreView": "Przywróć układ",
+    "selectPathItem": "Zaznacz {{type}}",
+    "selectionPath": "Ścieżka zaznaczenia"
   },
   "planImport": {
     "collabTooLarge": "Ten plan jest za duży do wspólnej edycji. Użyj mniejszego obrazu lub zaimportuj mniej stron naraz.",
@@ -1785,6 +1866,11 @@
     "grayscalePreview": "Przykład skali szarości"
   },
   "wallScan": {
+    "start": "Skanuj ściany",
+    "startTooltip": "Wykryj ściany z obrazu planu",
+    "confirmTitle": "Skanować ściany?",
+    "confirmMessage": "Znajduje ściany, drzwi, okna i schody. Najpierw zobaczysz podgląd.",
+    "confirmStart": "Rozpocznij skan",
     "scanning": "Rozpoznawanie ścian…",
     "found_one": "Znaleziono {{count}} ścianę",
     "found_few": "Znaleziono {{count}} ściany",
@@ -1817,7 +1903,8 @@
       "topPairBottomWide": "Dwa u góry, jeden na dole",
       "topWideBottomPair": "Jeden u góry, dwa na dole",
       "grid": "Dwa na dwa"
-    }
+    },
+    "compactPanelSelector": "Rozdzielnica"
   },
   "floorPlanTools": {
     "drawMode": "Tryb rysowania",
@@ -2177,7 +2264,9 @@
       "light_sensor": "Wyłącznik zmierzchowy",
       "contact": "Styk",
       "domotica_horizontal": "Automatyka budynkowa (poziomy)"
-    }
+    },
+    "noSymbols": "Brak symboli",
+    "symbols": "symbole"
   },
   "earthing": {
     "deleteConfirmTitle": "Usunąć uziemienie?"
@@ -2317,8 +2406,8 @@
       }
     },
     "title": "Walidacja AREI",
-    "disabledOutsideBelgium": "Walidacja wyłączona poza Belgią.",
-    "belgianRulesOnly": "Aplikacja sprawdza obecnie tylko zasady AREI dla Belgii.",
+    "disabledOutsideBelgium": "Brak reguł sprawdzania dla tego kraju.",
+    "belgianRulesOnly": "Sprawdzanie jest dostępne dla Belgii (AREI) i w podstawowej formie dla Niemiec.",
     "errors": "Błędy",
     "warnings": "Ostrzeżenia",
     "info": "Informacje",
@@ -2617,6 +2706,43 @@
           "message": "Niepełne dane transformatora zasilającego",
           "details": "Schematy niemieszkaniowe podają parametry źródeł, w tym moc pozorną i napięcie zwarcia transformatora zasilającego.",
           "remediation": "Zaznacz transformator zasilający i wprowadź moc znamionową oraz napięcie zwarcia."
+        }
+      },
+      "de.vde0100.basic": {
+        "socket-rcd": {
+          "message": "Obwody gniazd bez ochrony 30 mA",
+          "details": "Obwody gniazd do 32 A wymagają wyłącznika różnicowoprądowego maks. 30 mA (DIN VDE 0100-410, 411.3.3).",
+          "remediation": "Zastosuj przed tymi obwodami wyłącznik różnicowoprądowy maks. 30 mA."
+        },
+        "lighting-rcd": {
+          "message": "Obwody oświetlenia bez ochrony 30 mA",
+          "details": "Obwody oświetlenia w mieszkaniach wymagają wyłącznika różnicowoprądowego maks. 30 mA (DIN VDE 0100-410, 411.3.4).",
+          "remediation": "Zastosuj przed tymi obwodami wyłącznik różnicowoprądowy maks. 30 mA."
+        },
+        "surge-protection": {
+          "message": "Nie znaleziono ochrony przeciwprzepięciowej",
+          "details": "Nowe i gruntownie modernizowane instalacje zwykle wymagają ochrony przeciwprzepięciowej (DIN VDE 0100-443). Sprawdź, czy to dotyczy tej instalacji.",
+          "remediation": "Dodaj ogranicznik przepięć w rozdzielnicy głównej lub w zasilaniu."
+        },
+        "rcd-type-ac": {
+          "message": "Wyłącznik różnicowoprądowy typu AC",
+          "details": "Typ AC nie jest dopuszczony w Niemczech (DIN VDE 0100-530, 531.3.3).",
+          "remediation": "Użyj typu A, F lub B."
+        },
+        "minimum-section": {
+          "message": "Przekrój przewodu poniżej 1,5 mm²",
+          "details": "Stałe miedziane obwody siłowe i oświetleniowe wymagają co najmniej 1,5 mm² (DIN VDE 0100-520).",
+          "remediation": "Użyj przekroju co najmniej 1,5 mm²."
+        },
+        "ev-residual-protection": {
+          "message": "Punkt ładowania bez ochrony przed prądem stałym",
+          "details": "Punkt ładowania wymaga własnej ochrony różnicowoprądowej co najmniej typu A, 30 mA, z detekcją prądu stałego lub typu B (DIN VDE 0100-722).",
+          "remediation": "Użyj typu B albo typu A z detekcją w ładowarce."
+        },
+        "ev-dedicated-circuit": {
+          "message": "Punkt ładowania na wspólnym obwodzie",
+          "details": "Każdy punkt ładowania wymaga własnego obwodu (DIN VDE 0100-722).",
+          "remediation": "Przenieś pozostałe odbiorniki na inny obwód."
         }
       }
     },
@@ -3032,7 +3158,18 @@
       "AREI": {
         "code": "AREI",
         "title": "Ogólne przepisy dotyczące instalacji elektrycznych"
+      },
+      "VDE": {
+        "code": "DIN VDE",
+        "title": "Niemieckie normy elektryczne"
       }
+    },
+    "basicChecksOnly": "Tylko podstawowe kontrole: zabezpieczenia, minimalny przekrój i ładowanie. To nie jest weryfikacja DIN VDE.",
+    "titleGermany": "Walidacja DIN VDE",
+    "infos": "info",
+    "labels": {
+      "unnamedCircuit": "[obwód bez nazwy]",
+      "unnamedProtection": "[zabezpieczenie bez nazwy]"
     }
   },
   "placement": {
@@ -3052,6 +3189,10 @@
   },
   "export": {
     "notForInspection": "Nie do odbioru",
+    "sitplanSheetPage": "{{sheet}} → s. {{page}}",
+    "sitplanPageOnly": "s. {{page}}",
+    "sitplanPanelLine": "Rozdzielnica: {{name}}",
+    "sitplanBuilding": "Budynek {{n}}",
     "dialog": {
       "title": "Eksport do PDF",
       "selectCanvases": "Wybierz płótno do eksportu",
@@ -3062,7 +3203,9 @@
       "sitplan": "Plan siedzenia (Rzut piętra)",
       "sitplanShort": "Plan rozmieszczenia",
       "mergePlanPages": "Połącz plany na piętra",
+      "mergePlanPagesPerBuilding": "Połącz rozdzielnice w budynku",
       "mergePlanPagesWarning": "Znaleziono zduplikowane etykiety; połączone strony mogą być mylące.",
+      "splitLargePlans": "Podziel duże plany",
       "options": "Opcje",
       "theme": "Temat",
       "themeLight": "Światło",
@@ -3072,6 +3215,7 @@
       "pagesForPanel": "{{count}} strony do płytki",
       "pagesForSitplan": "{{count}} strony planu siedzenia",
       "totalPages": "Łącznie: strony {{count}}",
+      "symbolsSmall": "{{board}}: symbole {{size}} mm",
       "total": "Razem",
       "editablePremiumTooltip": "Odblokuj ten projekt lub uaktualnij do wersji Premium, aby osadzić edytowalne dane projektu.",
       "installDates": "Zapisz dane instalacyjne",
@@ -3264,7 +3408,8 @@
     "deleteConfirmMessage": "Czy na pewno chcesz usunąć {{name}}? Miejsca docelowe na tym piętrze zostaną przeniesione na inne piętro. Tego nie można cofnąć.",
     "cannotDeleteLast": "Musi pozostać co najmniej jedno piętro.",
     "referenceOverlayShow": "Pokaż tę podłogę lekko w celach informacyjnych podczas rysowania na innym piętrze",
-    "referenceOverlayHide": "Ukryj odnośnik dla tego piętra"
+    "referenceOverlayHide": "Ukryj odnośnik dla tego piętra",
+    "reorder": "Zmień kolejność piętra"
   },
   "hiddenItemsDialog": {
     "description": "Wybierz jeden lub więcej elementów, które mają zostać ponownie pokazane na planie.",
@@ -3386,7 +3531,10 @@
     "lengthFromPlan": "Oszacowano zgodnie z planem",
     "calibratePlan": "Ustaw skalę planu, aby oszacować długości",
     "lengthEstimateStale": "Plan został zmieniony. Sprawdź tę długość.",
-    "useLengthEstimate": "Użyj ≈ {{value}} m"
+    "useLengthEstimate": "Użyj ≈ {{value}} m",
+    "hideDomainChangeLabel": "Ukryj etykietę zmiany domeny",
+    "showDomainChangeLabel": "Pokaż etykietę zmiany domeny",
+    "showLabel": "Pokaż etykietę przewodu"
   },
   "plan": {
     "doorProperties": "Drzwi",
@@ -3421,7 +3569,8 @@
     "labelPlaceholder": "Nazwa (ta sama nazwa = ta sama płyta w planie sesji)",
     "pickExisting": "Wybierz istniejące…",
     "noExisting": "Brak istniejących nazw",
-    "labelHelp": "Ta sama nazwa na wielu symbolach = jeden znak w planie siedzenia. Zmień nazwę, aby dodać drugą tablicę."
+    "labelHelp": "Ta sama nazwa na wielu symbolach = jeden znak w planie siedzenia. Zmień nazwę, aby dodać drugą tablicę.",
+    "unlink": "Odłącz tę skrzynkę połączeniową, aby nadać jej własną rozdzielnicę na planie sytuacyjnym."
   },
   "ground": {
     "trunkDevice": "Przewód uziemiający urządzenia"
@@ -3929,6 +4078,17 @@
     "downloadPdf": "Pobierz jako PDF"
   },
   "junctionEditor": {
+    "coreRoles": "Funkcje żył",
+    "coreOutput": "Wyjście",
+    "coreRole": {
+      "ctrl": "Sterownicza",
+      "Lsw": "Łączona",
+      "N": "Neutralna",
+      "L1": "Faza L1",
+      "L2": "Faza L2",
+      "L3": "Faza L3",
+      "spare": "Rezerwowa"
+    },
     "openEditor": "Otwórz edytor",
     "panelTitle": "Edytor połączeń",
     "cables": "Kable",
@@ -4238,7 +4398,146 @@
     "unavailable": "Ta rozdzielnica jest niedostępna.",
     "createFailed": "Nie udało się utworzyć projektu.",
     "previewTitle": "Podgląd rozdzielnicy",
+    "previewLoading": "Wczytywanie podglądu",
+    "previewFailed": "Nie udało się otworzyć podglądu",
     "intro": "Ta rozdzielnica pochodzi z <partner>{{partner}}</partner>.",
     "introBody": "Stwórz z <condui>Condui</condui> darmowy schemat jednokreskowy swojego domu: okablowana rozdzielnica jest już narysowana, więc nie zaczynasz od pustej kartki."
+  },
+  "help": {
+    "button": "Pomoc",
+    "searchAliases": "pomoc poradnik film dokumentacja",
+    "title": "Pomoc",
+    "pick": "Kliknij to, z czym masz problem",
+    "pickAgain": "Wskaż coś innego",
+    "pickingStatus": "Tryb pomocy: kliknij to, z czym masz problem",
+    "propertiesOf": "Właściwości: {{name}}",
+    "aboutSymbol": "O tym symbolu: {{name}}",
+    "back": "Wstecz",
+    "with": "Pomoc: {{topic}}",
+    "watchVideo": "Obejrzyj film",
+    "rules": "Przepisy (AREI)",
+    "topics": {
+      "librarySymbol": "Symbol z biblioteki",
+      "versions": "Wersje",
+      "sharing": "Udostępnianie i QR",
+      "storage": "Projekty lokalne i w chmurze",
+      "importFiles": "Import",
+      "settings": "Ustawienia i skróty",
+      "undo": "Cofnij i ponów",
+      "canvases": "Widoki i powiększenie",
+      "planWiring": "Okablowanie na planie",
+      "planImage": "Obraz rzutu i skala",
+      "floors": "Piętra",
+      "labelMode": "Tryb etykiet",
+      "panelArrange": "Układanie rozdzielnicy",
+      "rewire": "Przełączanie przewodów",
+      "installDates": "Daty instalacji",
+      "naming": "Automatyczne nazywanie",
+      "domotica": "Automatyka domowa",
+      "projectDetails": "Dane projektu",
+      "installationDetails": "Dane instalacji",
+      "cables": "Kable i przewody",
+      "wallProperties": "Ściany, drzwi i schody",
+      "supplyAssembly": "Układ zasilania",
+      "supplyDevice": "Element zasilania",
+      "board": "Rozdzielnica",
+      "protection": "Zabezpieczenie",
+      "point": "Gniazdo, oświetlenie lub urządzenie",
+      "wireDevice": "Aparat w obwodzie",
+      "menu": "Górny pasek i eksport",
+      "library": "Biblioteka symboli",
+      "properties": "Właściwości",
+      "oneWire": "Schemat jednokreskowy",
+      "plan": "Plan sytuacyjny",
+      "panel": "Układ rozdzielnicy",
+      "documents": "Dokumenty",
+      "validation": "Ostrzeżenia i kontrole",
+      "tally": "Zestawienie materiałów",
+      "comments": "Komentarze",
+      "quickPlacer": "Szybkie rozmieszczanie",
+      "importPlan": "Import rzutu",
+      "drawPlan": "Rysowanie rzutu",
+      "labels": "Etykiety",
+      "exportPdf": "Eksport do PDF",
+      "validationIssue": "Komunikat walidacji"
+    },
+    "arei": {
+      "symbols": "Objaśnienie wszystkich symboli",
+      "protection": "Aparaty zabezpieczające",
+      "wiring": "Przewody i okablowanie",
+      "supply": "Fotowoltaika, baterie i ładowarki",
+      "issues": "Najczęstsze przepisy"
+    },
+    "docs": {
+      "labelMode": "Tryb etykiety",
+      "sharing": "Udostępnianie i QR",
+      "storage": "Lokalnie lub w chmurze",
+      "importFiles": "Formaty importu",
+      "createProject": "Utwórz projekt",
+      "domotica": "Automatyka domowa i adresy",
+      "library": "Biblioteka symboli",
+      "placeSymbols": "Umieść symbole",
+      "quickPlacer": "SnelPlaatser",
+      "oneWire": "Wyświetlacz jednoprzewodowy",
+      "firstOneWire": "Pierwszy obwód",
+      "advancedOneWire": "Zaawansowany pojedynczy wątek",
+      "autoLabel": "Automatyczne etykiety",
+      "supplyFrame": "Ramka zasilania",
+      "backupSupplies": "Zasilanie rezerwowe i wyspowe",
+      "plan": "Widok z góry",
+      "importPlan": "Importuj plan piętra",
+      "drawPlan": "Narysuj plan",
+      "drawMode": "Tryb rysowania",
+      "floors": "Zarządzaj piętrami",
+      "panel": "Wyświetlacz płytki",
+      "rewireCabinet": "Szafka na przewody",
+      "labelStrips": "Eksportuj etykiety paneli",
+      "documents": "Widok dokumentu",
+      "properties": "Właściwości",
+      "validation": "Walidacja",
+      "tally": "Lista materiałów",
+      "comments": "Komentarze",
+      "pdfExport": "Eksportuj PDF",
+      "versions": "Wersje",
+      "shortcuts": "Ustawienia i skróty",
+      "installDates": "Data instalacji"
+    },
+    "welcome": "Witaj w Condui",
+    "documentation": "Dokumentacja",
+    "videoTutorials": "Poradniki wideo",
+    "contactSupport": "Kontakt z pomocą",
+    "videos": {
+      "firstProject": "Pierwszy projekt",
+      "oneWire": "Rysowanie obwodów i odgałęzień",
+      "placeSymbols": "Umieszczanie symboli na planie",
+      "supply": "Fotowoltaika, bateria i zasilanie rezerwowe",
+      "importPlan": "Import rzutu",
+      "drawPlan": "Rysowanie rzutu",
+      "panel": "Przełączanie rozdzielnicy",
+      "labels": "Etykiety rozdzielnicy",
+      "ipad": "Rysowanie na iPadzie",
+      "offline": "Condui offline na iPadzie"
+    },
+    "aboutRule": "Przepis, którego to dotyczy"
+  },
+  "actions": {
+    "undo": "Cofnij",
+    "redo": "Ponów"
+  },
+  "notes": {
+    "formatting": "Formatowanie tekstu",
+    "formattingHint": "Zaznacz tekst i użyj przycisków formatowania",
+    "notFound": "Nie znaleziono notatki"
+  },
+  "errors": {
+    "boundary": {
+      "title": "Coś poszło nie tak",
+      "reported": "Błąd został zgłoszony automatycznie. Możesz ponownie załadować aplikację, aby kontynuować.",
+      "reload": "Możesz ponownie załadować aplikację, aby kontynuować.",
+      "reference": "Numer referencyjny: {{id}}",
+      "referenceTitle": "Numer referencyjny błędu",
+      "reloadButton": "Załaduj aplikację ponownie",
+      "communityMessage": "Załaduj aplikację ponownie, aby kontynuować. Szczegóły błędu są dostępne w konsoli przeglądarki."
+    }
   }
 }

@@ -4,8 +4,9 @@ import type {
   Endpoint,
   SymbolLabelDisplayConfig,
 } from '@/types/schema'
+import { getDomoticaNumberedRows } from './domoticaForkLegs'
 import { isSymbolLabelVisible } from '@/lib/symbolLabels'
-import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
+import { isDrawnHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { formatBranchLabel, formatDomoticaOutputLabel } from '@/lib/eendraad/labelScheme'
 import { getActiveLabelScheme } from '@/lib/eendraad/labelSchemeContext'
 import { getScopedBusRowLabel } from '@/lib/controlLink/controlLinkNoteContext'
@@ -55,7 +56,8 @@ export function findDomoticaRowRoot(circuit: Pick<Circuit, 'endpoints'>, endpoin
   const ref = endpoint.domoticaChildProps
   if (!ref) return undefined
   const parent = circuit.endpoints.find((e) => e.id === ref.parentEndpointId)
-  const rootId = parent?.domoticaProps?.endpointChildEndpointIds?.[ref.outputIndex]
+  const rootId = getDomoticaNumberedRows(circuit.endpoints, ref.parentEndpointId).byEndpoint.get(endpoint.id)?.rootId ??
+    parent?.domoticaProps?.endpointChildEndpointIds?.[ref.outputIndex]
   return (rootId ? circuit.endpoints.find((e) => e.id === rootId) : undefined) ?? endpoint
 }
 
@@ -67,7 +69,7 @@ export function getDomoticaEndpointOutputLabel(circuit: Pick<Circuit, 'code' | '
   if (!parent) return ''
   return resolveDomoticaRowLabel(
     getDomoticaOutputBaseLabel(parent, circuit.code),
-    ref.outputIndex,
+    getDomoticaNumberedRows(circuit.endpoints, parent.id).byEndpoint.get(endpoint.id)?.index ?? ref.outputIndex,
     findDomoticaRowRoot(circuit, endpoint)?.domoticaRowLabel,
   )
 }
@@ -86,7 +88,7 @@ export function applyDomoticaRowLabelEdit(circuit: Circuit, endpointId: string, 
   const override = deriveDomoticaRowLabelOverride(
     typed,
     getDomoticaOutputBaseLabel(parent, circuit.code),
-    ref.outputIndex
+    getDomoticaNumberedRows(circuit.endpoints, parent.id).byEndpoint.get(endpoint.id)?.index ?? ref.outputIndex
   )
   if (override) root.domoticaRowLabel = override
   else delete root.domoticaRowLabel
@@ -112,7 +114,7 @@ export function isDomoticaRowLabelShown(endpoints: Endpoint[], endpoint: Endpoin
   if (!ref) return true
   const parent = endpoints.find((e) => e.id === ref.parentEndpointId)
   // Outputs of a horizontal module stand 20 units apart, so they carry no row label yet.
-  if (isHorizontalDomotica(parent)) return false
+  if (isDrawnHorizontalDomotica(parent, endpoints)) return false
   const rootId = parent?.domoticaProps?.endpointChildEndpointIds?.[ref.outputIndex]
   const root = rootId ? endpoints.find((e) => e.id === rootId) : undefined
   return isDomoticaRowLabelVisible(root ?? endpoint)

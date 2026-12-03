@@ -40,6 +40,22 @@ function checkPlacementsExist(project: ProjectV2, placementIds: readonly string[
 const placementRefs = (ids: Iterable<string>): EntityRef[] =>
   [...new Set(ids)].map((id) => ({ kind: 'placement', id }))
 
+function findLegacyGraphicElement(project: ProjectV2, id: string) {
+  return selectProjectBuildingFloors(project)
+    .flatMap((floor) =>
+      ('floorPlan' in floor ? floor.floorPlan?.graphicElements : undefined) ?? []
+    )
+    .find((element) => element.id === id)
+}
+
+function findGraphicElementModel(project: ProjectV2, id: string) {
+  return project.elements?.find(
+    (element) =>
+      element.kind.startsWith('building.graphic.') &&
+      element.sourceRefs?.some((source) => source.id === id)
+  )
+}
+
 /**
  * Moves and/or rotates situation-plan symbols on their floor (drag end, nudge, drag-end wall
  * snapping) as one change. Locked placements are skipped; junction panel and earthing
@@ -60,14 +76,30 @@ export const planMovePlacements = defineProjectCommand({
           .refine((move) => move.pos != null || move.rotationDeg != null, {
             message: 'A move needs a position or a rotation',
           })
-      )
-      .min(1),
+      ),
+    graphicElementMoves: z.array(
+      z.object({ elementId: z.string().min(1), pos: point })
+    ).default([]),
+  }).refine((input) => input.moves.length > 0 || input.graphicElementMoves.length > 0, {
+    message: 'A plan move needs at least one item',
   }),
   check(project, input) {
-    return checkPlacementsExist(
+    const placementCheck = checkPlacementsExist(
       project,
       input.moves.map((move) => move.placementId)
     )
+    if (!placementCheck.ok) return placementCheck
+    const missingGraphic = input.graphicElementMoves.find(
+      (move) => !findLegacyGraphicElement(project, move.elementId) && !findGraphicElementModel(project, move.elementId)
+    )
+    return missingGraphic
+      ? {
+          ok: false,
+          code: 'graphic_element_not_found',
+          message: 'Plan drawing not found',
+          details: { elementId: missingGraphic.elementId },
+        }
+      : { ok: true }
   },
   apply(draft, input) {
     const project = draft as ProjectV2
@@ -94,7 +126,25 @@ export const planMovePlacements = defineProjectCommand({
       }
       moved.push(placementId)
     }
-    return { created: [], changed: placementRefs(moved), removed: [], related }
+    const changed = placementRefs(moved)
+    for (const { elementId, pos } of input.graphicElementMoves) {
+      const legacyElement = findLegacyGraphicElement(project, elementId)
+      if (legacyElement) {
+        if (legacyElement.pos.x === pos.x && legacyElement.pos.y === pos.y) continue
+        legacyElement.pos = pos
+      } else {
+        const modelElement = findGraphicElementModel(project, elementId)
+        if (!modelElement || modelElement.geometry.kind !== 'rect') continue
+        if (modelElement.geometry.position.x === pos.x && modelElement.geometry.position.y === pos.y) continue
+        modelElement.geometry.position = pos
+        const source = modelElement.properties?.v1
+        if (typeof source === 'object' && source !== null && 'pos' in source) {
+          ;(source as { pos: typeof pos }).pos = pos
+        }
+      }
+      changed.push({ kind: 'graphicElement', id: elementId })
+    }
+    return { created: [], changed, removed: [], related }
   },
 })
 

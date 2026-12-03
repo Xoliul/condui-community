@@ -1,19 +1,58 @@
-export const DEMO_PROJECT_TARGETS = {
-  demo: {
-    route: 'demo',
+/**
+ * Every bundled demo. This list drives the routes, the example picker, analytics values and the
+ * development "update demo" tool. To add a demo: put its ZIP in `public/examples/`, add an entry
+ * here, add its title and description to the `project.examples` catalog keys, and add the
+ * redirects in `public/_redirects`, `apps/marketing/netlify.toml` and `apps/marketing/public/_redirects`.
+ */
+export const DEMO_PROJECTS = [
+  {
+    id: 'demo',
     exampleProjectZipPath: '/examples/starter-project.zip',
+    demoName: 'Demo',
+    initialSecondaryCanvas: 'plan',
+    analyticsId: 'starter',
   },
-  demo_backup: {
-    route: 'demo_backup',
+  {
+    id: 'demo_backup',
     exampleProjectZipPath: '/examples/demo_backup.zip',
+    demoName: 'Backupvoeding 1',
+    initialSecondaryCanvas: 'panel',
+    analyticsId: 'demo_backup',
   },
-  demo_offgrid: {
-    route: 'demo_offgrid',
+  {
+    id: 'demo_offgrid',
     exampleProjectZipPath: '/examples/demo_offgrid.zip',
+    demoName: 'Off-grid',
+    initialSecondaryCanvas: 'panel',
+    analyticsId: 'demo_offgrid',
   },
-} as const
+  {
+    id: 'demo_domotica',
+    exampleProjectZipPath: '/examples/demo_domotica.zip',
+    demoName: 'Domotica',
+    initialSecondaryCanvas: 'panel',
+    analyticsId: 'demo_domotica',
+  },
+  {
+    id: 'demo_industrial',
+    exampleProjectZipPath: '/examples/demo_industrial.zip',
+    demoName: 'Industrieel',
+    initialSecondaryCanvas: 'panel',
+    analyticsId: 'demo_industrial',
+  },
+] as const
 
-export type DemoProjectTarget = keyof typeof DEMO_PROJECT_TARGETS
+export type DemoProjectTarget = (typeof DEMO_PROJECTS)[number]['id']
+
+/** Route, ZIP path and display data of one bundled demo, keyed by id. */
+export const DEMO_PROJECT_TARGETS = Object.fromEntries(
+  DEMO_PROJECTS.map((demo) => [demo.id, { route: demo.id, exampleProjectZipPath: demo.exampleProjectZipPath }]),
+) as Record<DemoProjectTarget, { route: DemoProjectTarget; exampleProjectZipPath: string }>
+
+/** Analytics value for a bundled example ZIP; unknown sources report `other`. */
+export function getDemoAnalyticsId(exampleProjectZipPath: string): string {
+  return DEMO_PROJECTS.find((demo) => demo.exampleProjectZipPath === exampleProjectZipPath)?.analyticsId ?? 'other'
+}
 
 /** Bundled demo editor projects use ids `demo` or `demo-<uuid>`. */
 export function isDemoProjectId(projectId: string | null | undefined): boolean {
@@ -24,12 +63,9 @@ export function isDemoProjectId(projectId: string | null | undefined): boolean {
 /** Returns the editable bundled demo represented by a localized app pathname. */
 export function getDemoProjectTargetForPathname(pathname: string): DemoProjectTarget | null {
   const normalizedPathname = pathname.replace(/\/+$/, '') || '/'
-  const match = normalizedPathname.match(
-    /^\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?(demo|demo_backup|demo_offgrid)$/
-  )
-  if (!match) return null
-
-  return match[1] as DemoProjectTarget
+  const match = normalizedPathname.match(/^\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?(demo[a-z_]*)$/)
+  const target = DEMO_PROJECTS.find((demo) => demo.id === match?.[1])
+  return target?.id ?? null
 }
 
 export const DEMO_PROJECT_LIFETIME_MS = 60 * 60 * 1000

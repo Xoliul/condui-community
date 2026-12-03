@@ -13,6 +13,20 @@ export interface PanelSearchResult {
   placements: Placement[]
 }
 
+export interface EndpointSearchResult {
+  kind: 'endpoint'
+  id: string
+  endpointIds: string[]
+  panelId: string
+  name: string
+  path: string
+  placements: Placement[]
+}
+
+export type FindPanelAndEndpointResult =
+  | ({ kind: 'panel' } & PanelSearchResult)
+  | EndpointSearchResult
+
 const normalize = (value: string) =>
   value
     .normalize('NFD')
@@ -69,4 +83,100 @@ export function findPanels(
     })
   }
   return results
+}
+
+/** Search panel names and labeled endpoints. Empty searches keep the existing panel list. */
+export function findPanelAndEndpointResults(
+  project: ProjectWithOptionalV2Electrical & { project?: { locale?: string } },
+  query: string
+): FindPanelAndEndpointResult[] {
+  const panelResults: FindPanelAndEndpointResult[] = findPanels(project, query).map((result) => ({
+    ...result,
+    kind: 'panel' as const,
+  }))
+  const words = normalize(query).split(/\s+/).filter(Boolean)
+  if (words.length === 0) return panelResults
+
+  const roots = getProjectElectricalPanels(project)
+  const endpointGroups = new Map<string, EndpointSearchResult>()
+  const visit = (panels: Panel[], parents: string[]) => {
+    for (const panel of panels) {
+      const name = getPanelDisplayName(panel, project)
+      const panelPath = [...parents, name]
+      const circuits = [
+        ...panel.circuits,
+        ...panel.protections.flatMap((protection) => protection.circuits ?? []),
+      ]
+
+      for (const circuit of circuits) {
+        const branchByEndpointId = new Map<string, string>()
+        for (const branch of circuit.branches ?? []) {
+          for (const endpointId of branch.endpointIds) {
+            branchByEndpointId.set(endpointId, branch.label)
+          }
+        }
+
+        for (const endpoint of circuit.endpoints) {
+          const label = endpoint.label.trim()
+          if (!label || endpoint.symbol === 'panel_distribution') continue
+          const haystack = normalize(label)
+          const tokens = haystack.split(/[^\p{L}\p{N}]+/u)
+          if (
+            !words.every((word) =>
+              word.length === 1 && words.length > 1
+                ? tokens.includes(word)
+                : haystack.includes(word)
+            )
+          ) {
+            continue
+          }
+
+          const branchLabel = branchByEndpointId.get(endpoint.id)
+          const groupingKey = JSON.stringify([
+            panel.id,
+            circuit.id,
+            normalize(label),
+            branchLabel ? normalize(branchLabel) : endpoint.id,
+          ])
+          const context = [
+            ...panelPath,
+            circuit.code,
+            branchLabel && normalize(branchLabel) !== normalize(label) ? branchLabel : '',
+          ]
+            .filter(Boolean)
+            .join(' / ')
+          const existing = endpointGroups.get(groupingKey)
+          if (existing) {
+            existing.endpointIds.push(endpoint.id)
+            existing.placements.push(...(endpoint.placements ?? []))
+            continue
+          }
+
+          endpointGroups.set(groupingKey, {
+            kind: 'endpoint',
+            id: groupingKey,
+            endpointIds: [endpoint.id],
+            panelId: panel.id,
+            name: label,
+            path: context,
+            placements: [...(endpoint.placements ?? [])],
+          })
+        }
+      }
+
+      visit(panel.subPanels ?? [], panelPath)
+    }
+  }
+  visit(roots, [])
+
+  const endpointResults = [...endpointGroups.values()].map((result) => {
+    const seen = new Set<string>()
+    result.placements = result.placements.filter((placement) => {
+      if (seen.has(placement.id)) return false
+      seen.add(placement.id)
+      return true
+    })
+    return result
+  })
+  return [...panelResults, ...endpointResults]
 }

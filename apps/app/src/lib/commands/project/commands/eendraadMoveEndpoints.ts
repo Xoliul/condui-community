@@ -4,7 +4,16 @@ import { checkForkRunMove, moveSavedForkRun, usesForkRunMove } from '@/lib/eendr
 import { PROJECT_V2_FORK_SCHEMA_VERSION } from '@/types/projectV2'
 import { raiseSchemaVersion } from '@/lib/projectV2/projectSchemaVersion'
 import { electricalDropTargetSchema, checkElectricalDropTarget } from '../electricalDropTarget'
+import { followReplacedEndpoint } from '@/lib/eendraad/followReplacedEndpoint'
+import { selectProjectPlanWireRoutes } from '@/lib/projectV2/planWiring'
+import { cloneValue } from '@/utils/cloneValue'
+import { canMoveOntoDomoticaLeg, isFedByDomoticaSymbol, isOnDomoticaLegOf } from '@/lib/eendraad/domoticaLegTargets'
 import { checkHorizontalDomoticaNotIntoSupply } from '../horizontalDomoticaIntegrity'
+import {
+  DOMOTICA_OUTPUT_PROTECTION_MOVE_MESSAGE,
+  isFreeDomoticaOutputTarget,
+  isDomoticaOutputProtection,
+} from '@/lib/eendraad/domoticaOutputProtection'
 import { electricalSemanticDestinationSchema, resolveElectricalSemanticTarget } from '../electricalSemanticTarget'
 import type { ElectricalSemanticDestination, SemanticTargetResult } from '../electricalSemanticTarget'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
@@ -71,6 +80,16 @@ function sourceForEndpoint(project: ProjectV2, endpointId: string) {
 
 function equalValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
+}
+
+/** The other selected symbols chained on the same output as `childId`. */
+function sameDomoticaOutput(circuit: Circuit, childId: string, selectedIds: readonly string[]): string[] {
+  const ref = circuit.endpoints.find((endpoint) => endpoint.id === childId)?.domoticaChildProps
+  return circuit.endpoints
+    .filter((endpoint) => endpoint.id !== childId && selectedIds.includes(endpoint.id) &&
+      endpoint.domoticaChildProps?.parentEndpointId === ref?.parentEndpointId &&
+      endpoint.domoticaChildProps?.outputIndex === ref?.outputIndex)
+    .map((endpoint) => endpoint.id)
 }
 
 function domoticaGroup(circuit: Circuit, endpointId: string): string[] {
@@ -168,8 +187,22 @@ export const eendraadMoveEndpoints = defineProjectCommand({
     const targetCircuit = target.circuitId
       ? circuitForProject(project, target.circuitId)
       : undefined
+    if (target.domoticaLegAfter && !canMoveOntoDomoticaLeg(targetCircuit, input.draggedEndpointId, target))
+      return { ok: false, code: 'fork_needs_following_symbol', message: 'Moving this symbol there starts no leg: a leg needs another symbol that follows the spot, and a domotica module cannot start one' }
+    // A symbol cannot join a leg that starts after itself: the line would lose its way back to the module.
+    if (selected.length === 1 && targetCircuit && [target.domoticaLegAfter, target.endpointId, target.insertAfterEndpointId]
+      .some((id) => id && isOnDomoticaLegOf(targetCircuit, id, input.draggedEndpointId)))
+      return { ok: false, code: 'own_leg', message: 'A symbol cannot move onto a leg that starts after it' }
     const riserCheck = checkRiserDropTarget(targetCircuit, target)
     if (!riserCheck.ok) return riserCheck
+    // A fuse or breaker belongs to a module output; it travels with its module, or moves to a free output.
+    const strayProtection = selected.find((id) => {
+      const endpoint = sourceForEndpoint(project, id)?.endpoint
+      return isDomoticaOutputProtection(endpoint) &&
+        !selected.includes(endpoint?.domoticaChildProps?.parentEndpointId ?? '')
+    })
+    if (strayProtection && (targetCircuit?.id !== sourceCircuit.id || !isFreeDomoticaOutputTarget(targetCircuit, target, strayProtection)))
+      return { ok: false, code: 'output_protection_only', message: DOMOTICA_OUTPUT_PROTECTION_MOVE_MESSAGE }
     if (usesForkRunMove(sourceCircuit, targetCircuit, target))
       return checkForkRunMove(sourceCircuit, targetCircuit, input.draggedEndpointId, selected, target)
     const expandedSelection = new Set(selected)
@@ -356,12 +389,14 @@ export const eendraadMoveEndpoints = defineProjectCommand({
         }
       }
     }
-    if (target.domoticaOutput && target.endpointId && targetCircuit?.id === sourceCircuit.id) {
-      const selectedChildIds = selectedIds.filter((endpointId) =>
-        sourceCircuit.endpoints.some(
-          (endpoint) => endpoint.id === endpointId && !!endpoint.domoticaChildProps
-        )
-      )
+    // Symbols already on an output are reordered here; any other symbol of the circuit takes the generic drop below.
+    const selectedChildIds = selectedIds.filter((endpointId) =>
+      sourceCircuit.endpoints.some((endpoint) => endpoint.id === endpointId && !!endpoint.domoticaChildProps)
+    )
+    if (
+      target.domoticaOutput && target.endpointId && targetCircuit?.id === sourceCircuit.id &&
+      selectedChildIds.length
+    ) {
       const childId = selectedChildIds[0]
       const expectedBranchSelection = childId
         ? getBranchDownstreamEndpointIds(sourceCircuit, childId)
@@ -378,10 +413,11 @@ export const eendraadMoveEndpoints = defineProjectCommand({
               childId,
               target.endpointId,
               target.domoticaOutput.group,
-              target.domoticaOutput.index
+              target.domoticaOutput.index,
+              sameDomoticaOutput(sourceCircuit, childId, selectedIds)
             )
           : null
-      if (!result || equalValue(result.endpoints, sourceCircuit.endpoints)) {
+      if (!result || (equalValue(result.endpoints, sourceCircuit.endpoints) && equalValue(result.branches, sourceCircuit.branches))) {
         return {
           created: [],
           changed: [],
@@ -551,7 +587,13 @@ export const eendraadMoveEndpoints = defineProjectCommand({
       if (!insertion.createNewBranch && (insertion.insertAfterEndpointId === sourceEndpoint.id ||
           insertion.insertAfterEndpointId === previousId))
         return { created: [], changed: [], removed: [], select: [{ kind: 'endpoint', id: sourceEndpoint.id }] }
+      // Legs stored between a symbol and the next one hide that it already stands in front of it.
+      const named = target.insertAfterEndpointId
+      if (!insertion.createNewBranch && named && isFedByDomoticaSymbol(sourceCircuit, named, sourceEndpoint.id) &&
+          target.branchEndpoints.indexOf(insertion.insertAfterEndpointId ?? '') < target.branchEndpoints.indexOf(named))
+        return { created: [], changed: [], removed: [], select: [{ kind: 'endpoint', id: sourceEndpoint.id }] }
     }
+    const tracesBefore = cloneValue(selectProjectPlanWireRoutes(project))
     const retainedEndpoint = takeOrdinaryEndpointForMove(project, sourceEndpoint.id, target)
     const createdEndpointIds: string[] = []
     let rejectedMessage: string | undefined
@@ -621,7 +663,10 @@ export const eendraadMoveEndpoints = defineProjectCommand({
           const circuit = id ? circuitForProject(project, id) : undefined
           return circuit ? [{ circuitId: circuit.id, endpoints: circuit.endpoints, branches: circuit.branches }] : []
         }))
-    } else deleteEndpointsFromProject(project, [input.draggedEndpointId])
+    } else {
+      followReplacedEndpoint(project, input.draggedEndpointId, createdEndpointIds[0]!, tracesBefore)
+      deleteEndpointsFromProject(project, [input.draggedEndpointId])
+    }
     return {
       created: retainedEndpoint ? [] : createdEndpointIds.map((id) => ({ kind: 'endpoint' as const, id })),
       changed: [

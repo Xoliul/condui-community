@@ -105,11 +105,11 @@ import { INTERACTIVE_OVERLAY_EXPORT_NAME } from '@/lib/export/interactiveOverlay
 import {
   CONVERTER_ARTWORK_PATHS,
   CONVERTER_DOMAIN_ICON_SIZE_RATIO,
+  getCanonicalConverterArtworkLayout,
   getConverterArtworkLayout,
   getConverterConnectionDomains,
   getConverterCornerPosition,
   getConverterDomainCorner,
-  getSeparateSupplyInverterArtworkLayout,
   getSeparateSupplyInverterDomainMarkers,
   isDirectionalConverterSymbol,
 } from '@/lib/converterArtwork'
@@ -398,15 +398,15 @@ export function TrunkDeviceSymbol({
   const separateInverterDcSide = supplyMirrorAxisX != null ? 'left' : 'right'
   const converterArtworkLayout = isDirectionalConverter
     ? (() => {
-        if (isSeparateSupplyInverter) {
-          return getSeparateSupplyInverterArtworkLayout(separateInverterDcSide)
-        }
         const domains = getDomainForSymbol(device.symbol)
-        return getConverterArtworkLayout(
-          domains.inputDomain === 'DC' ? 'DC' : 'AC',
-          domains.outputDomain === 'DC' ? 'DC' : 'AC',
-          converterConnectionDomains
-        )
+        const inputDomain = domains.inputDomain === 'DC' ? 'DC' : 'AC'
+        const outputDomain = domains.outputDomain === 'DC' ? 'DC' : 'AC'
+        // Inverter artwork has one stable orientation on the one-wire. Nearby
+        // wire geometry and supply-frame mirroring must not flip its slash or
+        // move the AC/DC marks between corners.
+        return device.symbol === 'inverter'
+          ? getCanonicalConverterArtworkLayout(inputDomain, outputDomain)
+          : getConverterArtworkLayout(inputDomain, outputDomain, converterConnectionDomains)
       })()
     : null
   const hasConnectedTopWire =
@@ -1121,7 +1121,7 @@ export function TrunkDeviceSymbol({
       converterIconMargin,
       converterIconSize,
       converterIconSize,
-      !isSeparateSupplyInverter
+      device.symbol !== 'inverter'
     )
   }
   const converterAcPosition = converterArtworkImagePosition('AC')
@@ -1658,7 +1658,7 @@ export function TrunkDeviceSymbol({
             listening={false}
           />
         ))}
-      {isSelected && converterResizeDirection && (
+      {isSelected && onDragEnd && converterResizeDirection && (
         <>
           {converterResizePreviewCount != null &&
             converterResizePreviewCount !== circuitConverterConnectionCount && (
@@ -2242,7 +2242,7 @@ export function TrunkDeviceSymbol({
         />
       )}
       {/* Keep the resize pill above the yellow selection outline. */}
-      {isSelected && converterResizeDirection && (
+      {isSelected && onDragEnd && converterResizeDirection && (
         <Rect
           x={converterResizeHandleEdge - CONVERTER_RESIZE_HANDLE_WIDTH / 2}
           y={-(renderedSymbolSize.height + 2) / 2}

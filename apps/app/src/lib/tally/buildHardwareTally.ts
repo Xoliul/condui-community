@@ -37,6 +37,7 @@ import {
 import type { Selection } from '@/types/ui'
 import { skipSupplyPanelItems } from './skipSupplyPanelItems'
 import { isStructuralCarrierProtection } from '@/lib/eendraad/structuralCarrier'
+import { getDomoticaOutputProtectionLabelSource, isDomoticaOutputProtection } from '@/lib/eendraad/domoticaOutputProtection'
 import {
   classifyEtimProtection,
   classifyEtimEndpoint,
@@ -316,7 +317,8 @@ function protectionGroupKey(pr: ProtectionDevice | TrunkDevice): string {
   const poles = pr.polesConfig ?? ''
   const selective = (type === 'RCD' || type === 'RCBO') && pr.selective ? 'S' : ''
   const superImmunized = (type === 'RCD' || type === 'RCBO') && pr.superImmunized ? 'SI' : ''
-  return [type, rating, curve, sens, res, selective, superImmunized, breakCap, poles].filter(Boolean).join('|')
+  const arcFault = pr.arcFaultDetection ? 'AFDD' : ''
+  return [type, rating, curve, sens, res, selective, superImmunized, arcFault, breakCap, poles].filter(Boolean).join('|')
 }
 
 function protectionSummaryLabel(
@@ -332,6 +334,7 @@ function protectionSummaryLabel(
   if (pr.residualCurrentType) parts.push(pr.residualCurrentType)
   if ((type === 'RCD' || type === 'RCBO') && pr.selective) parts.push('S')
   if ((type === 'RCD' || type === 'RCBO') && pr.superImmunized) parts.push('SI')
+  if (pr.arcFaultDetection) parts.push('AFDD')
   if (pr.breakingCapacityKa != null) parts.push(`${pr.breakingCapacityKa}kA`)
   const spec = parts.length ? ` ${parts.join(' ')}` : ''
   const typeLabel = t(`symbols.${type.toLowerCase()}`) || type
@@ -714,15 +717,17 @@ export function buildHardwareTally(
     string,
     { details: TallyDetail[]; hasSupply: boolean; representative: ProtectionDevice | TrunkDevice }
   >()
-  function addProtection(pr: ProtectionDevice | TrunkDevice, isSupply: boolean, panel?: Panel) {
+  function addProtection(pr: ProtectionDevice | TrunkDevice, isSupply: boolean, panel?: Panel, endpointId?: string) {
     const key = protectionGroupKey(pr)
     const existing = protectionMap.get(key)
     const label = pr.label || ''
     const panelName = panel?.name ?? mainPanelName
     const subcircuitPath = isSupply ? `${mainPanelName} > Supply` : `${panelName} > ${label}`
-    const selection: TallyDetailSelection = isSupply
-      ? { type: 'trunkDevice', ids: [pr.id] }
-      : { type: 'protection', ids: [pr.id] }
+    const selection: TallyDetailSelection = endpointId
+      ? { type: 'endpoint', ids: [endpointId] }
+      : isSupply
+        ? { type: 'trunkDevice', ids: [pr.id] }
+        : { type: 'protection', ids: [pr.id] }
     const detail: TallyDetail = {
       label,
       panelName,
@@ -740,6 +745,10 @@ export function buildHardwareTally(
     for (const pr of panel.protections ?? []) {
       if (!isStructuralCarrierProtection(pr)) addProtection(pr, false, panel)
     }
+    // A fuse or breaker on a domotica output is hardware too.
+    for (const { circuit } of getAllCircuits(panel))
+      for (const ep of circuit.endpoints ?? [])
+        if (isDomoticaOutputProtection(ep)) addProtection(getDomoticaOutputProtectionLabelSource(ep), false, panel, ep.id)
   }
   for (const d of getAllSupplyTrunkDevices(project)) {
     if (trunkDeviceCountsAsProtection(d)) {

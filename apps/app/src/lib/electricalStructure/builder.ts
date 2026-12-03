@@ -1,4 +1,5 @@
 import { getPanelBusSections, getProtectionBusSectionId, getCircuitBusSectionId } from '@/lib/panel/panelBusSections'
+import { getDomoticaOutputFeeds } from '@/lib/eendraad/domoticaForkLegs'
 import { deriveWireAnchorKey } from '@/lib/projectV2/wireRuns'
 import { getStructureForkFeeds } from './forkBranchFeeds'
 import {
@@ -22,6 +23,7 @@ import {
 import { ELECTRICAL_STRUCTURE_INFERENCE_RULES as RULES } from './inferenceRules'
 import { indexPhysicalEnclosures } from '@/lib/panel/physicalEnclosureIndex'
 import { isDomoticaPanelFeedEndpoint } from '@/lib/eendraad/panelSupplyLink'
+import { circuitHasRootStems, compareTrunkDevicesAlongFeed, createTrunkFeedResolver, getTrunkDevicePath, getTrunkDeviceStems } from '@/lib/eendraad/trunkDeviceStems'
 import type {
   ElectricalStructureDiagnostic,
   ElectricalStructureNode,
@@ -502,9 +504,7 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
     const converterEndpointConnections = circuitConverterEndpointConnections(circuit)
     const converterDeviceConnections = circuitConverterDeviceConnections(circuit)
     // Match one-wire's stable trunk order; IDs are not electrical positions.
-    const trunks = [...(circuit.trunkDevices ?? [])].sort(
-      (a, b) => (a.trunkPosition ?? 0) - (b.trunkPosition ?? 0)
-    )
+    const trunks = [...(circuit.trunkDevices ?? [])].sort((a, b) => compareTrunkDevicesAlongFeed(a, b, circuitHasRootStems(circuit))), feedsBranch = createTrunkFeedResolver(circuit) // a row sits under the shared part and the devices of its own stem
     const allCircuitDevices = [
       ...trunks,
       ...(circuit.branches ?? []).flatMap((branch) => branch.branchDevices ?? []),
@@ -515,8 +515,9 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
       return !!connection && localDeviceIds.has(connection.converterId)
     }
     const trunkNodeIdsByCanonicalId = new Map<string, string>()
-    let priorTrunkNodeId: string | undefined
     const projectedTrunkNodeIds: string[] = []
+    // Each device follows the one before it on its own cable: the shared part, then the devices of its riser.
+    const priorOf = new Map(getTrunkDeviceStems(circuit).flatMap((stem) => getTrunkDevicePath({ trunkDevices: trunks.filter((device) => !hasLocalDcConnection(device)) }, stem).map((device, index, path) => [device.id, path[index - 1]?.id] as const)))
     trunks.forEach((device, index) => {
       const current = projectTrunk(
         device,
@@ -527,15 +528,14 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
       )
       trunkNodeIdsByCanonicalId.set(device.id, current)
       projectedTrunkNodeIds.push(current)
-      if (priorTrunkNodeId && !hasLocalDcConnection(device))
+      if (priorOf.get(device.id) && !hasLocalDcConnection(device))
         edge(
           'ordered-before',
-          priorTrunkNodeId,
+          trunkNodeIdsByCanonicalId.get(priorOf.get(device.id)!)!,
           current,
           source('trunk-device', device.id, container, 'trunkPosition'),
           { knowledge: 'explicit' }
         )
-      if (!hasLocalDcConnection(device)) priorTrunkNodeId = current
     })
     if (circuit.code === 'PANEL' && trunks.length)
       incomingTrunkNodesByPanelId.set(panelId, projectedTrunkNodeIds)
@@ -547,8 +547,7 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
         for (const id of branch.endpointIds) branchMemberIds.add(id)
         continue
       }
-      const upstreamTrunk = trunks.filter((device) =>
-        !hasLocalDcConnection(device) && (device.trunkPosition ?? 0) <= branchIndex).at(-1)
+      const upstreamTrunk = trunks.filter((device) => !hasLocalDcConnection(device) && feedsBranch(device, branchIndex)).at(-1)
       const branchSource = forkFeeds.get(branch.id) ?? (upstreamTrunk?.type === 'dc_bus'
         ? circuitNodeId
         : (upstreamTrunk ? trunkNodeIdsByCanonicalId.get(upstreamTrunk.id) : undefined) ?? circuitNodeId)
@@ -687,10 +686,12 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
                 : {}),
             }
           )
-          let priorChildNodeId = rootEndpointNodeId
+          const feeds = getDomoticaOutputFeeds(children.flatMap((childId) => endpointsById.get(childId) ?? []))
           for (const childEndpointId of children.slice(1)) {
             const childNodeId = endpointNodeIds.get(childEndpointId)
-            if (!childNodeId) continue
+            // Legs split off after a junction, so the feed is not simply the previous child.
+            const priorChildNodeId = endpointNodeIds.get(feeds.get(childEndpointId) ?? rootEndpointId)
+            if (!childNodeId || !priorChildNodeId) continue
             edge(
               'ordered-before',
               priorChildNodeId,
@@ -699,7 +700,6 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
               inferred(RULES.domoticaOutputBranch),
               { outputGroup, outputIndex, parentEndpointId: endpointCanonicalId }
             )
-            priorChildNodeId = childNodeId
           }
         }
       }
@@ -800,7 +800,7 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
       )
       edge(
         'ordered-before',
-        priorTrunkNodeId ?? circuitNodeId,
+        trunkNodeIdsByCanonicalId.get(trunks.findLast((device) => !hasLocalDcConnection(device))?.id ?? '') ?? circuitNodeId,
         secondaryBusNodeId,
         source('circuit', circuit.id, container, 'subCircuitIds'),
         inferred(RULES.subCircuitLink)
@@ -1783,7 +1783,7 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
   }
 
   for (const tap of collectSupplyTapFeeds(project)) { // supply taps: a star from their origin
-    const from = resolve('trunk-device', tap.originDeviceId), to = resolve(tap.target.kind, tap.target.id)
+    const from = resolve('trunk-device', tap.originDeviceId) ?? resolve('protection', tap.originDeviceId), to = resolve(tap.target.kind, tap.target.id) // a backup line's first breaker is a protection
     if (from && to) edge('feeds', from, to, { ...source(`supply-tap-${tap.target.kind}`, tap.target.id, 'disciplines.electrical.panels'), inferenceRuleId: RULES.supplyTapOrigin.id }, inferred(RULES.supplyTapOrigin), tap.terminal ? { terminal: tap.terminal } : undefined)
   }
   const acyclicKinds = new Set<ElectricalStructureRelationshipKind>([

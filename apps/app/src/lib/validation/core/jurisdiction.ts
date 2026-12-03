@@ -4,3 +4,8 @@ import { normalizeAddressCountry } from '@/lib/properties/addressCountry'
 export function getValidationJurisdiction(country: string | null | undefined): string {
   return (country && normalizeAddressCountry(country)) || 'BE'
 }
+
+/** Countries with at least a basic rule pack (see `../rules`). */
+export function hasValidationRules(country: string | null | undefined): boolean {
+  return ['BE', 'DE'].includes(getValidationJurisdiction(country))
+}

@@ -50,7 +50,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { flushSync } from 'react-dom'
-import { Printer, Tag } from 'lucide-react'
+import { Printer } from 'lucide-react'
 import {
   Group,
   Rect,
@@ -63,6 +63,7 @@ import { PanelRemoteSelections } from './PanelRemoteSelections'
 import BaseCanvas, { type BaseCanvasHandle } from '../BaseCanvas'
 import ViewNavigationToolbar from '../ViewNavigationToolbar'
 import CanvasFloatingControlRail from '../CanvasFloatingControlRail'
+import { HierarchyLabelModeControl } from './HierarchyLabelModeControl'
 import { FloatingControl } from '../FloatingControls'
 import { openLabelStripExportDialog } from '@/lib/ui/labelStripExportDialog'
 
@@ -618,6 +619,7 @@ export function HierarchyPanelCanvas({
     panelDepthById,
     prioritizeOverviewNavigation,
     scene,
+    selectAllEnabled: panelSceneFilter.mode === 'full',
     selectedAuxiliaryEnclosureIds,
     selectedPanelIds,
     selectedPanels,
@@ -625,7 +627,6 @@ export function HierarchyPanelCanvas({
     setSelection,
     t,
   })
-
   const { detectHierarchyModuleDropTarget, handleHierarchyDragOver, handleHierarchyDrop } = useHierarchyLibraryDrop({
     currentProject,
     panelOptions,
@@ -2231,7 +2232,7 @@ export function HierarchyPanelCanvas({
             {canDragItems && (
               <FloatingControl
                 icon={<AutoArrangeIcon className="w-6 h-6" />}
-                label={t('panelCanvas.autoArrange', 'Auto arrange')}
+                label={t('panelCanvas.autoArrange', 'Auto arrange')} helpTopic="panelArrange"
                 variant="tool"
                 side="left"
                 triggerTestId="e2e-panel-auto-arrange"
@@ -2239,14 +2240,7 @@ export function HierarchyPanelCanvas({
                 onClick={handleHierarchyAutoArrange}
               />
             )}
-            <FloatingControl
-              icon={<Tag className="h-6 w-6" />}
-              label={t('panelCanvas.labelMode', 'Label mode')}
-              variant="tool"
-              side="left"
-              active={labelMode}
-              triggerTestId="e2e-panel-label-mode"
-              onClick={() => {
+            <HierarchyLabelModeControl active={labelMode} onClick={() => {
                 // The live camera can be ahead of the last React camera commit.
                 if (!labelMode) {
                   setLabelSurfaceId(scene
@@ -2259,12 +2253,11 @@ export function HierarchyPanelCanvas({
                   setHoveredModuleRef(null)
                 }
                 setLabelMode((previous) => !previous)
-              }}
-            />
+            }} />
             {labelMode && (
               <FloatingControl
                 icon={<Printer className="h-6 w-6" />}
-                label={t('menu.exportLabels', 'Export labels')}
+                label={t('menu.exportLabels', 'Export labels')} helpTopic="labels"
                 variant="tool"
                 side="left"
                 triggerTestId="e2e-panel-label-export"

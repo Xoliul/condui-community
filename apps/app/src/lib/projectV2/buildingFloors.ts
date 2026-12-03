@@ -122,6 +122,7 @@ function floorToV2(floor: Floor & Partial<FloorV2>): FloorV2 {
     planImageRotationDeg: floor.planImageRotationDeg,
     planImageOpacity: floor.planImageOpacity,
     sitplanSymbolSizeCm: floor.sitplanSymbolSizeCm,
+    sitplanSymbolScale: floor.sitplanSymbolScale,
     hiddenSitplanElementIds: floor.hiddenSitplanPlacementIds,
     trikPlanReference: floor.trikPlanReference,
   }
@@ -205,6 +206,7 @@ function floorV2ToCompatibility(
     planImageRotationDeg: v2Floor.planImageRotationDeg,
     planImageOpacity: v2Floor.planImageOpacity,
     sitplanSymbolSizeCm: v2Floor.sitplanSymbolSizeCm,
+    sitplanSymbolScale: v2Floor.sitplanSymbolScale,
     hiddenSitplanPlacementIds: v2Floor.hiddenSitplanElementIds,
     trikPlanReference: v2Floor.trikPlanReference,
   }

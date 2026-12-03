@@ -159,6 +159,7 @@ function formatProtection(protection: ProtectionDevice | null): string {
   if (protection.type === 'RCD' || protection.type === 'RCBO') {
     if (protection.selective) parts.push('S')
     if (protection.superImmunized) parts.push('SI')
+    if (protection.arcFaultDetection) parts.push('AFDD')
   }
   return parts.join(' ')
 }

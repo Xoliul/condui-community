@@ -33,9 +33,9 @@
     "rejected": "Diese Änderung kann die Zweigstruktur nicht erhalten."
   },
   "findPanel": {
-    "title": "Verteiler suchen",
-    "placeholder": "Verteiler durchsuchen…",
-    "empty": "Keine Verteiler gefunden",
+    "title": "Suchen",
+    "placeholder": "Verteiler oder Komponenten suchen…",
+    "empty": "Keine Verteiler oder Komponenten gefunden",
     "oneWire": "Einlinienschaltplan",
     "panelView": "Verteileraufbau",
     "planView": "Lageplan",
@@ -165,7 +165,9 @@
   "terminalStrip": {
     "pin": "Klemmennummer",
     "circuitConflict": "{{label}} ist verschiedenen Stromkreisen zugeordnet.",
-    "circuitConflictRemediation": "Verwenden Sie für jeden Stromkreis eine eigene Klemmennummer."
+    "circuitConflictRemediation": "Verwenden Sie für jeden Stromkreis eine eigene Klemmennummer.",
+    "component": "Reihenklemmenleiste",
+    "pinCount": "Anzahl Klemmen"
   },
   "appUpdate": {
     "banner": "Eine neue Version der App ist verfügbar.",
@@ -215,7 +217,16 @@
     "confirm": "Bestätigen",
     "moreActions": "Weitere Aktionen",
     "none": "Keine",
-    "mixed": "Gemischt"
+    "mixed": "Gemischt",
+    "hide": "Im Schema ausblenden",
+    "show": "Im Schema anzeigen",
+    "label": "Etikett",
+    "loading": "Laden...",
+    "name": "Name",
+    "no": "Nein",
+    "noResults": "Keine Ergebnisse",
+    "saving": "Speichern...",
+    "select": "Auswählen"
   },
   "home": {
     "footerCopyright": "© {{year}} {{brand}}",
@@ -265,6 +276,10 @@
       "used_few": "{{used}} von {{count}} kostenlosen Cloud-Projekten belegt",
       "used_many": "{{used}} von {{count}} kostenlosen Cloud-Projekten belegt",
       "blocked": "Kostenloses Cloud-Projekt ab {{date}} wieder verfügbar"
+    },
+    "cloudSessionRequired": {
+      "title": "Cloud-Sitzung nicht verfügbar",
+      "body": "Ihre lokalen Projekte konnten nicht in die Cloud kopiert werden, da Ihre Sitzung fehlt oder abgelaufen ist. Melden Sie sich erneut an und versuchen Sie es noch einmal."
     }
   },
   "dialog": {
@@ -333,6 +348,8 @@
     "joinRisers": "Auf einem Strang zusammenführen",
     "deleteEmptyRiser": "Leere Steigleitung entfernen",
     "addPanelAtDomoticaOutput": "Verteiler am Ausgang hinzufügen",
+    "addBreakerAtDomoticaOutput": "Leitungsschutzschalter am Ausgang hinzufügen",
+    "addFuseAtDomoticaOutput": "Sicherung am Ausgang hinzufügen",
     "addSupplyTransformer": "Speisetransformator hinzufügen",
     "placeholder": "Befehle suchen",
     "empty": "Keine Befehle gefunden",
@@ -871,7 +888,7 @@
     "createFirst": "Erstellen Sie Ihr erstes Projekt",
     "deleteConfirmTitle": "{{name}} löschen?",
     "deleteConfirmMessage": "Sind Sie sicher, dass Sie {{name}} löschen möchten? Diese Aktion kann nicht rückgängig gemacht werden.",
-    "deleteConfirmCooldown": "Ein neues Cloud-Projekt können Sie erst ab {{date}} erstellen.",
+    "deleteConfirmCooldown": "Wenn Sie dieses Projekt löschen, bleibt Ihr kostenloser Cloud-Speicherplatz bis {{date}} gesperrt. Sie können dieses oder ein anderes kostenloses Projekt vorher nicht in die Cloud verschieben.",
     "deleteConfirmIrreversible": "Das Löschen kann nicht rückgängig gemacht werden.",
     "importDownloaded": "Heruntergeladenes Projekt importieren",
     "importDownloadedInvalidFile": "Wählen Sie einen .zip- oder .pdf-Projektexport.",
@@ -903,6 +920,28 @@
     "openExampleProject": "Beispielprojekt öffnen",
     "exampleTitle": "Probieren Sie ein Beispielprojekt aus",
     "exampleDescription": "Sehen Sie, wie ein fertiges Projekt aussieht.",
+    "examples": {
+      "demo": {
+        "title": "Einfamilienhaus",
+        "description": "Einfamilienhaus mit Stromlaufplan und Grundriss."
+      },
+      "demo_backup": {
+        "title": "Notstromversorgung",
+        "description": "Netzgekoppeltes Haus mit Wechselrichter und Batterie als Notstrom."
+      },
+      "demo_offgrid": {
+        "title": "Inselanlage",
+        "description": "Solar, Batterie und Wechselrichter ohne Netzanschluss."
+      },
+      "demo_domotica": {
+        "title": "Smarte Villa",
+        "description": "KNX- und DALI-Beleuchtung, Rollläden, Poolhaus, Solar und Ladestation."
+      },
+      "demo_industrial": {
+        "title": "Werkstatt",
+        "description": "Dreiphasige Schreinerei mit Maschinen und Büro."
+      }
+    },
     "view": "Ansicht",
     "create": "Projekt erstellen",
     "download": "Projekt herunterladen",
@@ -935,7 +974,8 @@
       "overwrite": "Meine Version behalten"
     },
     "serverReloaded": "Mit anderswo gespeicherten Änderungen aktualisiert",
-    "deleteConfirmFreeProject": "Dies ist Ihr kostenloses Cloud-Projekt. Seine Versionen werden ebenfalls gelöscht. Möchten Sie eine frühere Version zurück? Öffnen Sie stattdessen Versionen.",
+    "deleteConfirmNotRecommended": "Wir raten davon ab, Ihr Cloud-Projekt zu löschen.",
+    "deleteConfirmFreeProject": "Alles geht verloren, auch alle Versionen. Ältere Version nötig? Nutzen Sie Versionen.",
     "versionsHint": "Suchen Sie eine sichere Sicherung? Ihr Cloud-Projekt speichert Versionen automatisch.",
     "versionsHintDismiss": "Nicht mehr anzeigen",
     "localBadge": "Lokal · kein Backup",
@@ -954,7 +994,14 @@
       "syncedMessage": "„{{name}}“ wurde importiert und liegt in der Cloud.",
       "deviceOnlyTitle": "Nur auf diesem Gerät gespeichert",
       "cloudFailedMessage": "Cloud nicht erreichbar. Das Projekt liegt auf diesem Gerät."
-    }
+    },
+    "demoFailedBody": "Das mitgelieferte Beispielprojekt konnte nicht geladen werden. Bitte versuchen Sie es später erneut.",
+    "demoFailedTitle": "Demoprojekt konnte nicht geöffnet werden",
+    "demoOpeningBody": "Das Beispiel wird direkt im Demomodus geladen.",
+    "demoOpeningTitle": "Demoprojekt wird geöffnet",
+    "notFound": "Kein Projekt geladen",
+    "renameHint": "Doppelklicken zum Umbenennen",
+    "template": "Vorlage"
   },
   "infoBlock": {
     "drawingSettings": "Projektzeichnung",
@@ -1005,7 +1052,11 @@
     "lineToNeutral": "Phase-Null (V)",
     "lineToLine": "Phase-Phase (V)",
     "notes": "Hinweise",
-    "earthResistance": "Erdungswiderstand"
+    "earthResistance": "Erdungswiderstand",
+    "countryGermany": "Deutschland",
+    "notFound": "Installation nicht gefunden",
+    "openInGoogleMaps": "In Google Maps öffnen",
+    "streetPlaceholder": "Straße und Hausnummer"
   },
   "panels": {
     "title": "Schilder",
@@ -1049,7 +1100,8 @@
     "diagramEarthingSystemGrid": "Erdungssystem (Netz): {{earthing}}",
     "diagramEarthingSystemBackup": "Erdungssystem (Backup): {{earthing}}",
     "expectedShortCircuit": "Erwarteter max. Kurzschlussstrom",
-    "diagramShortCircuit": "Ik max: {{ka}} kA"
+    "diagramShortCircuit": "Ik max: {{ka}} kA",
+    "notFound": "Verteiler nicht gefunden"
   },
   "panel": {
     "deleteConfirmTitle": "Verteiler(n) entfernen?",
@@ -1104,7 +1156,10 @@
     "deleteLinkedPanelMessage": "Verlinkte Verteiler: {{panelNames}}",
     "deleteLinkedPanelAction": "Entfernen Sie auch die Verteiler",
     "deleteProtectionAction": "Nur Sicherheit entfernen",
-    "labelTextHint": "Kurzer Text für das Verteileretikett; ersetzt die Hinweise auf dem Etikett."
+    "labelTextHint": "Kurzer Text für das Verteileretikett; ersetzt die Hinweise auf dem Etikett.",
+    "arcFaultDetection": "Fehlerlichtbogen-Schutz (AFDD)",
+    "label": "Etikett",
+    "notFound": "Sicherheitsgerät nicht gefunden"
   },
   "circuits": {
     "title": "Stromkreise",
@@ -1143,7 +1198,8 @@
     "notesShow": "Im Schema anzeigen",
     "notesVertical": "Hinweise vertikal zeichnen",
     "notesHorizontal": "Hinweise horizontal zeichnen",
-    "notesHint": "Was dieser Stromkreis versorgt, sichtbar im Einliniendiagramm."
+    "notesHint": "Was dieser Stromkreis versorgt, sichtbar im Einliniendiagramm.",
+    "notFound": "Stromkreis nicht gefunden"
   },
   "planDrop": {
     "dialogTitle": "Zum Kreis hinzufügen",
@@ -1363,8 +1419,11 @@
       "layout_horizontal": "Horizontal",
       "bodyDefault": "Domotica",
       "labelText": "Etikettentext",
+      "layout_locked": "Fest: alle Module des Stromkreises haben dasselbe Layout",
       "layout_horizontal_blocked_last": "Muss letztes Gerät im Stromkreis sein",
       "layout_horizontal_blocked_nested": "Enthält Module",
+      "layout_horizontal_blocked_nested_last": "Ein Modul an einem Ausgang muss das letzte seiner Leitung sein",
+      "layout_horizontal_blocked_legs": "Hat Abzweige an einem Ausgang",
       "layout_horizontal_blocked_supply": "Nicht auf der Versorgungsseite",
       "control_programmed": "Programm.",
       "control_wireless": "Kabellos",
@@ -1406,7 +1465,8 @@
       "brand": "Modell",
       "model": "Modell",
       "serialNumber": "Seriennummer",
-      "power": "Leistung"
+      "power": "Leistung",
+      "title": "Gerätedetails"
     },
     "energyConversion": {
       "groupTitle": "Energieumwandlung"
@@ -1425,14 +1485,22 @@
       "safety_open_short": "Offen",
       "shortCircuitProtected": "Kurzschlussfest",
       "protective": "Schutztransformator",
-      "overlayLabel": "Transformatoretikett"
+      "overlayLabel": "Transformatoretikett",
+      "overlayLabelPlaceholder": "Kurzes Etikett auf dem Symbol"
     },
     "conversion": {
       "pMaxPrimary": "Pmax U prim (VA)",
       "pMaxSecondary": "Pmax U Sek (VA)",
       "dcOutputVoltage": "DC-Ausgang (V)",
       "dcInputMinVoltage": "DC min. Eingang (V)"
-    }
+    },
+    "socketRating": "Nennstrom",
+    "accumulating": "Speichernd",
+    "notFound": "Endpunkt nicht gefunden",
+    "switchPoles4": "4 Pole",
+    "switchVerklikkerlamp": "Warnleuchte",
+    "waterproof": "Wasserdicht",
+    "withFan": "Mit Lüfter"
   },
   "frames": {
     "title": "Rahmen",
@@ -1569,12 +1637,21 @@
     "labelAlignCenter": "Zentrum",
     "labelAlignRight": "Rechts ausrichten",
     "labelAlignJustify": "Text verteilen",
-    "panelLayout": "Verteilerlayout"
+    "panelLayout": "Verteilerlayout",
+    "autoArrangeVisibleConfirm": "Dadurch wird das aktuelle Layout der sichtbaren Verteiler vollständig ersetzt. Fortfahren?",
+    "rewirePickTarget": "Zielmodul auswählen"
   },
   "panelFilter": {
     "title": "Verteilernfilter",
     "allPanels": "Alle Verteilern",
     "syncWithPanelView": "Synchronisierung mit der Verteiler-Ansicht"
+  },
+  "mcpViewer": {
+    "openInCondui": "In Condui öffnen",
+    "loading": "Projekt wird geladen…",
+    "loadFailed": "Projekt konnte nicht geladen werden",
+    "fullscreen": "Vollbild",
+    "exitFullscreen": "Vollbild beenden"
   },
   "canvas": {
     "detachView": "Ansicht ablösen",
@@ -1689,7 +1766,11 @@
         "terminalNumberingCable": "Pro Kabel",
         "terminalFormat": "Format"
       }
-    }
+    },
+    "maximizeView": "Ansicht maximieren",
+    "restoreView": "Layout wiederherstellen",
+    "selectPathItem": "{{type}} auswählen",
+    "selectionPath": "Auswahlpfad"
   },
   "planImport": {
     "collabTooLarge": "Dieser Grundriss ist für die gemeinsame Bearbeitung zu groß. Verwenden Sie ein kleineres Bild oder importieren Sie weniger Seiten auf einmal.",
@@ -1785,6 +1866,11 @@
     "grayscalePreview": "Graustufenbeispiel"
   },
   "wallScan": {
+    "start": "Wände scannen",
+    "startTooltip": "Wände aus dem Planbild erkennen",
+    "confirmTitle": "Wände scannen?",
+    "confirmMessage": "Findet Wände, Türen, Fenster und Treppen. Du siehst vorher eine Vorschau.",
+    "confirmStart": "Scan starten",
     "scanning": "Wände werden erkannt…",
     "found_one": "{{count}} Wand gefunden",
     "found_few": "{{count}} Wände gefunden",
@@ -1817,7 +1903,8 @@
       "topPairBottomWide": "Zwei oben, eins unten",
       "topWideBottomPair": "Eins oben, zwei unten",
       "grid": "Zwei mal zwei"
-    }
+    },
+    "compactPanelSelector": "Verteiler"
   },
   "floorPlanTools": {
     "drawMode": "Zeichenmodus",
@@ -2177,7 +2264,9 @@
       "light_sensor": "Dämmerungsschalter",
       "contact": "Kontakt",
       "domotica_horizontal": "Gebäudeautomation (horizontal)"
-    }
+    },
+    "noSymbols": "Keine Symbole",
+    "symbols": "Symbole"
   },
   "earthing": {
     "deleteConfirmTitle": "Erdung entfernen?"
@@ -2317,8 +2406,8 @@
       }
     },
     "title": "AREI Validierung",
-    "disabledOutsideBelgium": "Validierung außerhalb Belgiens deaktiviert.",
-    "belgianRulesOnly": "Die App prüft derzeit nur die AREI-Regeln für Belgien.",
+    "disabledOutsideBelgium": "Für dieses Land gibt es keine Prüfregeln.",
+    "belgianRulesOnly": "Prüfungen gibt es für Belgien (AREI) und als Basisprüfung für Deutschland.",
     "errors": "Fehler",
     "warnings": "Warnungen",
     "info": "Info",
@@ -2617,6 +2706,43 @@
           "message": "Daten des Einspeisetransformators unvollständig",
           "details": "Nicht-häusliche Schaltpläne geben die Kenndaten der Quellen an, darunter Scheinleistung und Kurzschlussspannung eines Einspeisetransformators.",
           "remediation": "Wählen Sie den Einspeisetransformator und tragen Sie Bemessungsleistung und Kurzschlussspannung ein."
+        }
+      },
+      "de.vde0100.basic": {
+        "socket-rcd": {
+          "message": "Steckdosenstromkreise ohne 30-mA-Schutz",
+          "details": "Steckdosenstromkreise bis 32 A benötigen eine Fehlerstrom-Schutzeinrichtung mit höchstens 30 mA (DIN VDE 0100-410, 411.3.3).",
+          "remediation": "Schalten Sie diesen Stromkreisen einen RCD oder FI/LS mit höchstens 30 mA vor."
+        },
+        "lighting-rcd": {
+          "message": "Beleuchtungsstromkreise ohne 30-mA-Schutz",
+          "details": "Beleuchtungsstromkreise in Wohnungen benötigen eine Fehlerstrom-Schutzeinrichtung mit höchstens 30 mA (DIN VDE 0100-410, 411.3.4).",
+          "remediation": "Schalten Sie diesen Stromkreisen einen RCD oder FI/LS mit höchstens 30 mA vor."
+        },
+        "surge-protection": {
+          "message": "Kein Überspannungsschutz gefunden",
+          "details": "Neue und wesentlich erneuerte Anlagen benötigen in der Regel Überspannungsschutz (DIN VDE 0100-443). Prüfen Sie, ob das hier gilt.",
+          "remediation": "Ergänzen Sie ein Überspannungsschutzgerät im Hauptverteiler oder in der Zuleitung."
+        },
+        "rcd-type-ac": {
+          "message": "Fehlerstrom-Schutzeinrichtung Typ AC",
+          "details": "Typ AC ist in Deutschland nicht zulässig (DIN VDE 0100-530, 531.3.3).",
+          "remediation": "Verwenden Sie Typ A, F oder B."
+        },
+        "minimum-section": {
+          "message": "Leitungsquerschnitt unter 1,5 mm²",
+          "details": "Fest verlegte Kupferleitungen für Kraft und Licht brauchen mindestens 1,5 mm² (DIN VDE 0100-520).",
+          "remediation": "Verwenden Sie mindestens 1,5 mm²."
+        },
+        "ev-residual-protection": {
+          "message": "Ladepunkt ohne Schutz gegen Gleichfehlerströme",
+          "details": "Ein Ladepunkt braucht eine eigene Fehlerstrom-Schutzeinrichtung, mindestens Typ A mit 30 mA, mit DC-Fehlerstromerkennung oder Typ B (DIN VDE 0100-722).",
+          "remediation": "Verwenden Sie Typ B oder Typ A mit DC-Erkennung in der Ladestation."
+        },
+        "ev-dedicated-circuit": {
+          "message": "Ladepunkt teilt sich den Stromkreis",
+          "details": "Jeder Ladepunkt braucht einen eigenen Stromkreis (DIN VDE 0100-722).",
+          "remediation": "Verlegen Sie die anderen Verbraucher in einen anderen Stromkreis."
         }
       }
     },
@@ -3032,7 +3158,18 @@
       "AREI": {
         "code": "AREI",
         "title": "Allgemeine Vorschriften für Elektroinstallationen"
+      },
+      "VDE": {
+        "code": "DIN VDE",
+        "title": "Deutsche Elektronormen"
       }
+    },
+    "basicChecksOnly": "Nur Basisprüfungen: Schutzeinrichtungen, Mindestquerschnitt und Ladepunkte. Keine Prüfung nach DIN VDE.",
+    "titleGermany": "DIN VDE Validierung",
+    "infos": "Info(s)",
+    "labels": {
+      "unnamedCircuit": "[Stromkreis ohne Namen]",
+      "unnamedProtection": "[Schutzeinrichtung ohne Namen]"
     }
   },
   "placement": {
@@ -3052,6 +3189,10 @@
   },
   "export": {
     "notForInspection": "Nicht für die Prüfung",
+    "sitplanSheetPage": "{{sheet}} → S. {{page}}",
+    "sitplanPageOnly": "S. {{page}}",
+    "sitplanPanelLine": "Verteiler: {{name}}",
+    "sitplanBuilding": "Gebäude {{n}}",
     "dialog": {
       "title": "Export nach PDF",
       "selectCanvases": "Leinwand zum Exportieren auswählen",
@@ -3062,7 +3203,9 @@
       "sitplan": "Lageplan (Grundriss)",
       "sitplanShort": "Lageplan",
       "mergePlanPages": "Pläne pro Etage zusammenführen",
+      "mergePlanPagesPerBuilding": "Verteiler pro Gebäude zusammenführen",
       "mergePlanPagesWarning": "Doppelte Etiketten gefunden; Zusammengeführte Seiten können verwirrend sein.",
+      "splitLargePlans": "Große Pläne aufteilen",
       "options": "Optionen",
       "theme": "Thema",
       "themeLight": "Licht",
@@ -3072,6 +3215,7 @@
       "pagesForPanel": "{{count}} Seiten für Verteiler",
       "pagesForSitplan": "{{count}} Lageplanseiten",
       "totalPages": "Gesamt: {{count}} Seiten",
+      "symbolsSmall": "{{board}}: Symbole {{size}} mm",
       "total": "Gesamt",
       "editablePremiumTooltip": "Schalten Sie dieses Projekt frei oder aktualisieren Sie auf Premium, um bearbeitbare Projektdaten einzubetten.",
       "installDates": "Installationsdaten aufzeichnen",
@@ -3264,7 +3408,8 @@
     "deleteConfirmMessage": "Sind Sie sicher, dass Sie {{name}} löschen möchten? Platzierungen auf dieser Etage werden auf eine andere Etage verlegt. Dies kann nicht rückgängig gemacht werden.",
     "cannotDeleteLast": "Mindestens eine Etage muss bestehen bleiben.",
     "referenceOverlayShow": "Zeigen Sie diese Etage leicht als Referenz an, während Sie auf einer anderen Etage zeichnen",
-    "referenceOverlayHide": "Referenz für diese Etage ausblenden"
+    "referenceOverlayHide": "Referenz für diese Etage ausblenden",
+    "reorder": "Etage verschieben"
   },
   "hiddenItemsDialog": {
     "description": "Wählen Sie ein oder mehrere Elemente aus, die erneut im Plan angezeigt werden sollen.",
@@ -3386,7 +3531,10 @@
     "lengthFromPlan": "Schätzung nach Plan",
     "calibratePlan": "Legen Sie den Planmaßstab fest, um Längen zu schätzen",
     "lengthEstimateStale": "Plan geändert. Überprüfen Sie diese Länge.",
-    "useLengthEstimate": "Verwenden ≈ {{value}} m"
+    "useLengthEstimate": "Verwenden ≈ {{value}} m",
+    "hideDomainChangeLabel": "Etikett für Domänenwechsel ausblenden",
+    "showDomainChangeLabel": "Etikett für Domänenwechsel anzeigen",
+    "showLabel": "Kabeletikett anzeigen"
   },
   "plan": {
     "doorProperties": "Tür",
@@ -3421,7 +3569,8 @@
     "labelPlaceholder": "Name (gleicher Name = gleicher Verteiler im Lageplan)",
     "pickExisting": "Vorhandenes auswählen…",
     "noExisting": "Keine vorhandenen Namen",
-    "labelHelp": "Gleicher Name auf mehreren Symbolen = ein Verteiler im Lageplan. Ändern Sie den Namen, um einen zweiten Verteiler hinzuzufügen."
+    "labelHelp": "Gleicher Name auf mehreren Symbolen = ein Verteiler im Lageplan. Ändern Sie den Namen, um einen zweiten Verteiler hinzuzufügen.",
+    "unlink": "Diesen Verteilerkasten lösen, um ihm einen eigenen Verteiler im Situationsplan zu geben."
   },
   "ground": {
     "trunkDevice": "Geräteerdungskabel"
@@ -3929,6 +4078,17 @@
     "downloadPdf": "Als PDF herunterladen"
   },
   "junctionEditor": {
+    "coreRoles": "Aderfunktionen",
+    "coreOutput": "Ausgang",
+    "coreRole": {
+      "ctrl": "Steuerader",
+      "Lsw": "Geschaltet",
+      "N": "Neutralleiter",
+      "L1": "Außenleiter L1",
+      "L2": "Außenleiter L2",
+      "L3": "Außenleiter L3",
+      "spare": "Reserve"
+    },
     "openEditor": "Editor öffnen",
     "panelTitle": "Verbindungseditor",
     "cables": "Kabel",
@@ -4238,7 +4398,146 @@
     "unavailable": "Dieser Schaltschrank ist nicht verfügbar.",
     "createFailed": "Das Projekt konnte nicht erstellt werden.",
     "previewTitle": "Vorschau des Schaltschranks",
+    "previewLoading": "Vorschau wird geladen",
+    "previewFailed": "Vorschau konnte nicht geöffnet werden",
     "intro": "Sie haben diesen Schaltschrank bei <partner>{{partner}}</partner> gekauft.",
     "introBody": "Erstellen Sie mit <condui>Condui</condui> kostenlos das Einlinienschema Ihres Hauses: Der verdrahtete Schaltschrank ist schon eingezeichnet, Sie starten also nicht bei null."
+  },
+  "help": {
+    "button": "Hilfe",
+    "searchAliases": "Hilfe Anleitung Video Dokumentation",
+    "title": "Hilfe",
+    "pick": "Klick, wo du nicht weiterkommst",
+    "pickAgain": "Etwas anderes wählen",
+    "pickingStatus": "Hilfemodus: klick, wo du nicht weiterkommst",
+    "propertiesOf": "Eigenschaften: {{name}}",
+    "aboutSymbol": "Über dieses Symbol: {{name}}",
+    "back": "Zurück",
+    "with": "Hilfe zu: {{topic}}",
+    "watchVideo": "Video ansehen",
+    "rules": "Vorschriften (AREI)",
+    "topics": {
+      "librarySymbol": "Symbol aus der Bibliothek",
+      "versions": "Versionen",
+      "sharing": "Teilen und QR",
+      "storage": "Lokale und Cloud-Projekte",
+      "importFiles": "Importieren",
+      "settings": "Einstellungen und Tastenkürzel",
+      "undo": "Rückgängig und Wiederholen",
+      "canvases": "Ansichten und Zoom",
+      "planWiring": "Verdrahtung im Plan",
+      "planImage": "Planbild und Maßstab",
+      "floors": "Stockwerke",
+      "labelMode": "Beschriftungsmodus",
+      "panelArrange": "Verteiler anordnen",
+      "rewire": "Neu verdrahten",
+      "installDates": "Installationsdaten",
+      "naming": "Automatische Benennung",
+      "domotica": "Hausautomation",
+      "projectDetails": "Projektdaten",
+      "installationDetails": "Anlagendaten",
+      "cables": "Kabel und Leitungen",
+      "wallProperties": "Wände, Türen und Treppen",
+      "supplyAssembly": "Einspeisebaugruppe",
+      "supplyDevice": "Bauteil der Einspeisung",
+      "board": "Verteiler",
+      "protection": "Schutzeinrichtung",
+      "point": "Steckdose, Leuchte oder Gerät",
+      "wireDevice": "Gerät in einem Stromkreis",
+      "menu": "Obere Leiste und Export",
+      "library": "Symbolbibliothek",
+      "properties": "Eigenschaften",
+      "oneWire": "Übersichtsschaltplan",
+      "plan": "Installationsplan",
+      "panel": "Verteileraufbau",
+      "documents": "Dokumente",
+      "validation": "Warnungen und Prüfungen",
+      "tally": "Materialliste",
+      "comments": "Kommentare",
+      "quickPlacer": "Schnellplatzierung",
+      "importPlan": "Grundriss importieren",
+      "drawPlan": "Grundriss zeichnen",
+      "labels": "Beschriftungen",
+      "exportPdf": "Als PDF exportieren",
+      "validationIssue": "Validierungsmeldung"
+    },
+    "arei": {
+      "symbols": "Alle Symbole erklärt",
+      "protection": "Schutzeinrichtungen",
+      "wiring": "Kabel und Verdrahtung",
+      "supply": "Solar, Batterien und Ladestationen",
+      "issues": "Häufige Vorschriften erklärt"
+    },
+    "docs": {
+      "labelMode": "Beschriftungsmodus",
+      "sharing": "Teilen und QR",
+      "storage": "Lokal oder Cloud",
+      "importFiles": "Formate importieren",
+      "createProject": "Projekt erstellen",
+      "domotica": "Hausautomation und Adressen",
+      "library": "Symbolbibliothek",
+      "placeSymbols": "Symbole platzieren",
+      "quickPlacer": "QuickPlacer",
+      "oneWire": "Stromlaufplan",
+      "firstOneWire": "Erster Stromkreis",
+      "advancedOneWire": "Erweiterter Stromlaufplan",
+      "autoLabel": "Automatische Beschriftung",
+      "supplyFrame": "Versorgungsrahmen",
+      "backupSupplies": "Backup und Off-Grid",
+      "plan": "Lageplan",
+      "importPlan": "Grundriss importieren",
+      "drawPlan": "Zeichnungsplan",
+      "drawMode": "Zeichenmodus",
+      "floors": "Etagen verwalten",
+      "panel": "Verteileransicht",
+      "rewireCabinet": "Verteiler neu verdrahten",
+      "labelStrips": "Verteilerbeschriftungen exportieren",
+      "documents": "Dokumentansicht",
+      "properties": "Eigenschaften",
+      "validation": "Validierung",
+      "tally": "Materialliste",
+      "comments": "Kommentare",
+      "pdfExport": "PDF exportieren",
+      "versions": "Versionen",
+      "shortcuts": "Einstellungen und Tastenkombinationen",
+      "installDates": "Installationsdatum"
+    },
+    "welcome": "Willkommen bei Condui",
+    "documentation": "Dokumentation",
+    "videoTutorials": "Video-Tutorials",
+    "contactSupport": "Support kontaktieren",
+    "videos": {
+      "firstProject": "Dein erstes Projekt",
+      "oneWire": "Stromkreise und Abzweige zeichnen",
+      "placeSymbols": "Symbole im Plan platzieren",
+      "supply": "Solar, Batterie und Notstrom",
+      "importPlan": "Einen Grundriss importieren",
+      "drawPlan": "Einen Grundriss zeichnen",
+      "panel": "Einen Verteiler neu verdrahten",
+      "labels": "Verteilerbeschriftungen erstellen",
+      "ipad": "Auf dem iPad zeichnen",
+      "offline": "Condui offline auf dem iPad nutzen"
+    },
+    "aboutRule": "Die zugehörige Vorschrift"
+  },
+  "actions": {
+    "undo": "Rückgängig",
+    "redo": "Wiederholen"
+  },
+  "notes": {
+    "formatting": "Textformatierung",
+    "formattingHint": "Text markieren und Formatierungsschaltflächen verwenden",
+    "notFound": "Notiz nicht gefunden"
+  },
+  "errors": {
+    "boundary": {
+      "title": "Etwas ist schiefgelaufen",
+      "reported": "Der Fehler wurde automatisch gemeldet. Sie können die App neu laden, um fortzufahren.",
+      "reload": "Sie können die App neu laden, um fortzufahren.",
+      "reference": "Referenz: {{id}}",
+      "referenceTitle": "Fehlerreferenz",
+      "reloadButton": "App neu laden",
+      "communityMessage": "Laden Sie die App neu, um fortzufahren. Fehlerdetails finden Sie in der Konsole Ihres Browsers."
+    }
   }
 }

@@ -6,13 +6,15 @@
  */
 import type { Branch, Circuit } from '@/types/schema'
 import {
-  isCircuitColumnEligible, CIRCUIT_COLUMN_MAX_ROWS, oneWireColumnsEnabled, getBranchStem, circuitHasRootStems,
+  isCircuitColumnEligible, CIRCUIT_COLUMN_MAX_ROWS, oneWireColumnsEnabled, getBranchStem, circuitHasRootStems, splitRowsByWeight,
   type CircuitColumnPlanOptions,
 } from './circuitColumns'
 
 export { getBranchStem, circuitHasRootStems }
 import { hasOneWireForks } from '@/lib/eendraad/oneWireForkProject'
-import { hasOnlyRiserCompatibleTrunkDevices } from '@/lib/eendraad/oneWireRiserDevices'
+import { getDomoticaExtraRows } from './domoticaExtraRows'
+import { hasOnlyRiserModelDevices } from '@/lib/eendraad/oneWireRiserDevices'
+import { getTrunkDevicePosition, getTrunkDeviceStem } from '@/lib/eendraad/trunkDeviceStems'
 
 export type CircuitRunKind = 'riser' | 'auto'
 
@@ -39,8 +41,14 @@ export interface CircuitRunPlan {
   stems: number[]
 }
 
+/** First root index of a stem an automatic cut may start at: after its last device between rows (1 without any). */
+export function getStemMinCut(circuit: Pick<Circuit, 'trunkDevices'>, stem: number): number {
+  return Math.max(1, ...(circuit.trunkDevices ?? []).filter((device) => getTrunkDeviceStem(device) === stem).map((device) => getTrunkDevicePosition(device) + 1))
+}
+
 /** Root branches with their subtree row counts, stably sorted by stem. */
-export function listRootSubtrees(circuit: Pick<Circuit, 'branches'>): Array<{ id: string; stem: number; rows: number }> {
+export function listRootSubtrees(circuit: Pick<Circuit, 'branches' | 'endpoints'>): Array<{ id: string; stem: number; rows: number; module: boolean }> {
+  const byEndpoint = new Map(circuit.endpoints.map((endpoint) => [endpoint.id, endpoint]))
   const branches = (circuit.branches ?? []).filter((branch) => !branch.dcBusId)
   const owner = new Map(branches.flatMap((branch) => branch.endpointIds.map((id) => [id, branch.id] as const)))
   const byId = new Map(branches.map((branch) => [branch.id, branch]))
@@ -55,42 +63,38 @@ export function listRootSubtrees(circuit: Pick<Circuit, 'branches'>): Array<{ id
     return cursor && !cursor.forkFrom ? cursor.id : null
   }
   const rows = new Map<string, number>()
+  const modules = new Set<string>()
   for (const branch of branches) {
     const root = rootOf(branch)
-    if (root) rows.set(root, (rows.get(root) ?? 0) + 1)
+    if (!root) continue
+    const endpoints = branch.endpointIds.flatMap((id) => byEndpoint.get(id) ?? [])
+    // A domotica module counts one row per output, as it is drawn.
+    rows.set(root, (rows.get(root) ?? 0) + 1 + getDomoticaExtraRows(endpoints))
+    if (endpoints.some((endpoint) => endpoint.symbol === 'domotica')) modules.add(root)
   }
   return branches.filter((branch) => !branch.forkFrom)
-    .map((branch, index) => ({ id: branch.id, stem: getBranchStem(branch), rows: rows.get(branch.id) ?? 1, index }))
+    .map((branch, index) => ({ id: branch.id, stem: getBranchStem(branch), rows: rows.get(branch.id) ?? 1, module: modules.has(branch.id), index }))
     .sort((a, b) => a.stem - b.stem || a.index - b.index)
-    .map(({ id, stem, rows: count }) => ({ id, stem, rows: count }))
+    .map(({ id, stem, rows: count, module }) => ({ id, stem, rows: count, module }))
 }
 
-/** Start index (into one stem's roots) of every automatic run: balanced by drawn rows, cut only between roots. */
-export function splitStemRoots(rows: readonly number[]): number[] {
+/**
+ * Start index (into one stem's roots) of every automatic run: balanced by drawn rows, cut only between roots. No cut
+ * is made before root `minCut`: trunk devices between rows stay on the first run's own vertical, so a stem never
+ * splits at or above a device (`getStemMinCut`).
+ */
+export function splitStemRoots(rows: readonly number[], minCut = 1, withModule = false): number[] {
   const total = rows.reduce((sum, count) => sum + count, 0)
-  if (total <= CIRCUIT_COLUMN_MAX_ROWS) return [0]
-  const columns = Math.ceil(total / CIRCUIT_COLUMN_MAX_ROWS)
-  const base = Math.floor(total / columns)
-  const extra = total % columns
-  const boundaries = [0]
-  for (const count of rows) boundaries.push(boundaries.at(-1)! + count)
-  const starts = [0]
-  for (let column = 1; column < columns; column++) {
-    const ideal = column * base + Math.min(column, extra)
-    let best = starts.at(-1)! + 1
-    for (let index = best; index < rows.length; index++) {
-      if (Math.abs(boundaries[index]! - ideal) < Math.abs(boundaries[best]! - ideal)) best = index
-    }
-    if (best < rows.length && best > starts.at(-1)!) starts.push(best)
-  }
-  return starts
+  // Modules fold from the limit on (two 8-output modules); plain rows only above it.
+  if (total < CIRCUIT_COLUMN_MAX_ROWS + (withModule ? 0 : 1)) return [0]
+  return splitRowsByWeight(rows, Math.max(withModule ? 2 : 1, Math.ceil(total / CIRCUIT_COLUMN_MAX_ROWS)), minCut)
 }
 
 export function isCircuitRunEligible(circuit: Circuit, options: CircuitColumnPlanOptions = {}): boolean {
   if (!oneWireColumnsEnabled()) return false
   if (!isCircuitColumnEligible(circuit, options)) return false
-  // Manual risers split above the devices of the shared part; devices between rows cannot be drawn with them.
-  return !circuitHasRootStems(circuit) || hasOnlyRiserCompatibleTrunkDevices(circuit)
+  // Manual risers split above the devices of the shared part; devices between rows stay on the trunk's own stack.
+  return !circuitHasRootStems(circuit) || hasOnlyRiserModelDevices(circuit)
 }
 
 /** Circuits whose rows come from the fork layout: with legs or empty rows, or with manual risers that can be drawn. */
@@ -109,7 +113,7 @@ export function planCircuitRuns(circuit: Circuit, options: CircuitColumnPlanOpti
   for (const stem of stems) {
     const first = roots.findIndex((root) => root.stem === stem)
     const group = roots.filter((root) => root.stem === stem)
-    const starts = splitStemRoots(group.map((root) => root.rows))
+    const starts = splitStemRoots(group.map((root) => root.rows), getStemMinCut(circuit, stem), group.some((root) => root.module))
     starts.forEach((start, index) => {
       const end = starts[index + 1] ?? group.length
       const rowCount = group.slice(start, end).reduce((sum, root) => sum + root.rows, 0)

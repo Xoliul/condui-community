@@ -225,7 +225,8 @@ function SupplyWireRouteIndicators({
   }
 
   return (
-    <Group x={groupX} y={groupY} name="export-strip-label" listening={false}>
+    /* Domotica markers are plain shapes that stay in the exported scene; the PDF overlay only redraws text. */
+    <Group x={groupX} y={groupY} name={wireSegment.domoticaOutputGroup === undefined ? 'export-strip-label' : undefined} listening={false}>
       {wireSegment.inTube ? (
         <Circle x={tubeX} y={tubeY} radius={3} stroke={color} strokeWidth={1} listening={false} />
       ) : null}
@@ -573,11 +574,11 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
     (!isBusBarProtectionStub || wireSegment.showWireLabelOnBusStub) && isWireLabelVisible
   )
   const showSupplyRouteIndicators =
-    isSupplyDecorationSegment &&
+    (isSupplyDecorationSegment || wireSegment.domoticaOutputGroup !== undefined) &&
     ownsStableSupplyDecoration &&
     isRouteIndicatorVisibleForSegment(wireSegment)
   const showVerticalRouteIndicators =
-    !isSupplyDecorationSegment && isRouteIndicatorVisibleForSegment(wireSegment)
+    !isSupplyDecorationSegment && wireSegment.domoticaOutputGroup === undefined && isRouteIndicatorVisibleForSegment(wireSegment)
   const secondaryBusReferenceLabel = wireSegment.secondaryBusReferenceLabel?.trim()
   const secondaryBusReferenceFontSize = 8
   const secondaryBusReferenceTextWidth = secondaryBusReferenceLabel

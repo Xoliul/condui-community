@@ -1,5 +1,6 @@
 import { useEendraadSelectionBounds } from './eendraad/useEendraadSelectionBounds'
-import { isSupplyDiagramId, normalizeBusFeedSupplyFrameDrop } from '@/lib/layout/supplyFrameRole'
+import { normalizeBusFeedSupplyDrop } from '@/lib/layout/supplyFrameRole'
+import { isSupplyDrawingDiagram } from '@/lib/layout/supplyFrameDetachment'
 import { useEendraadViewportNavigation } from './eendraad/useEendraadViewportNavigation'
 import { useEendraadElementDrag } from './eendraad/useEendraadElementDrag'
 import { useEendraadSceneArtwork } from './eendraad/useEendraadSceneArtwork'
@@ -7,7 +8,7 @@ import { getSupplySeparatorsForDiagram } from '@/lib/layout/supplySeparatorScene
 import { useEendraadInstallDateTool } from './eendraad/useEendraadInstallDateTool'
 import { useEendraadContextMenu } from './eendraad/useEendraadContextMenu'
 
-import { DescribedCheckbox } from '@/components/common/DescribedCheckbox'
+import { ToggleOption } from '@/components/common/ToggleOption'
 import { resolveLiveProtectionBusPreview } from '@/lib/layout/liveProtectionBusPreview'
 
 import { useCanvasWindow } from '@/components/viewport/ViewportContext'
@@ -36,6 +37,9 @@ import type Konva from 'konva'
 import { useTranslation } from 'react-i18next'
 import {
   CalendarDays,
+  Contrast,
+  EyeOff,
+  SlidersHorizontal,
   CornerDownLeft,
   RotateCcw,
   Trash2,
@@ -86,7 +90,7 @@ import { canCreateSupplyTopologyFromDrop } from '@/lib/supplyTopologyFeature'
 import {
   findSameSymbolAddMoreLayoutTargets,
   incrementSameSymbolAddMoreTarget,
-  isConflictingOnSymbolDrop,
+
   positionHitsMultiplierBadge,
   endpointMergeSettingsMatchEndpoints,
   type SameSymbolAddMoreTarget,
@@ -123,6 +127,7 @@ import {
 } from '@/lib/layout/findDropTarget'
 
 import { createFindElementsInRectangleHandler } from '@/handlers/eendraad'
+import { useCanvasSelectAll } from './useCanvasSelectAll'
 import { canDropSymbolOnEmptyCanvas } from '@/lib/eendraad/dropBehaviors'
 import { isSupplyDropTarget } from '@/lib/eendraad/supplyDropTargets'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
@@ -187,10 +192,15 @@ interface EendraadCanvasProps {
     startClientX: number
   ) => void
   capabilities?: EditorCapabilities
+  hideCanvasMaximize?: boolean
 }
 
 
-function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanvasProps = {}) {
+function EendraadCanvasInner({
+  onMultiFingerSwipe,
+  capabilities,
+  hideCanvasMaximize = false,
+}: EendraadCanvasProps = {}) {
   const isActiveViewport = useIsActiveViewport()
   const window = useCanvasWindow()
   const viewportUI = useViewportUIApi()
@@ -397,6 +407,7 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
 
   const setEendraadClipboard = useCanvasUIStore((s) => s.setEendraadClipboard)
   const libraryDragSymbol = useCanvasUIStore((s) => s.libraryDragSymbol)
+  const armedLibrarySymbol = useCanvasUIStore((s) => s.armedLibrarySymbol)
 
   // Register canvas for export
   const registerEendraad = useCanvasRegistryStore((s) => s.registerEendraad)
@@ -586,6 +597,9 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
     {
       resolveBranchDrop,
       clearBranchDrop,
+      drawsSupply: (target) =>
+        !!currentProject &&
+        isSupplyDrawingDiagram(currentProject, target.panelId, target.diagramId),
       draggingProtectionIdRef,
       getProtectionById: (id) => getProtectionById(id),
       movingPanelAttachmentIdRef,
@@ -633,7 +647,7 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
   // hovered target. Relocation may clear dragPreview while the pointer is
   // between wires, but the legal drop-zone hints should remain visible.
   const activePlacementSymbol =
-    dragPreview?.symbolData ?? internalDragPlacement?.symbol ?? libraryDragSymbol
+    dragPreview?.symbolData ?? internalDragPlacement?.symbol ?? libraryDragSymbol ?? armedLibrarySymbol
   const activePlacementSymbolId = activePlacementSymbol?.id
   const useBranchInteraction = !dragRenderElementId ||
     (dragRenderMode !== 'duplicate' && !!getEndpointById(dragRenderElementId) &&
@@ -992,6 +1006,11 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
       createFindElementsInRectangleHandler(layoutTree)(rect),
     [layoutTree]
   )
+  useCanvasSelectAll(
+    'eendraad',
+    handleFindElementsInRectangle,
+    (nextSelection) => setSelection(nextSelection)
+  )
 
   const handleDrop = useCallback(
     async (position: Point, symbolData: unknown, _meta?: CanvasDropMeta) => {
@@ -1038,32 +1057,6 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
             }
       )
 
-      // A Domotica child's central hit zone means replace. If the incoming
-      // symbol belongs to the same device family but has different settings,
-      // refuse the drop instead of silently replacing the configured child.
-      // A same-symbol add-more target takes precedence: it keeps the child.
-      if (
-        !directSameSymbolTarget &&
-        rawTarget.domoticaChildDropIntent === 'replace' &&
-        rawTarget.endpointId
-      ) {
-        let existingEndpoint: Endpoint | undefined
-        const findEndpoint = (node: LayoutNode) => {
-          if (node.type === 'endpoint' && node.domainId === rawTarget.endpointId) {
-            existingEndpoint = node.domainRef as Endpoint | undefined
-            return
-          }
-          for (const child of node.children) {
-            findEndpoint(child)
-            if (existingEndpoint) return
-          }
-        }
-        layoutTree.panels.forEach(findEndpoint)
-        if (existingEndpoint && isConflictingOnSymbolDrop(symbol.id, existingEndpoint, symbol.searchPreset)) {
-          logger.info(`[drop-diag] Conflicting configured endpoint drop blocked for symbol=${symbol.id}`)
-          return
-        }
-      }
 
       const sameSymbolEndpoint = directSameSymbolTarget?.target.endpoint
       const sameSymbolTrunkDevice = directSameSymbolTarget?.target.trunkDevice
@@ -1103,7 +1096,10 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
       }
 
       // Augment drop target with wire-domain information from the actual wire segments under the cursor.
-      let dropTarget = normalizeBusFeedSupplyFrameDrop(rawTarget, symbol)
+      const onSupplyDrawing =
+        !!symbol.busFeedKind &&
+        isSupplyDrawingDiagram(currentProject, rawTarget.panelId, rawTarget.diagramId)
+      let dropTarget = normalizeBusFeedSupplyDrop(rawTarget, symbol, onSupplyDrawing)
       if (
         rawTarget.type === 'circuit' &&
         rawTarget.circuitId &&
@@ -1146,8 +1142,7 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
       if (symbol.busFeedKind) {
         const panel = dropTarget.panelId ? getPanelById(dropTarget.panelId) : undefined
         if (!panel) return
-        const isSupplyFrameDrop = isSupplyDiagramId(dropTarget.diagramId)
-        if (isSupplyFrameDrop) {
+        if (onSupplyDrawing) {
           const didEnableSplit = panel.busSections?.length
             ? true
             : !!(runProjectCommand('properties.edit', {
@@ -1865,6 +1860,7 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
           onPanChange={handlePanChange}
           onFitToView={handleFitToView}
           canvasType="eendraad"
+          hideMaximize={hideCanvasMaximize}
         />
 
         <CanvasFloatingControlRail
@@ -1878,7 +1874,7 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
           {canUseInstallDates ? (
             <FloatingControl
               icon={<CalendarDays className="h-5 w-5" />}
-              label={t('installDates.tool', 'Install date')}
+              label={t('installDates.tool', 'Install date')} helpTopic="installDates"
               tooltipDescription={t(
                 'installDates.toolDescription',
                 'Mark selected one-wire items by year'
@@ -2096,128 +2092,106 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
                   <span className="text-[11px] opacity-80">B</span>
                 </span>
               }
-              label={t('canvas.eendraadNaming.menuTitle')}
+              label={t('canvas.eendraadNaming.menuTitle')} helpTopic="naming"
               triggerTestId="eendraad-naming-menu"
               variant="menu"
               side="right"
               open={openEendraadMenu === 'naming'}
               onOpenChange={(next) => setOpenEendraadMenu(next ? 'naming' : null)}
             >
-              <div className="rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg p-3 min-w-[260px] space-y-3 text-xs">
+              <div className="w-[260px] max-w-full space-y-3 rounded-md border border-gray-200 bg-white p-3 text-xs shadow-lg dark:border-gray-700 dark:bg-gray-800">
                 <div
                   data-testid="eendraad-auto-label-setting"
-                  className={`flex items-center gap-2 rounded-md p-1 text-gray-700 transition-all duration-1000 dark:text-gray-200 ${
+                  className={`flex items-center gap-1.5 rounded-md p-1 transition-all duration-1000 ${
                     namingGuidanceHighlighted
                       ? 'bg-sky-100 ring-2 ring-sky-500 dark:bg-sky-950/60'
                       : 'ring-2 ring-transparent'
                   }`}
                 >
-                  <DescribedCheckbox
-                    label={t('canvas.eendraadNaming.automaticNaming')}
-                    description={t('canvas.eendraadNaming.automaticNamingDescription')}
-                    checked={eendraadAutoNaming}
-                    onChange={(e) => handleEendraadAutomaticNamingChange(e.target.checked)}
-                    className="flex min-w-0 flex-1 items-start gap-2"
-                    inputClassName="mt-0.5 shrink-0 rounded border-gray-400"
-                    labelClassName="font-medium block"
-                    descriptionClassName="block text-[11px] leading-snug text-gray-500 dark:text-gray-400 mt-0.5"
-                  />
-                  <span
-                    className="shrink-0"
+                  <div className="min-w-0 flex-1">
+                    <ToggleOption
+                      icon={AutoLabelGlyph}
+                      label={t('canvas.eendraadNaming.automaticNaming')}
+                      title={t('canvas.eendraadNaming.automaticNamingDescription')}
+                      checked={eendraadAutoNaming}
+                      onChange={handleEendraadAutomaticNamingChange}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t('canvas.eendraadNaming.resetAllLabels', 'Reset all labels')}
                     title={t(
                       'canvas.eendraadNaming.resetAllTooltip',
                       'Remove every custom label and return all circuits to automatic naming.'
                     )}
+                    disabled={!eendraadAutoNaming || !hasCustomEendraadLabels}
+                    onClick={handleResetAllEendraadLabels}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 disabled:cursor-not-allowed disabled:opacity-45 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
                   >
-                    <button
-                      type="button"
-                      aria-label={t('canvas.eendraadNaming.resetAllLabels', 'Reset all labels')}
-                      disabled={!eendraadAutoNaming || !hasCustomEendraadLabels}
-                      onClick={handleResetAllEendraadLabels}
-                      className="flex h-9 w-9 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-                    </button>
-                  </span>
+                    <RotateCcw className="h-4 w-4" aria-hidden />
+                  </button>
                 </div>
-                <div className="space-y-1.5 text-gray-700 dark:text-gray-200">
-                  <label htmlFor="eendraad-label-style" className="block font-medium">
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="eendraad-label-style" className="sr-only">
                     {t('canvas.eendraadNaming.scheme.style', 'Style')}
                   </label>
-                  <LabelStyleSelect
-                    id="eendraad-label-style"
-                    scheme={eendraadLabelScheme}
-                    savedStyles={savedLabelStyles}
-                    panelPartAvailable={advancedPanelLabels}
-                    onChange={(scheme) =>
-                      applyLabelScheme(
-                        scheme,
-                        advancedPanelLabels && labelSchemeUsesPanelPart(scheme) ? true : undefined
-                      )
-                    }
-                  />
+                  <div className="min-w-0 flex-1">
+                    <LabelStyleSelect
+                      id="eendraad-label-style"
+                      scheme={eendraadLabelScheme}
+                      savedStyles={savedLabelStyles}
+                      panelPartAvailable={advancedPanelLabels}
+                      onChange={(scheme) =>
+                        applyLabelScheme(
+                          scheme,
+                          advancedPanelLabels && labelSchemeUsesPanelPart(scheme) ? true : undefined
+                        )
+                      }
+                    />
+                  </div>
                   <button
                     type="button"
                     data-testid="eendraad-label-scheme-customize"
+                    aria-label={t('canvas.eendraadNaming.scheme.customize', 'Customize…')}
+                    title={t('canvas.eendraadNaming.scheme.customize', 'Customize…')}
                     onClick={() => {
                       setOpenEendraadMenu(null)
                       openLabelSchemeDialog(t)
                     }}
-                    className="text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-gray-300 text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
                   >
-                    {t('canvas.eendraadNaming.scheme.customize', 'Customize…')}
+                    <SlidersHorizontal className="h-4 w-4" aria-hidden />
                   </button>
                 </div>
-                <DescribedCheckbox
+                <ToggleOption
+                  icon={EyeOff}
                   label={t('canvas.eendraadNaming.hideFeederLetters')}
-                  description={t('canvas.eendraadNaming.hideFeederLettersDescription')}
+                  title={t('canvas.eendraadNaming.hideFeederLettersDescription')}
                   checked={eendraadHideFeederLetters}
                   disabled={!eendraadAutoNaming}
-                  onChange={(e) => handleEendraadHideFeederLettersChange(e.target.checked)}
-                  className={`flex items-start gap-2 ${
-                    eendraadAutoNaming
-                      ? 'text-gray-700 dark:text-gray-200'
-                      : 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
-                  }`}
-                  inputClassName="rounded border-gray-400 mt-0.5 disabled:opacity-50"
-                  labelClassName="font-medium block"
-                  descriptionClassName="block text-[11px] leading-snug text-gray-500 dark:text-gray-400 mt-0.5"
+                  onChange={handleEendraadHideFeederLettersChange}
                 />
                 {canUseInstallDates ? (
-                  <>
-                    <div className="flex items-center gap-2 border-t border-gray-200 pt-3 text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                      <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-                      <span>{t('installDates.menuSection', 'Dates')}</span>
-                    </div>
-                    <DescribedCheckbox
+                  <div className="grid gap-1.5 border-t border-gray-200 pt-3 dark:border-gray-700">
+                    <ToggleOption
+                      icon={CalendarDays}
                       label={t('installDates.showLabelsOutsideMode', 'Date labels')}
-                      description={t('installDates.showLabelsOutsideModeDescription', 'Show outside date mode.')}
+                      title={t('installDates.showLabelsOutsideModeDescription', 'Show outside date mode.')}
                       checked={eendraadDateMarkingVisibility.installDatesVisible}
-                      onChange={(e) =>
-                        setEendraadDateMarkingVisibility({
-                          installDatesVisible: e.target.checked,
-                        })
+                      onChange={(installDatesVisible) =>
+                        setEendraadDateMarkingVisibility({ installDatesVisible })
                       }
-                      className="flex items-start gap-2 text-gray-700 dark:text-gray-200"
-                      inputClassName="rounded border-gray-400 mt-0.5"
-                      labelClassName="font-medium block"
-                      descriptionClassName="block text-[11px] leading-snug text-gray-500 dark:text-gray-400 mt-0.5"
                     />
-                    <DescribedCheckbox
+                    <ToggleOption
+                      icon={Contrast}
                       label={t('installDates.forceMonochrome', 'Monochrome')}
-                      description={t('installDates.forceMonochromeDescription', 'Use one neutral color.')}
+                      title={t('installDates.forceMonochromeDescription', 'Use one neutral color.')}
                       checked={eendraadDateMarkingVisibility.installDatesMonochrome}
-                      onChange={(e) =>
-                        setEendraadDateMarkingVisibility({
-                          installDatesMonochrome: e.target.checked,
-                        })
+                      onChange={(installDatesMonochrome) =>
+                        setEendraadDateMarkingVisibility({ installDatesMonochrome })
                       }
-                      className="flex items-start gap-2 text-gray-700 dark:text-gray-200"
-                      inputClassName="rounded border-gray-400 mt-0.5"
-                      labelClassName="font-medium block"
-                      descriptionClassName="block text-[11px] leading-snug text-gray-500 dark:text-gray-400 mt-0.5"
                     />
-                  </>
+                  </div>
                 ) : null}
               </div>
             </FloatingControl>
@@ -2230,11 +2204,26 @@ function EendraadCanvasInner({ onMultiFingerSwipe, capabilities }: EendraadCanva
 }
 
 
+/** The "A B" mark of the naming menu, reused as the auto-label toggle icon. */
+function AutoLabelGlyph({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`flex items-baseline justify-center gap-px font-bold leading-none tracking-tight tabular-nums ${className ?? ''}`}
+    >
+      <span className="text-[13px]">A</span>
+      <span className="text-[10px] opacity-80">B</span>
+    </span>
+  )
+}
+
 const EendraadCanvas = memo(
   EendraadCanvasInner,
   (prev: Readonly<EendraadCanvasProps>, next: Readonly<EendraadCanvasProps>) => {
     return (
-      prev.onMultiFingerSwipe === next.onMultiFingerSwipe && prev.capabilities === next.capabilities
+      prev.onMultiFingerSwipe === next.onMultiFingerSwipe &&
+      prev.capabilities === next.capabilities &&
+      prev.hideCanvasMaximize === next.hideCanvasMaximize
     )
   }
 )

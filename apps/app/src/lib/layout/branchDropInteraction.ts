@@ -9,10 +9,13 @@ import { getEndpointTypeFromSymbol } from '@/utils/symbolMapping'
 import type { SymbolMetadata } from '@/lib/symbols'
 import type { Point } from '@/types/ui'
 import { collectSavedForkDropTargets } from './savedForkDropTargets'
+import { collectDomoticaLegDropTargets } from './domoticaLegDropTargets'
 import { canEditOneWireForks } from '@/lib/eendraad/oneWireForkProject'
 import { isChangeoverSwitchEndpoint } from '@/lib/eendraad/circuitPointNumbering'
 import type { Circuit } from '@/types/schema'
-import { circuitAcceptsTrunkSwitch, isCircuitTrunkSwitchSymbol, isCircuitTrunkSwitchDropTarget } from '@/lib/eendraad/circuitTrunkSwitch'
+import { CIRCUIT_COLUMN_MAX_ROWS } from './circuitColumns'
+import { getRootRowsBeforeStem, getStemRootCount } from '@/lib/eendraad/trunkDeviceStems'
+import { circuitAcceptsTrunkSwitch, isCircuitTrunkDeviceSymbol, isCircuitTrunkSwitchSymbol, isCircuitTrunkSwitchDropTarget } from '@/lib/eendraad/circuitTrunkSwitch'
 import { isTerminalPanelFeederCircuit } from '@/lib/eendraad/panelSupplyLink'
 import {
   isDropAfterHorizontalDomotica,
@@ -20,8 +23,9 @@ import {
   isSupplyDropTargetForHorizontalDomotica,
 } from './horizontalDomoticaDropGuard'
 import { getSupplyTapSymbolKind } from '@/lib/supplyTaps/tapSymbols'
-import { getDrawnSupplyTapCircuitIds } from './supplyTapLayout'
+import { getBranchTargetCircuitIds } from './supplyTapLayout'
 import { collectNewRiserDropTargets } from './newRiserDropTargets'
+import { collectDomoticaNewRiserDropTargets } from './domoticaNewRiserDropTargets'
 import { resolveSupplyTapLane, type SupplyTapLane } from './supplyTapDropTargets'
 import { resolveNewLineDropZone, type DropZoneRect } from './newLineDropZone'
 
@@ -108,6 +112,16 @@ export function collectBranchDropTargets(
   // Taps above the supply wire: a protection, meter or load dropped in the band starts a tap.
   if (!movingEndpointIds.length && Number.isFinite(zoom) && zoom > 0 && getSupplyTapSymbolKind(symbol))
     result.supplyTapLanes = getSupplyTapLanes?.() ?? []
+  // A new domotica module may only start a new riser here; everything else goes through its drop-zone hints.
+  if (symbol.id === 'domotica' && allowForks && !movingEndpointIds.length && Number.isFinite(zoom) && zoom > 0) {
+    collectDomoticaNewRiserDropTargets(layout, tree, symbol, zoom, result)
+    return result
+  }
+  // A converter heads its own riser: it may only start a new one here (anywhere else it uses the ordinary drop-zone hints).
+  if ((symbol.id === 'inverter' || symbol.id === 'rectifier') && allowForks && !movingEndpointIds.length && Number.isFinite(zoom) && zoom > 0) {
+    collectNewRiserDropTargets(layout, zoom, [], result)
+    return result
+  }
   const type = getEndpointTypeFromSymbol(symbol)
   if (!type || !['socket', 'switch', 'light_point', 'fixed_appliance'].includes(type) ||
       isEnergyConversionEndpointSymbol(symbol.id) || isDcOnlyEndpointSymbol(symbol) || !Number.isFinite(zoom) || zoom <= 0) return result
@@ -117,7 +131,7 @@ export function collectBranchDropTargets(
   const trunkHitOptions = { trunkBranchSlotAt: (point: Point) => findBranchSlot(point, { includeBranchRows: false }) }
   for (const panel of layout.panels) {
     // A supply frame draws taps like ordinary board circuits; its other content keeps its own targets.
-    const tapCircuitIds = panel.frameRole === 'supply' ? getDrawnSupplyTapCircuitIds(panel) : null
+    const tapCircuitIds = getBranchTargetCircuitIds(panel)
     if (tapCircuitIds?.size === 0) continue
     const diagramId = getPanelDiagramId(panel)
     const positions = new Map(panel.elements.flatMap((element) =>
@@ -249,8 +263,8 @@ export function collectBranchDropTargets(
             slot.insertIndex >= start && slot.insertIndex <= start + selectedBranches.length) continue
         const id = getCircuitTrunkBranchSlotId(slot, diagramId)
         if (result.intents.some((intent) => intent.id === id)) continue
-        // A trunk switch controls the branches after it; past the last branch it controls nothing.
-        const trunkTarget = !moving.size && isCircuitTrunkSwitchSymbol(symbol.id) && slot.insertIndex < slot.branchCount
+        // A trunk device (switch, meter, strip, junction) feeds the rows after it; past the last row of its cable it feeds nothing.
+        const trunkTarget = !moving.size && (isCircuitTrunkSwitchSymbol(symbol.id) || isCircuitTrunkDeviceSymbol(symbol.id) && (slot.stem !== undefined || getStemRootCount(circuit, 0) <= CIRCUIT_COLUMN_MAX_ROWS)) && slot.insertIndex < (slot.stem === undefined ? slot.branchCount : getRootRowsBeforeStem(circuit, slot.stem) + getStemRootCount(circuit, slot.stem))
           ? findDropTarget(tree, { x: slot.trunkX, y: slot.slotY }, trunkHitOptions) : null
         const hasTrunkInsert = !!trunkTarget && isCircuitTrunkSwitchDropTarget(trunkTarget)
         if (hasTrunkInsert) result.intents.push({
@@ -269,6 +283,7 @@ export function collectBranchDropTargets(
   }
   if (allowForks) {
     collectSavedForkDropTargets(layout, symbol, zoom, movingEndpointIds, result)
+    if (!movingEndpointIds?.length && symbol.id !== 'domotica') collectDomoticaLegDropTargets(layout, symbol, result)
     collectNewRiserDropTargets(layout, zoom, movingEndpointIds, result)
   }
   // A horizontal domotica module is terminal: no insert, branch or fork zone exists after it.

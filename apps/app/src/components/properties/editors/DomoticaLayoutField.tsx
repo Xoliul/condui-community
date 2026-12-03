@@ -1,7 +1,7 @@
 import CustomDropdown from '@/components/common/CustomDropdown'
 import { DebouncedTextarea } from '@/components/forms'
 import { editProperties } from '@/handlers/properties/editProperties'
-import { getOpenProjectHorizontalSwitchBlock } from '@/lib/eendraad/horizontalDomoticaProject'
+import { getOpenProjectHorizontalSwitchBlock, isOpenProjectDomoticaLayoutLocked } from '@/lib/eendraad/horizontalDomoticaProject'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import type { Endpoint } from '@/types/schema'
 import { labelClass, selectClass } from '../shared/propertiesSharedUtils'
@@ -24,9 +24,13 @@ export function DomoticaLayoutField({
   if (endpoint.domoticaChildProps) return null
   const horizontal = isHorizontalDomotica(endpoint)
   const block = horizontal ? null : getOpenProjectHorizontalSwitchBlock(endpointId)
+  // Several modules on the circuit: the first one decided, the layout is fixed for all of them.
+  const locked = getOpenProjectHorizontalSwitchBlock(endpointId) === 'layout_locked' || (horizontal && isOpenProjectDomoticaLayoutLocked(endpointId))
   const reason =
-    block === 'has_nested_modules'
-      ? t('endpoints.domotica.layout_horizontal_blocked_nested', 'Contains modules')
+    block === 'layout_locked'
+      ? t('endpoints.domotica.layout_locked', 'Fixed: all modules of the circuit share one layout')
+      : block === 'has_nested_modules'
+      ? t('endpoints.domotica.layout_horizontal_blocked_nested_last', 'A module on an output must be last on its line')
       : block === 'dc_bus' || block === 'supply_assembly'
         ? t('endpoints.domotica.layout_horizontal_blocked_supply', 'Not on the supply side')
         : block
@@ -51,6 +55,7 @@ export function DomoticaLayoutField({
       <CustomDropdown
         value={horizontal ? 'horizontal' : 'vertical'}
         onChange={updateLayout}
+        disabled={locked}
         options={[
           { value: 'vertical', label: t('endpoints.domotica.layout_vertical', 'Vertical') },
           {

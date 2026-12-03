@@ -69,6 +69,7 @@ import { moveCircuitTrunkDevice } from '@/handlers/eendraad/moveCircuitTrunkDevi
 import { moveCircuitTrunkDevices } from '@/handlers/eendraad/moveCircuitTrunkDevices'
 import { runEendraadBusMove } from '@/handlers/eendraad/moveBusItems'
 import { findDirectTrunkFeederOwnerOfMeter } from '@/lib/eendraad/directTrunkFeeder'
+import { findConverterBackupLine } from '@/lib/eendraad/converterBackupLine'
 import { classifyEendraadMoveSelection, resolveEendraadMultiMoveKind } from '@/lib/eendraad/multiSelectionMove'
 import { isSupplyTrunkDeviceDropTarget } from '@/lib/eendraad/supplyTrunkDeviceMove'
 
@@ -195,6 +196,20 @@ export function useEendraadElementDrag({
   window,
   wireSegments,
 }: EendraadElementDragOptions) {
+  /** Where on its backup line a protection is dragged: null off the line, undefined for others. */
+  const resolveBackupLineDrop = useCallback(
+    (protectionId: string, position: Point) => {
+      const project = useProjectStore.getState().currentProject
+      const line = project ? findConverterBackupLine(project, protectionId) : null
+      if (!line) return undefined
+      const target = resolveTrunkRelocateDropTarget(position)
+      return target?.type === 'supplyConverterBackupWire' && target.panelId === line.panelId
+        ? { circuitId: line.circuitId, target }
+        : null
+    },
+    [resolveTrunkRelocateDropTarget]
+  )
+
   // Internal 1‑draad drag pipeline for existing symbols
   // Live drag: feed internal drags into the existing preview system so we get
   // the same ghost wires/rectangles as when adding a new symbol from the library.
@@ -293,6 +308,21 @@ export function useEendraadElementDrag({
             setDragPreview({ position: newPos, symbolData: symbolMeta, dropTarget: tapIntent.target, branchIntent: tapIntent })
             return
           }
+        }
+
+        // The first breaker of an inverter backup line only moves along that line.
+        const onBackupLine =
+          elementDragModeRef.current === 'duplicate'
+            ? undefined
+            : resolveBackupLineDrop(elementId, newPos)
+        if (onBackupLine !== undefined) {
+          setDragPreview(onBackupLine && {
+            position: newPos,
+            symbolData: symbolMeta,
+            dropTarget: onBackupLine.target,
+            relocatingTrunkDevice: { id: elementId, sourceCircuitId: onBackupLine.circuitId },
+          })
+          return
         }
 
         const sourcePanel = useProjectStore.getState().getPanelForProtection(elementId)
@@ -402,7 +432,9 @@ export function useEendraadElementDrag({
       currentProject,
       layout,
       layoutTree,
+      resolveBackupLineDrop,
       resolveTrunkRelocateDropTarget,
+      elementDragModeRef,
       setDragPreview,
       wireSegments,
       viewportUI,
@@ -729,6 +761,14 @@ export function useEendraadElementDrag({
 
           const movedTap = moveSupplyTapOnDrop(elementId, position)
           if (movedTap !== null) return movedTap
+          const onBackupLine = resolveBackupLineDrop(elementId, position)
+          if (onBackupLine !== undefined) {
+            return !!onBackupLine && moveCircuitTrunkDevice({
+              deviceId: elementId,
+              sourceCircuitId: onBackupLine.circuitId,
+              target: onBackupLine.target,
+            })
+          }
           if (!currentProject || !layoutTree) return false
           const target = resolveProtectionDropTargetForPosition(
             layoutTree, position, findProtectionDragTarget,
@@ -893,6 +933,7 @@ export function useEendraadElementDrag({
       return false
     },
     [
+      resolveBackupLineDrop,
       window.document,
       augmentCircuitVerticalWireDomain,
       moveSupplyTapOnDrop,

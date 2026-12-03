@@ -1,4 +1,5 @@
 import type { Circuit, Endpoint } from '@/types/schema'
+import { cloneValue } from '@/utils/cloneValue'
 import type { ProjectV2 } from '@/types/projectV2'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 import type { SitplanPlacementTarget } from '@/lib/eendraad/duplicateSitplanHelpers'
@@ -14,7 +15,7 @@ import { getSymbolById } from '@/lib/symbols'
 import { getDomainTranslator } from '@/lib/i18n/domainI18n'
 import { CommandError } from '@/lib/commands/project/types'
 import { clearDuplicatedControlChannel } from '@/lib/controlLink/duplicateAddress'
-import { cloneDomoticaEndpointGroup } from '@/lib/eendraad/duplicateDomoticaEndpointGroup'
+import { cloneDomoticaEndpointGroup, restoreDomoticaGroupSlots } from '@/lib/eendraad/duplicateDomoticaEndpointGroup'
 
 export type DuplicateEndpointDropResult = {
   endpointIds: string[]
@@ -49,7 +50,7 @@ function addDomoticaGroupToCircuit(
   // Adding the parent alone triggers normalizeDomoticaCircuit, which correctly
   // blanks references to children that do not exist yet. Restore the cloned
   // slot list only after every child has been inserted, then normalize once.
-  const intendedProps = parent.domoticaProps ? JSON.parse(JSON.stringify(parent.domoticaProps)) as Endpoint['domoticaProps'] : undefined
+  const intended = new Map([parent, ...children].map((entry) => [entry.id, cloneValue(entry.domoticaProps)] as const))
   if (!addEndpointToProject(project, circuitId, parent, insertAfter, undefined, newId)) {
     throw new CommandError('check_failed', 'Domotica module could not be duplicated', { reason: 'endpoint_not_added' })
   }
@@ -60,9 +61,11 @@ function addDomoticaGroupToCircuit(
     }
     after = child.id
   }
-  if (intendedProps) parent.domoticaProps = intendedProps
   const circuit = findCircuit(project, circuitId)
-  if (circuit) normalizeDomoticaCircuit(circuit)
+  if (circuit) {
+    restoreDomoticaGroupSlots(circuit, intended)
+    normalizeDomoticaCircuit(circuit)
+  }
   return [parent.id, ...children.map((child) => child.id)]
 }
 

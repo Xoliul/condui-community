@@ -2,8 +2,10 @@ import { getAllSupplyTrunkDevices } from '@/lib/feedTopology'
 import {
   selectProjectSupplyAssemblies,
   selectProjectElectricalInstallation,
+  getProjectElectricalPanels,
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
+import { walkPanels } from '@/lib/panel/panelTree'
 import type { TrunkDevice } from '@/types/schema'
 import type {
   OffGridSupplyAssembly,
@@ -19,7 +21,7 @@ function protectionProperties(device: TrunkDevice): SupplyProtectionProperties {
     sensitivityMa: device.sensitivityMa,
     residualCurrentType: device.residualCurrentType,
     selective: device.selective,
-    superImmunized: device.superImmunized,
+    superImmunized: device.superImmunized, arcFaultDetection: device.arcFaultDetection,
     breakingCapacityKa: device.breakingCapacityKa,
     breakingCapacityOption: device.breakingCapacityOption,
     surgeProtectionKind: device.surgeProtectionKind,
@@ -229,11 +231,18 @@ export function collectSupplyDeviceReferenceIssues(
   const assemblies = selectProjectSupplyAssemblies(project)
   const issues: SupplyDeviceReferenceIssue[] = []
   const referencedDeviceIds = new Set<string>()
+  // An inverter backup chain's later devices are stored on its circuit, not on a supply feed.
+  const backupChainIds = new Set(
+    [...walkPanels(getProjectElectricalPanels(project))]
+      .flatMap((panel) => panel.protections.flatMap((protection) => protection.circuits ?? []))
+      .filter((circuit) => circuit.supplySource?.kind === 'converter-backup')
+      .flatMap((circuit) => (circuit.trunkDevices ?? []).map((device) => device.id))
+  )
   for (const assembly of assemblies) {
     for (const node of assembly.nodes) {
       if (!node.deviceId) continue
       referencedDeviceIds.add(node.deviceId)
-      if (!devices.has(node.deviceId)) {
+      if (!devices.has(node.deviceId) && !backupChainIds.has(node.deviceId)) {
         issues.push({
           code: 'dangling-device-reference',
           deviceId: node.deviceId,

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { defineProjectCommand } from '../types'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { collectCircuits, walkPanels } from '@/lib/panel/panelTree'
-import { canEditOneWireForks, canForkAfterEndpoint } from '@/lib/eendraad/oneWireForkProject'
+import { canEditOneWireForks, canForkAfterEndpoint, isInDomoticaRow } from '@/lib/eendraad/oneWireForkProject'
 import { isEndpointInOneWireConverterTree } from '@/lib/eendraad/oneWireConverterBranches'
 import { initializeBranchesIfNeeded } from '@/lib/layout/endpointChains'
 import { syncSequentialEndpointBranchLabelsToCircuit } from '@/lib/eendraad/automaticEndpointBranchNaming'
@@ -26,6 +26,10 @@ export const electricalCreateFork = defineProjectCommand({
     if (!circuit) return { ok: false, code: 'endpoint_not_found', message: 'Fork endpoint not found' }
     if (!canEditOneWireForks(circuit)) return { ok: false, code: 'unsupported_fork', message: 'Forks require an ordinary AC final circuit' }
     if (isEndpointInOneWireConverterTree(circuit, input.afterEndpointId)) return { ok: false, code: 'unsupported_fork', message: 'A branch with a converter cannot fork' }
+    const anchor = circuit.endpoints.find((endpoint) => endpoint.id === input.afterEndpointId)!
+    if (anchor.symbol === 'domotica' || anchor.domoticaChildProps)
+      return { ok: false, code: 'unsupported_fork', message: 'A leg on a domotica output is created together with its symbol: place the symbol with the fork destination after a symbol on that output, or after the module with an outputIndex. A module row itself cannot fork; move it to a riser instead' }
+    if (isInDomoticaRow(circuit, input.afterEndpointId)) return { ok: false, code: 'unsupported_fork', message: 'A row with a domotica module cannot fork; move the row to a riser instead' }
     if (input.requireFollowingSymbol && !canForkAfterEndpoint(circuit, input.afterEndpointId))
       return { ok: false, code: 'fork_needs_following_symbol', message: 'This is the last symbol of its run, so nothing branches off after it; place the symbol after it instead' }
     return { ok: true }

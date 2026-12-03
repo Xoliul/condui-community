@@ -52,11 +52,16 @@ import { countPanelCircuits } from '@/utils/plan/placementHelpers'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import {
   useCanvasFontFamily,
-  useClearSelectionStore,
   useSetSelectionStore,
   useTouchPrimaryDevice,
 } from '@/editions/community/communityHooks'
 import { applyTouchHitPadding } from '@/lib/canvas/touchHitZones'
+import {
+  canvasSelectionFromItems,
+  getCanvasSelectionItems,
+  hasCanvasSelectionItem,
+  toggleCanvasSelectionItem,
+} from '@/lib/ui/mixedCanvasSelection'
 import {
   SELECTION_OUTLINE_CORNER_RADIUS_PX,
   SELECTION_OUTLINE_CORNER_RADIUS_PX_MAX,
@@ -127,6 +132,13 @@ function isPlanPlacementSymbolSelected(
   panelId: string | null | undefined,
   trunkDeviceId?: string
 ): boolean {
+  if (
+    (isEarthing && hasCanvasSelectionItem(selection, { id: 'ground', type: 'ground' })) ||
+    hasCanvasSelectionItem(selection, { id: placementId, type: 'placement' }) ||
+    (!!trunkDeviceId && hasCanvasSelectionItem(selection, { id: trunkDeviceId, type: 'trunkDevice' })) ||
+    (!!endpoint && hasCanvasSelectionItem(selection, { id: endpoint.id, type: 'endpoint' })) ||
+    (!!panelId && hasCanvasSelectionItem(selection, { id: panelId, type: 'panel' }))
+  ) return true
   if (
     (isEarthing && selection.type === 'placement' && selection.ids.includes(placementId)) ||
     (isEarthing && selection.type === 'ground' && selection.ids.includes('ground'))
@@ -302,7 +314,6 @@ function PlacementSymbolInner({
   const dragRotation = usePlanDragRotation(placement.id)
   const pos = positionOverride ?? dragPos ?? placement.pos
   const setSelection = useSetSelectionStore()
-  const clearSelection = useClearSelectionStore()
   const theme = useSettingsStore((state) => state.theme)
   const planPlacementDebug = useSettingsStore((s) => s.planPlacementDebug)
   const colors = useThemeColors()
@@ -515,22 +526,22 @@ function PlacementSymbolInner({
   /** Same selection rules as click; used from onClick and from mouse drag-start when the symbol was not yet selected. */
   const applyPlanSymbolPointerSelection = useCallback(
     (evt: Pick<MouseEvent, 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>) => {
-      if (isEarthing) {
+      const { selection } = useUIStore.getState()
+      const applyItems = (
+        items: Array<{ id: string; type: 'ground' | 'trunkDevice' | 'panel' | 'placement' }>
+      ) => {
         if (evt.shiftKey) {
-          const { selection } = useUIStore.getState()
-          if (selection.type === 'ground' && !selection.ids.includes('ground')) {
-            setSelection({ type: 'ground', ids: [...selection.ids, 'ground'] })
-          } else if (selection.type !== 'ground') {
-            setSelection({ type: 'ground', ids: ['ground'] })
-          }
+          setSelection(canvasSelectionFromItems([...getCanvasSelectionItems(selection), ...items]))
         } else if (evt.altKey || evt.ctrlKey || evt.metaKey) {
-          const { selection } = useUIStore.getState()
-          if (selection.type === 'ground' && selection.ids.includes('ground')) {
-            clearSelection()
-          }
+          let next = selection
+          for (const item of items) next = toggleCanvasSelectionItem(next, item)
+          setSelection(next)
         } else {
-          setSelection({ type: 'ground', ids: ['ground'] })
+          setSelection(canvasSelectionFromItems(items))
         }
+      }
+      if (isEarthing) {
+        applyItems([{ id: 'ground', type: 'ground' }])
         return
       }
 
@@ -543,29 +554,7 @@ function PlacementSymbolInner({
 
         const selectionType = 'trunkDevice' as const
         const selectionIds = junctionDeviceIds.length > 0 ? junctionDeviceIds : [placement.id]
-
-        if (evt.shiftKey) {
-          const { selection } = useUIStore.getState()
-          if (selection.type === selectionType) {
-            const merged = Array.from(new Set([...selection.ids, ...selectionIds]))
-            setSelection({ type: selectionType, ids: merged })
-          } else {
-            setSelection({ type: selectionType, ids: selectionIds })
-          }
-        } else if (evt.altKey || evt.ctrlKey || evt.metaKey) {
-          const { selection } = useUIStore.getState()
-          if (selection.type === selectionType) {
-            const removeSet = new Set(selectionIds)
-            const newIds = selection.ids.filter((id) => !removeSet.has(id))
-            if (newIds.length === 0) {
-              clearSelection()
-            } else {
-              setSelection({ type: selectionType, ids: newIds })
-            }
-          }
-        } else {
-          setSelection({ type: selectionType, ids: selectionIds })
-        }
+        applyItems(selectionIds.map((id) => ({ id, type: selectionType })))
 
         return
       }
@@ -579,56 +568,15 @@ function PlacementSymbolInner({
             ? resolvePanelForDistributionEndpoint(currentProject, endpoint)
             : null
         if (panel) {
-          if (evt.shiftKey) {
-            const { selection } = useUIStore.getState()
-            if (selection.type === 'panel' && !selection.ids.includes(panel.id)) {
-              setSelection({ type: 'panel', ids: [...selection.ids, panel.id] })
-            } else if (selection.type !== 'panel') {
-              setSelection({ type: 'panel', ids: [panel.id] })
-            }
-          } else if (evt.altKey || evt.ctrlKey || evt.metaKey) {
-            const { selection } = useUIStore.getState()
-            if (selection.type === 'panel' && selection.ids.includes(panel.id)) {
-              const newIds = selection.ids.filter((id) => id !== panel.id)
-              if (newIds.length === 0) {
-                clearSelection()
-              } else {
-                setSelection({ type: 'panel', ids: newIds })
-              }
-            }
-          } else {
-            setSelection({ type: 'panel', ids: [panel.id] })
-          }
+          applyItems([{ id: panel.id, type: 'panel' }])
           return
         }
       }
 
       const selectionType = 'placement' as const
-      const selectionId = placement.id
-
-      if (evt.shiftKey) {
-        const { selection } = useUIStore.getState()
-        if (selection.type === selectionType && !selection.ids.includes(selectionId)) {
-          setSelection({ type: selectionType, ids: [...selection.ids, selectionId] })
-        } else if (selection.type !== selectionType) {
-          setSelection({ type: selectionType, ids: [selectionId] })
-        }
-      } else if (evt.altKey || evt.ctrlKey || evt.metaKey) {
-        const { selection } = useUIStore.getState()
-        if (selection.type === selectionType && selection.ids.includes(selectionId)) {
-          const newIds = selection.ids.filter((id) => id !== selectionId)
-          if (newIds.length === 0) {
-            clearSelection()
-          } else {
-            setSelection({ type: selectionType, ids: newIds })
-          }
-        }
-      } else {
-        setSelection({ type: selectionType, ids: [selectionId] })
-      }
+      applyItems([{ id: placement.id, type: selectionType }])
     },
     [
-      clearSelection,
       currentProject,
       endpoint,
       isEarthing,

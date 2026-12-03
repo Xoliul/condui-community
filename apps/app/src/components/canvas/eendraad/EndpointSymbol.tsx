@@ -1,3 +1,4 @@
+import { getDomoticaOutputPitch, getDomoticaOutputSpan } from '@/lib/layout/domoticaOutputWireLabel'
 import { INTERACTIVE_OVERLAY_EXPORT_NAME } from '@/lib/export/interactiveOverlayExport'
 import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -43,6 +44,7 @@ import { useIsPreviewSelected } from '@/contexts/SelectionPreviewContext'
 import { useCanvasFontFamily, useEffectiveCanvasZoom, useTouchPrimaryDevice } from '@/editions/community/communityHooks'
 import { applyTouchHitPadding } from '@/lib/canvas/touchHitZones'
 import { SymbolTextLabels } from './SymbolTextLabels'
+import { useJunctionIdentityPosition } from './useJunctionIdentityPosition'
 import { getJunctionIdentity, getJunctionIdentityDisplay, isJunctionIdentityVisibleByDefault, isSharedJunctionSymbol } from '@/lib/junctionIdentity'
 import { useOneWireTerminalNumberFormat } from './oneWireRenderProject'
 import { isSymbolLabelVisible } from '@/lib/symbolLabels'
@@ -51,7 +53,6 @@ import {
   ENDPOINT_OUTLINE_SIZE,
   DOMOTICA_BASE_HEIGHT,
   DOMOTICA_BOX_WIDTH,
-  DOMOTICA_OUTPUT_SPACING,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
   DOMOTICA_MIN_ENDPOINT_OUTPUTS,
   DOMOTICA_CONTROL_BAR_HEIGHT,
@@ -83,7 +84,7 @@ import { getVisibleCertificationLabelParts } from '@/lib/certificationLabels'
 import { getVisibleConversionLabelParts, getVisibleEndpointNoteText } from '@/lib/conversionLabels'
 import {
   useBusDeviceAddress,
-  useControlLinkNote,
+  useControlLinkNote, useSocketPhaseMark,
   useDomoticaRowAddress,
 } from '@/lib/controlLink/useControlLinkNote'
 import { useCanvasDragImage } from '@/hooks/useCanvasDragImage'
@@ -115,9 +116,13 @@ import {
 import { clampConverterDcConnectionCount } from '@/lib/eendraad/resizeConverterDcConnections'
 import { resizeConverterDcConnections } from '@/handlers/eendraad/resizeConverterDcConnections'
 import { HorizontalDomoticaSymbol } from './HorizontalDomoticaSymbol'
+import { DomoticaOutputProtectionLabels } from './DomoticaOutputProtectionLabels'
+import { useProtectionSymbolSvgPath } from '@/hooks/useProtectionSymbolSvgPath'
+import { isDomoticaOutputProtection } from '@/lib/eendraad/domoticaOutputProtection'
 import { getHorizontalDomoticaBodyText } from '@/lib/layout/horizontalDomoticaBodyText'
 import { DomoticaControlIcons } from './DomoticaControlIcons'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
+import { getHorizontalDomoticaColumns } from '@/lib/layout/domoticaHorizontalColumns'
 const INTERACTIVE_HIT_FILL = 'rgba(0, 0, 0, 0.01)'
 const DOMOTICA_RESIZE_OUTLINE_PADDING = 4
 const DOMOTICA_RESIZE_HANDLE_WIDTH = 6
@@ -314,6 +319,7 @@ interface EndpointSymbolProps {
   mirrorHorizontally?: boolean
   /** Quarter-turn rotation of the symbol artwork only; labels stay upright. */
   symbolRotationDeg?: number
+  horizontalDomotica?: { columns: number[]; inset: number } // module drawn horizontal, also when nested under one
   /** Clamp bottom label text away from the branch wire when needed. */
   bottomLabelMinimumLeftX?: number
   /** Limit bottom label text to its crowded branch slot. */
@@ -340,7 +346,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   getCanvasPositionFromEvent,
   isEndpointAtBranchEnd = true,
   mirrorHorizontally = false,
-  symbolRotationDeg,
+  symbolRotationDeg, horizontalDomotica,
   bottomLabelMinimumLeftX,
   bottomLabelMaximumRightX,
   metadataCallout,
@@ -359,6 +365,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
       ? getStableEndpointRenderRevision(projectId, liveEndpoint)
       : layoutEndpoint
   })
+  const junctionIdentityPosition = useJunctionIdentityPosition(endpoint)
   const controlLinkNote = useControlLinkNote(endpoint)
   const setSelection = useSetSelection()
   const isSinglySelectedEndpoint = useUIStore(
@@ -382,23 +389,15 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   const [converterAcImage, setConverterAcImage] = useState<HTMLImageElement | null>(null)
   const [converterDcImage, setConverterDcImage] = useState<HTMLImageElement | null>(null)
   const [overlaySwitchImage, setOverlaySwitchImage] = useState<HTMLImageElement | null>(null)
-  const [overlaySwitchLockImage, setOverlaySwitchLockImage] = useState<HTMLImageElement | null>(
-    null
-  )
+  const [overlaySwitchLockImage, setOverlaySwitchLockImage] = useState<HTMLImageElement | null>(null)
   const [switchOverlayImage, setSwitchOverlayImage] = useState<HTMLImageElement | null>(null)
   const [lightPointSafetyImage, setLightPointSafetyImage] = useState<HTMLImageElement | null>(null)
-  const [lightPointDecentralImage, setLightPointDecentralImage] = useState<HTMLImageElement | null>(
-    null
-  )
+  const [lightPointDecentralImage, setLightPointDecentralImage] = useState<HTMLImageElement | null>(null)
   const [lightPointSwitchImage, setLightPointSwitchImage] = useState<HTMLImageElement | null>(null)
   const [lightSpotBeamImage, setLightSpotBeamImage] = useState<HTMLImageElement | null>(null)
-  const [transformerSafetyImage, setTransformerSafetyImage] = useState<HTMLImageElement | null>(
-    null
-  )
-  const [transformerShortcircuitImage, setTransformerShortcircuitImage] =
-    useState<HTMLImageElement | null>(null)
-  const [transformerProtectionImage, setTransformerProtectionImage] =
-    useState<HTMLImageElement | null>(null)
+  const [transformerSafetyImage, setTransformerSafetyImage] = useState<HTMLImageElement | null>(null)
+  const [transformerShortcircuitImage, setTransformerShortcircuitImage] = useState<HTMLImageElement | null>(null)
+  const [transformerProtectionImage, setTransformerProtectionImage] = useState<HTMLImageElement | null>(null)
   const [isHovered, setIsHovered] = useState(false)
   // Selecting an endpoint re-renders it (the selection outline mounts), which can make Konva miss
   // the symbol's mouseleave — leaving isHovered stuck true so the dashed hover outline reappears
@@ -443,6 +442,8 @@ export const EndpointSymbol = memo(function EndpointSymbol({
       )
     : null
   const isDomoticaParent = endpoint.symbol === 'domotica'
+  const protectionSvgPath = useProtectionSymbolSvgPath(symbol?.svgPath) // the detailed drawing of a fuse or breaker on an output
+  const isOutputProtection = isDomoticaOutputProtection(endpoint)
 
   const isSocket = endpoint.type === 'socket'
   const isModularSocket = isSocket && endpoint.socketProps?.modular === true
@@ -479,7 +480,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   const endpointLabelPosition =
     prefersRightEndpointLabel && isEndpointAtBranchEnd ? 'right' : 'bottom'
   const conversionLabelParts = getVisibleConversionLabelParts(endpoint)
-  const certificationLabelParts = getVisibleCertificationLabelParts(endpoint)
+  const certificationLabelParts = getVisibleCertificationLabelParts(endpoint, useSocketPhaseMark(endpoint))
   const endpointNoteText = getVisibleEndpointNoteText(endpoint, controlLinkNote)
   const busDeviceAddress = useBusDeviceAddress(endpoint)
   const domoticaRowAddress = useDomoticaRowAddress(endpoint)
@@ -517,7 +518,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
             symbol?.svgPath)
           : isDirectionalConverter
             ? CONVERTER_ARTWORK_PATHS.base
-            : symbol?.svgPath
+            : protectionSvgPath
   const switchOverlayPath =
     isSwitch && endpoint.symbol
       ? getSwitchSymbolPaths(endpoint.symbol, switchSymbolPathProps).overlayPath
@@ -931,8 +932,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
     touchPrimary,
     outlineWidth,
   ])
-  const isDcBusConverterResizeEnabled =
-    circuitConverterAnchor != null &&
+  const isDcBusConverterResizeEnabled = draggable && circuitConverterAnchor != null &&
     (endpoint.symbol === 'dc_dc_converter' || endpoint.symbol === 'inverter')
   const converterConnectionCount = clampConverterDcConnectionCount(
     endpoint.energyConversionProps?.dcConnectionCount ?? 1
@@ -957,12 +957,12 @@ export const EndpointSymbol = memo(function EndpointSymbol({
     )
   )
   const domoticaHeight =
-    DOMOTICA_BASE_HEIGHT + Math.max(0, domoticaEndpointCount - 1) * DOMOTICA_OUTPUT_SPACING
-  const isDomoticaResizeEnabled = isDomoticaParent && !isDomoticaEndpointOnDcBus(endpoint.id)
+    DOMOTICA_BASE_HEIGHT + getDomoticaOutputSpan(endpoint, domoticaEndpointCount)
+  const isDomoticaResizeEnabled = draggable && isDomoticaParent && !isDomoticaEndpointOnDcBus(endpoint.id)
   const domoticaFixedBottom = domoticaHeight / 2
   const domoticaResizePreviewHeight =
     DOMOTICA_BASE_HEIGHT +
-    Math.max(0, (domoticaResizePreviewCount ?? domoticaEndpointCount) - 1) * DOMOTICA_OUTPUT_SPACING
+    getDomoticaOutputSpan(endpoint, (domoticaResizePreviewCount ?? domoticaEndpointCount))
   const domoticaResizeHandleEdge =
     domoticaFixedBottom - domoticaResizePreviewHeight - DOMOTICA_RESIZE_OUTLINE_PADDING
 
@@ -1007,16 +1007,16 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   }
   const converterAcPosition = converterImagePosition('AC')
   const converterDcPosition = converterImagePosition('DC')
-
   if (!symbol) return null
   if (!processedImage && !isDomoticaParent) return null
 
-  if (isDomoticaParent && isHorizontalDomotica(endpoint)) {
+  if (isDomoticaParent && (horizontalDomotica || isHorizontalDomotica(endpoint))) {
     return (
       <HorizontalDomoticaSymbol
         endpointId={endpoint.id}
         position={position}
         count={domoticaEndpointCount}
+        columns={horizontalDomotica?.columns ?? getHorizontalDomoticaColumns(endpoint, [endpoint])} inset={horizontalDomotica?.inset}
         label={getHorizontalDomoticaBodyText(endpoint, t('endpoints.domotica.bodyDefault', 'Domotica'))}
         noteText={metadataLabelSuppressed ? '' : endpointNoteText}
         isDark={theme?.mode === 'dark'} fontFamily={fontFamily} draggable={draggable}
@@ -1212,12 +1212,12 @@ export const EndpointSymbol = memo(function EndpointSymbol({
                 const bodyTopAtPointer = handleCenter + DOMOTICA_RESIZE_OUTLINE_PADDING
                 const requestedHeight = domoticaFixedBottom - bodyTopAtPointer
                 const nextCount = clampDomoticaEndpointCount(
-                  (requestedHeight - DOMOTICA_BASE_HEIGHT) / DOMOTICA_OUTPUT_SPACING + 1
+                  (requestedHeight - DOMOTICA_BASE_HEIGHT) / getDomoticaOutputPitch(endpoint) + 1
                 )
                 domoticaResizeCountRef.current = nextCount
                 setDomoticaResizePreviewCount(nextCount)
                 const snappedHeight =
-                  DOMOTICA_BASE_HEIGHT + Math.max(0, nextCount - 1) * DOMOTICA_OUTPUT_SPACING
+                  DOMOTICA_BASE_HEIGHT + getDomoticaOutputSpan(endpoint, nextCount)
                 const snappedHandleEdge =
                   domoticaFixedBottom - snappedHeight - DOMOTICA_RESIZE_OUTLINE_PADDING
                 event.target.y(snappedHandleEdge - DOMOTICA_RESIZE_HANDLE_HIT_HEIGHT / 2)
@@ -1754,6 +1754,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
           metadataCallout={metadataCallout}
         />
       )}
+      {isOutputProtection && <DomoticaOutputProtectionLabels endpoint={endpoint} onHorizontalWire={symbolRotationDeg != null} />}
       {controlButtonLabel && !metadataLabelSuppressed && (
         <Group name="control-button-addresses">
           <SymbolTextLabels
@@ -1807,9 +1808,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
               },
             ]}
             config={{
-              position: endpoint.symbol === 'terminal_strip'
-                ? 'bottom'
-                : 'right',
+              position: junctionIdentityPosition,
               layout: 'stack',
             }}
             textColor={getSecondaryTextColor(theme?.mode === 'dark')}
@@ -1821,7 +1820,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
             offsetFromSymbol={
               endpoint.symbol === 'terminal_strip'
                 ? getTerminalStripIdentityLabelOffset('bottom', SYMBOL_SIZE, SYMBOL_SIZE)
-                : 5
+                : junctionIdentityPosition === 'top' ? -3 : 5 // above, it hugs the box's circle
             }
             bottomMinimumLeftX={
               endpoint.symbol === 'terminal_strip' ? bottomLabelMinimumLeftXForGroup : undefined

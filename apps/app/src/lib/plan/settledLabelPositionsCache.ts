@@ -8,6 +8,7 @@ import type {
   Wall,
 } from '@/types/schema'
 import type { QuadrantScores } from '@/utils/planAutoOrient'
+import { PLAN_LABEL_FONT_SIZE_AT_FALLBACK, PLAN_SYMBOL_FALLBACK_PX } from '@/constants/planConstants'
 
 export type PlanLabelSamplingState = {
   lastImageKey: string
@@ -22,6 +23,7 @@ export type SettledLabelInputs = {
   image: HTMLImageElement | null
   imagePosition: Point2
   baseSymbolSizePx: number
+  labelFontSize?: number
   labelRecalcKey: number
   fontFamily: string
   enableImageWallSampling: boolean
@@ -127,6 +129,8 @@ export function getSettledLabelKey(inputs: SettledLabelInputs): SettledLabelKey 
         inputs.walls,
         inputs.wires ? [inputs.wires.routes, inputs.wires.routeStyle] : null,
         inputs.baseSymbolSizePx,
+        inputs.labelFontSize ??
+          PLAN_LABEL_FONT_SIZE_AT_FALLBACK * (inputs.baseSymbolSizePx / PLAN_SYMBOL_FALLBACK_PX),
         inputs.fontFamily,
         inputs.labelRecalcKey,
         inputs.enableImageWallSampling,

@@ -313,6 +313,8 @@ export function isInBetweenDevice(symbol: SymbolMetadata): boolean {
     id === 'smoke_detector' ||
     id === 'relay' ||
     id === 'domotica' ||
+    id === 'mcb' || // a fuse or breaker on a domotica output (lib/eendraad/domoticaOutputProtection.ts)
+    id === 'fuse' ||
     id === 'energy_meter' ||
     id === 'junction_box' ||
     id === 'junction_panel' ||
@@ -429,6 +431,8 @@ export function isInBetweenEndpoint(ep: Endpoint): boolean {
   if (ep.type === 'switch') return true
   return (
     ep.symbol === 'domotica' ||
+    ep.symbol === 'mcb' ||
+    ep.symbol === 'fuse' ||
     ep.symbol === 'energy_meter' ||
     ep.symbol === 'junction_box' ||
     ep.symbol === 'junction_panel' ||

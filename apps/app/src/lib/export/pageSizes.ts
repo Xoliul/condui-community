@@ -8,6 +8,21 @@ export const A3_PORTRAIT = { width: 297, height: 420 } // mm
 export const A3_LANDSCAPE = { width: 420, height: 297 } // mm
 export const PAGE_MARGIN = 15 // mm - consistent safe margin for all canvases
 
+/**
+ * Margin of a page whose drawing would otherwise print below its minimum symbol size.
+ * Typical printers cannot print within about 5 mm of the paper edge, so 8 mm keeps
+ * 3 mm of safety while giving the drawing the room between 8 and 15 mm.
+ */
+export const COMPACT_PAGE_MARGIN_MM = 8
+
+/**
+ * The one decision of a page's margin: the usual 15 mm when the drawing meets its minimum
+ * printed symbol size there, the compact 8 mm when it does not.
+ */
+export function resolvePageMarginMm({ meetsMinimum }: { meetsMinimum: boolean }): number {
+  return meetsMinimum ? PAGE_MARGIN : COMPACT_PAGE_MARGIN_MM
+}
+
 export type PageSize = { width: number; height: number }
 
 /** Paper formats the PDF export can produce. */

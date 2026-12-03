@@ -42,8 +42,7 @@ import {
   setPanelFeedOrganizationInProject,
   getPanelFeedOrganization,
   applyPanelBusFeedBoundaryInProject,
-  panelHasModularChangeover,
-  panelHasBackupOutput,
+  panelCanConfigureBackupOutput,
 } from '@/lib/panel/panelFeedOrganization'
 import { getMainBusOrder } from '@/lib/eendraad/mainBusOrder'
 import {
@@ -91,12 +90,11 @@ export function checkExtraElectricalAction(
     const panel = findPanelById(getProjectElectricalPanels(project), action.panelId)
     if (!panel || panel.isMain === false || !getProjectElectricalInstallation(project))
       return { ok: false, code: 'stale_target', message: 'Main panel no longer exists' }
-    if (action.mainBusInsertIndex >= getMainBusOrder(panel).length)
+    if (action.mainBusInsertIndex > getMainBusOrder(panel).length)
       return { ok: false, code: 'invalid_boundary', message: 'Bus feed boundary is outside the bus' }
     if (
       !panel.busSections?.length &&
-      !panelHasBackupOutput(project, panel.id) &&
-      !panelHasModularChangeover(project, panel.id)
+      !panelCanConfigureBackupOutput(project, panel.id)
     )
       return { ok: false, code: 'feed_unavailable', message: 'This panel has no split feed' }
     return { ok: true }

@@ -13,25 +13,31 @@
  */
 
 import type { BottomUpPanelLayout, BottomUpCircuitLayout } from '@/lib/layout/bottomUpLayout'
-import type { ExportScene } from '../types'
+import type { EendraadPackingDebug, ExportScene } from '../types'
 import { ExportError } from '../types'
 import { exportLog } from '../exportLogger'
 import {
   getEendraadSchematicAreaMm,
-  getEendraadTopObstaclesMm,
   getEendraadInfoBlockObstacleMm,
+  getEendraadSchematicTopMm,
   limitEendraadScaleToInfoBlockCollision,
+  DENSE_EENDRAAD_INFO_BLOCK_SCALE,
   INFO_BLOCK_GAP_MM,
 } from '../pdfPageLayout'
-import { getPageDimensions, PAGE_MARGIN, type ExportPaperSize } from '../pageSizes'
+import { getPageDimensions, PAGE_MARGIN, resolvePageMarginMm, type ExportPaperSize } from '../pageSizes'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { getHorizontalDomoticaPageCutPoints } from '@/lib/layout/horizontalDomoticaOutputLabels'
 import { getCircuitBusSectionId } from '@/lib/panel/panelBusSections'
-import { getCircuitTrunkPaintedEnvelope, getPanelPackedPaintBounds } from '@/lib/layout/trunkPaintedEnvelope'
-import { MAIN_BUS_RENDER_STROKE_WIDTH } from '@/lib/layout/bottomUpLayout'
+import { getPanelPackedPaintBounds } from '@/lib/layout/trunkPaintedEnvelope'
+import { buildEendraadPaintModel, getSupplyPaintRects, type EendraadPaintModel } from './eendraadPaintRegions'
+import { collectSceneInk, type SceneInk } from './eendraadSceneInk'
+import { solveCompactPackingForMinimum, type CompactPackingParams, type CompactSolution, type NotePlacement } from './eendraadCompactPacking'
+import { resolveFeedLabelWrap, type FeedLabelWrap } from './eendraadFeedLabel'
 
 /** Overlap between adjacent slices in scene pixels is derived from this physical margin. */
 const SLICE_OVERLAP_MM = 2
+/** Compact pages keep both overlaps inside the sheet width so no painted edge is cropped. */
+const COMPACT_OVERLAP_RESERVE_MM = 2 * SLICE_OVERLAP_MM
 
 /**
  * Maximum scale (mm per scene pixel) for eendraad export. The height-based scale is capped
@@ -42,6 +48,15 @@ const SLICE_OVERLAP_MM = 2
  * the result is then collided against the PDF info-box obstacle.
  */
 export const EENDRAAD_MAX_SCALE_MM_PER_PX = 0.36
+
+/**
+ * Smallest printed size of a one-wire symbol's artwork (about 20 px of the 30 px cell).
+ * The export dialog warns, and changes nothing, when a board prints below it. The plan
+ * equivalent is SITPLAN_MIN_SYMBOL_MM in sitplanSheets/planSitplanSheets.ts.
+ */
+export const EENDRAAD_MIN_SYMBOL_MM = 5
+export const EENDRAAD_SYMBOL_ARTWORK_PX = 20
+export const EENDRAAD_MIN_SCALE_MM_PER_PX = EENDRAAD_MIN_SYMBOL_MM / EENDRAAD_SYMBOL_ARTWORK_PX
 
 /** Below this scale an 11 px circuit label is smaller than roughly 4 pt. */
 const COMPACT_PACKING_SCALE_THRESHOLD = 0.13
@@ -54,14 +69,26 @@ export interface FrameSlice {
   circuitIds: string[]
   /** Overlap in scene px (each side); used to expand render bounds and clip to content. */
   overlapPx?: number
+  /** Page margin of this page; 15 mm unless the board would print undersized (then 8 mm). */
+  pageMarginMm?: number
   /** Export-only physical top position, shared by all pages of a compact board. */
   schematicTopMm?: number
+  /** Share of the usual info-box size on a dense board; every page draws this size. */
+  infoBlockScale?: number
+  /** Circuit notes placed differently on this page only (moved, wrapped), to clear the title or the top edge. */
+  notePlacements?: NotePlacement[]
+  /** The supply feed label on two lines; set on every page of the board. */
+  feedLabelLines?: [string, string]
 }
 
 export interface EendraadSlicingResult {
   slices: FrameSlice[]
   globalScale: number
   mainBusY: number
+  /** What compact packing worked from, for the dev packing-debug overlay. */
+  packingTrace?: PackingTrace
+  /** Dev only, per slice; set by the export pipeline when packing debug is on. */
+  packingDebug?: EendraadPackingDebug[]
 }
 
 /** One top-level painted trunk envelope and its nested circuit ownership. */
@@ -222,25 +249,26 @@ export function chooseEendraadPanelScale(
   packHeightPx: number,
   paperSize: ExportPaperSize = 'A4',
   infoBlockNativeWidth?: number,
-  infoBlockNativeHeight?: number
+  infoBlockNativeHeight?: number,
+  marginMm = PAGE_MARGIN
 ): number {
   // A3 keeps the A4 physical scale so the wider sheet carries more circuits per
   // page instead of enlarging the same content. The A3 sheet is larger in both
   // directions, so the A4 scale always clears its (smaller) info box.
-  const heightMm = getEendraadSchematicAreaMm('landscape', 'A4').heightMm
+  const heightMm = getEendraadSchematicAreaMm('landscape', 'A4', marginMm).heightMm
   const heightFit = Math.min(EENDRAAD_MAX_SCALE_MM_PER_PX, heightMm / Math.max(packHeightPx, 1))
   const a4Scale = limitEendraadScaleToInfoBlockCollision(
     packHeightPx,
     heightFit,
     infoBlockNativeWidth,
-    'A4', undefined, infoBlockNativeHeight
+    'A4', undefined, infoBlockNativeHeight, 1, marginMm
   )
   if (paperSize === 'A4') return a4Scale
   return limitEendraadScaleToInfoBlockCollision(
     packHeightPx,
     a4Scale,
     infoBlockNativeWidth,
-    paperSize, undefined, infoBlockNativeHeight
+    paperSize, undefined, infoBlockNativeHeight, 1, marginMm
   )
 }
 
@@ -254,8 +282,12 @@ interface CoreSlice {
   right: number
 }
 
-function getSliceWidthPxForScale(scale: number, paperSize: ExportPaperSize = 'A4'): number {
-  return getEendraadSchematicAreaMm('landscape', paperSize).widthMm / scale
+/**
+ * Page width in scene px. `reserveMm` keeps room for the render overlap on both sides
+ * (compact packing fills pages to the edge, so the overlap would otherwise clip content).
+ */
+function getSliceWidthPxForScale(scale: number, paperSize: ExportPaperSize = 'A4', reserveMm = 0, marginMm = PAGE_MARGIN): number {
+  return (getEendraadSchematicAreaMm('landscape', paperSize, marginMm).widthMm - reserveMm) / scale
 }
 
 function getSliceOverlapPx(globalScale: number): number {
@@ -270,9 +302,11 @@ function buildCoreSlices(
   blocks: MainBusBlock[],
   sceneBounds: ExportScene['bounds'],
   globalScale: number,
-  paperSize: ExportPaperSize = 'A4'
+  paperSize: ExportPaperSize = 'A4',
+  reserveMm = 0,
+  marginMm = PAGE_MARGIN
 ): CoreSlice[] {
-  const sliceWidthPx = getSliceWidthPxForScale(globalScale, paperSize)
+  const sliceWidthPx = getSliceWidthPxForScale(globalScale, paperSize, reserveMm, marginMm)
   const cutPoints = getCutPoints(blocks, sceneBounds, sliceWidthPx)
   const sceneRight = sceneBounds.x + sceneBounds.width
   const slices: CoreSlice[] = []
@@ -365,7 +399,8 @@ function getSlicingMetrics(
   panelLayout: BottomUpPanelLayout,
   scene: ExportScene,
   globalScale: number,
-  paperSize: ExportPaperSize = 'A4'
+  paperSize: ExportPaperSize = 'A4',
+  marginMm = PAGE_MARGIN
 ): { pageCount: number; sparseTail: boolean } {
   const blocks = getMainBusBlocks(panelLayout)
   if (blocks.length === 0) return { pageCount: 1, sparseTail: false }
@@ -373,7 +408,9 @@ function getSlicingMetrics(
     blocks,
     getPackBounds(panelLayout, scene.bounds),
     globalScale,
-    paperSize
+    paperSize,
+    0,
+    marginMm
   )
   const tail = slices.at(-1)
   return {
@@ -383,117 +420,256 @@ function getSlicingMetrics(
   }
 }
 
+interface EendraadPacking {
+  scale: number
+  /** Page margin every page of this board is laid out with (15 mm, or 8 mm when the symbols would print undersized). */
+  marginMm: number
+  schematicTopMm?: number
+  /** Dense boards draw a smaller info box; every page draws exactly what packing assumed. */
+  infoBlockScale?: number
+  /** Tight scene bounds every page of a compactly packed board crops to. */
+  bounds?: ExportScene['bounds']
+  notePlacements?: NotePlacement[][]
+  feedLabelLines?: [string, string]
+  /** What the compact packing worked from; read only by the dev packing-debug overlay. */
+  trace?: PackingTrace
+}
+
+export interface PackingTrace {
+  model: EendraadPaintModel
+  params: CompactPackingParams
+  solution: CompactSolution
+  wrap: FeedLabelWrap | null
+  normalScale: number
+}
+
 /** Try a tighter sheet only when text is unusually small and every page clears the chrome. */
 function chooseEendraadPacking(
   panelLayout: BottomUpPanelLayout,
   packBounds: ExportScene['bounds'],
   paperSize: ExportPaperSize,
   panelTitle?: string,
-): { scale: number; schematicTopMm?: number } {
+  /** Real ink of the rendered scene; without it the layout's own extents stand in for it. */
+  ink: SceneInk | null = null,
+): EendraadPacking {
+  // One decision per board: the usual margin while the symbols meet the minimum printed
+  // size there, otherwise the compact margin when that makes them larger.
+  const usual = choosePackingAtMargin(panelLayout, packBounds, paperSize, panelTitle, ink, resolvePageMarginMm({ meetsMinimum: true }))
+  if (meetsMinimumSymbolSize(usual.scale)) return usual
+  const compact = choosePackingAtMargin(panelLayout, packBounds, paperSize, panelTitle, ink, resolvePageMarginMm({ meetsMinimum: false }))
+  return compact.scale > usual.scale ? compact : usual
+}
+
+/** The symbol check shared by the margin decision and the dialog warning (rounded to the shown tenth). */
+export function meetsMinimumSymbolSize(scale: number): boolean {
+  return Math.round(scale * EENDRAAD_SYMBOL_ARTWORK_PX * 10) / 10 >= EENDRAAD_MIN_SYMBOL_MM
+}
+
+function choosePackingAtMargin(
+  panelLayout: BottomUpPanelLayout,
+  packBounds: ExportScene['bounds'],
+  paperSize: ExportPaperSize,
+  panelTitle: string | undefined,
+  ink: SceneInk | null,
+  marginMm: number,
+): EendraadPacking {
   const infoHeight = panelLayout.layoutBlocks?.find((block) => block.kind === 'info-block')?.height
   const infoWidth = getPanelInfoBlockNativeWidth(panelLayout)
-  const normalScale = chooseEendraadPanelScale(packBounds.height, paperSize, infoWidth, infoHeight)
-  if (normalScale >= COMPACT_PACKING_SCALE_THRESHOLD) return { scale: normalScale }
+  const normalScale = chooseEendraadPanelScale(packBounds.height, paperSize, infoWidth, infoHeight, marginMm)
+  if (normalScale >= COMPACT_PACKING_SCALE_THRESHOLD) return { scale: normalScale, marginMm }
   // Without a title reserve, keep the ordinary conservative placement.
-  if (panelTitle == null) return { scale: normalScale }
+  if (panelTitle == null) return { scale: normalScale, marginMm }
 
-  // Trunk envelopes include branches, descendants, labels and notes. Other painted
-  // layout blocks cover supply/stub artwork. Deliberately keep these conservative:
-  // a complicated corner simply retains its ordinary layout.
-  const regions = panelLayout.circuits.map((circuit) =>
-    getCircuitTrunkPaintedEnvelope(panelLayout, circuit)
-  )
-  for (const block of panelLayout.layoutBlocks ?? []) {
-    if (block.kind !== 'info-block' && block.debugVisible !== false) regions.push(block)
+  // Pack against what is painted: each circuit's own trunk, the supply pieces, thin bus
+  // lines and every note as its own rectangle. A complicated corner simply retains its
+  // ordinary layout (the search below fails and the normal scale is kept).
+  const plainModel = buildEendraadPaintModel(panelLayout, null, ink)
+  if (!Number.isFinite(plainModel.top) || !Number.isFinite(plainModel.bottom) || plainModel.bottom <= plainModel.top) {
+    return { scale: normalScale, marginMm }
   }
-  for (const point of [panelLayout.supply, panelLayout.ground, ...(panelLayout.supplyDevices ?? [])]) {
-    if (point) regions.push({ x: point.x - 30, y: point.y - 30, width: 60, height: 60 })
-  }
-  const bus = panelLayout.mainBus
-  regions.push({
-    x: bus.x - MAIN_BUS_RENDER_STROKE_WIDTH / 2,
-    y: bus.y - MAIN_BUS_RENDER_STROKE_WIDTH / 2,
-    width: bus.width + MAIN_BUS_RENDER_STROKE_WIDTH,
-    height: MAIN_BUS_RENDER_STROKE_WIDTH,
-  })
   const blocks = getMainBusBlocks(panelLayout)
-  const slicesAt = (scale: number, paper: ExportPaperSize) => blocks.length
-    ? buildCoreSlices(blocks, packBounds, scale, paper)
-    : [{ left: packBounds.x, right: packBounds.x + packBounds.width }]
-
-  // Every page contributes constraints to one shared vertical position. A feeder
-  // below the bus only limits the info-box clearance where their X ranges meet.
-  const topAt = (scale: number, paper: ExportPaperSize, maxPages: number): number | null => {
-    const slices = slicesAt(scale, paper)
-    if (slices.length > maxPages) return null
-    const page = getPageDimensions('landscape', paper)
-    const contentWidth = page.width - PAGE_MARGIN * 2
-    const info = getEendraadInfoBlockObstacleMm('landscape', infoWidth, paper, infoHeight)
-    const headers = getEendraadTopObstaclesMm(paper, panelTitle)
-    let minTop = PAGE_MARGIN
-    let maxTop = page.height - PAGE_MARGIN - packBounds.height * scale
-    const overlap = getSliceOverlapPx(scale)
-    for (const slice of slices) {
-      // Match the rendered viewport, horizontal centering and core seam clip.
-      const renderLeft = slice.left - overlap
-      const renderWidth = Math.min(slice.right - slice.left + 2 * overlap, contentWidth / scale)
-      const pageX = PAGE_MARGIN + (contentWidth - renderWidth * scale) / 2
-      for (const region of regions) {
-        const left = Math.max(region.x, slice.left)
-        const right = Math.min(region.x + region.width, slice.right, renderLeft + renderWidth)
-        if (right <= left) continue
-        const x = pageX + (left - renderLeft) * scale
-        const endX = pageX + (right - renderLeft) * scale
-        const crosses = (obstacle: { x: number; width: number }) =>
-          x < obstacle.x + obstacle.width + INFO_BLOCK_GAP_MM &&
-          endX + INFO_BLOCK_GAP_MM > obstacle.x
-        for (const header of headers) {
-          if (header.width > 0 && crosses(header)) {
-            minTop = Math.max(minTop,
-              header.y + header.height + INFO_BLOCK_GAP_MM - (region.y - packBounds.y) * scale)
-          }
-        }
-        if (crosses(info)) {
-          maxTop = Math.min(maxTop,
-            info.y - INFO_BLOCK_GAP_MM - (region.y + region.height - packBounds.y) * scale)
-        }
-      }
+  const feedWrap = resolveFeedLabelWrap(panelLayout)
+  const solveFor = (wrap: FeedLabelWrap | null) => {
+    const model = wrap ? buildEendraadPaintModel(panelLayout, wrap, ink) : plainModel
+    // The feed label is the leftmost thing on a board whose supply sits at its left edge.
+    const saved = wrap && packBounds.x <= wrap.assemblyLeft + 1 ? wrap.savedLeftPx : 0
+    const bounds: ExportScene['bounds'] = {
+      x: packBounds.x + saved,
+      y: model.top,
+      width: packBounds.width - saved,
+      height: model.bottom - model.top,
+      space: 'scene',
     }
-    return minTop <= maxTop + 1e-9 ? maxTop : null
+    return { model, bounds, solution: solveCompact(model, bounds) }
+  }
+  const paramsOf = new Map<typeof plainModel, CompactPackingParams>()
+  const solveCompact = (model: typeof plainModel, bounds: ExportScene['bounds']): CompactSolution | null => {
+    const slicesAt = (scale: number, paper: ExportPaperSize) => blocks.length
+      ? buildCoreSlices(blocks, bounds, scale, paper, COMPACT_OVERLAP_RESERVE_MM, marginMm)
+      : [{ left: bounds.x, right: bounds.x + bounds.width }]
+
+    // Preserve A4's physical scale on A3. Maximise symbol size without creating
+    // another page solely to use the space beside the info box. Today's count is that of the
+    // board with its feed label on one line, however narrow two lines make it.
+    const todayPages = (paper: ExportPaperSize) => Math.max(1, blocks.length
+      ? buildCoreSlices(blocks, packBounds, normalScale, paper, 0, marginMm).length
+      : 1)
+    const maxPages = todayPages('A4')
+    // Notes may be placed lower than the highest one drawn today, so only the rest limits the height.
+    const upper = Math.min(EENDRAAD_MAX_SCALE_MM_PER_PX,
+      (getPageDimensions('landscape', 'A4').height - marginMm * 2) / (model.bottom - model.regionsTop))
+    const params: CompactPackingParams = {
+        model,
+        bounds,
+        panelTitle,
+        paperSize,
+        infoWidth,
+        infoHeight,
+        infoScale: DENSE_EENDRAAD_INFO_BLOCK_SCALE,
+        marginMm,
+        overlapPxAt: getSliceOverlapPx,
+        slicesAt,
+        todayPages,
+    }
+    paramsOf.set(model, params)
+    return solveCompactPackingForMinimum(
+      params, normalScale, upper, maxPages, EENDRAAD_MIN_SYMBOL_MM / EENDRAAD_SYMBOL_ARTWORK_PX, meetsMinimumSymbolSize)
   }
 
-  // Preserve A4's physical scale on A3. Maximise symbol size without creating
-  // another page solely to use the space beside the info box. Page cuts and
-  // corner ownership can change with scale, so first find a feasible interval.
-  const maxPages = Math.max(1, slicesAt(normalScale, 'A4').length)
-  const upper = Math.min(EENDRAAD_MAX_SCALE_MM_PER_PX,
-    (getPageDimensions('landscape', 'A4').height - PAGE_MARGIN * 2) / packBounds.height)
-  let scale = normalScale
-  let top = topAt(scale, 'A4', maxPages)
-  let rejected = upper
-  for (let step = 0; step <= 64; step++) {
-    const candidate = upper - (upper - normalScale) * step / 64
-    const candidateTop = topAt(candidate, 'A4', maxPages)
-    if (candidateTop != null) {
-      scale = candidate
-      top = candidateTop
-      break
+  // The feed label goes on two lines whenever it is the leftmost painted thing.
+  const wrapped = feedWrap ? solveFor(feedWrap) : null
+  const useWrap = !!wrapped?.solution
+  const chosen = useWrap ? wrapped! : solveFor(null)
+  const solution = chosen.solution
+  if (!solution) return { scale: normalScale, marginMm }
+  return {
+    scale: solution.scale,
+    marginMm,
+    schematicTopMm: solution.top,
+    infoBlockScale: DENSE_EENDRAAD_INFO_BLOCK_SCALE,
+    bounds: {
+      ...chosen.bounds,
+      y: solution.topY,
+      height: chosen.model.bottom - solution.topY,
+    },
+    notePlacements: solution.notePlacements,
+    ...(useWrap ? { feedLabelLines: feedWrap!.lines } : {}),
+    trace: { model: chosen.model, params: paramsOf.get(chosen.model)!, solution, wrap: useWrap ? feedWrap : null, normalScale },
+  }
+}
+
+/**
+ * A detached supply frame is one page: its painted pieces (the same rectangles an
+ * in-board supply contributes) collide with the info box, not the whole frame.
+ */
+export function placeSupplyFrame(
+  panelLayout: BottomUpPanelLayout,
+  frameBounds: ExportScene['bounds'],
+  paperSize: ExportPaperSize,
+  feedWrap: FeedLabelWrap | null,
+): { scale: number; schematicTopMm: number; bounds: ExportScene['bounds']; pageMarginMm: number } {
+  const usual = placeSupplyFrameAtMargin(panelLayout, frameBounds, paperSize, feedWrap, resolvePageMarginMm({ meetsMinimum: true }))
+  if (meetsMinimumSymbolSize(usual.scale)) return usual
+  const compact = placeSupplyFrameAtMargin(panelLayout, frameBounds, paperSize, feedWrap, resolvePageMarginMm({ meetsMinimum: false }))
+  return compact.scale > usual.scale ? compact : usual
+}
+
+function placeSupplyFrameAtMargin(
+  panelLayout: BottomUpPanelLayout,
+  frameBounds: ExportScene['bounds'],
+  paperSize: ExportPaperSize,
+  feedWrap: FeedLabelWrap | null,
+  marginMm: number,
+): { scale: number; schematicTopMm: number; bounds: ExportScene['bounds']; pageMarginMm: number } {
+  // The feed label is the leftmost thing when the supply sits at the frame's left edge.
+  const saved = feedWrap && frameBounds.x <= feedWrap.assemblyLeft + 1 ? feedWrap.savedLeftPx : 0
+  const sceneBounds = { ...frameBounds, x: frameBounds.x + saved, width: frameBounds.width - saved }
+  const area = getEendraadSchematicAreaMm('landscape', paperSize, marginMm)
+  const topMm = getEendraadSchematicTopMm(paperSize, marginMm)
+  const infoHeight = panelLayout.layoutBlocks?.find((block) => block.kind === 'info-block')?.height
+  const info = getEendraadInfoBlockObstacleMm(
+    'landscape', getPanelInfoBlockNativeWidth(panelLayout), paperSize, infoHeight, 1, marginMm)
+  const painted = getSupplyPaintRects(panelLayout, feedWrap)
+  const rects = painted.length > 0 ? painted : [sceneBounds]
+  let scale = Math.min(
+    EENDRAAD_MAX_SCALE_MM_PER_PX,
+    area.widthMm / sceneBounds.width,
+    area.heightMm / sceneBounds.height
+  )
+  const colliding = (s: number) => {
+    const viewWidth = Math.min(sceneBounds.width, area.widthMm / s)
+    const pageX = marginMm + (area.widthMm - viewWidth * s) / 2
+    return rects.filter((rect) => {
+      const left = Math.max(rect.x, sceneBounds.x)
+      const right = Math.min(rect.x + rect.width, sceneBounds.x + viewWidth)
+      if (right <= left) return false
+      const x = pageX + (left - sceneBounds.x) * s
+      const endX = pageX + (right - sceneBounds.x) * s
+      return x < info.x + info.width + INFO_BLOCK_GAP_MM && endX + INFO_BLOCK_GAP_MM > info.x
+    })
+  }
+  for (let step = 0; step < 30; step++) {
+    let next = scale
+    for (const rect of colliding(scale)) {
+      next = Math.min(next, (info.y - INFO_BLOCK_GAP_MM - topMm) / (rect.y + rect.height - sceneBounds.y))
     }
-    rejected = candidate
+    if (next >= scale - 1e-9) break
+    scale = Math.max(0.01, next)
   }
-  if (top == null) return { scale: normalScale }
-  for (let step = 0; step < 20 && rejected > scale; step++) {
-    const candidate = (scale + rejected) / 2
-    const candidateTop = topAt(candidate, 'A4', maxPages)
-    if (candidateTop == null) rejected = candidate
-    else { scale = candidate; top = candidateTop }
-  }
-  if (paperSize !== 'A4') {
-    const paperTop = topAt(scale, paperSize, Math.max(1, slicesAt(normalScale, paperSize).length))
-    if (paperTop == null) return { scale: normalScale }
-    top = paperTop
-  }
-  return { scale, schematicTopMm: top }
+  // Centre a short supply in the sheet, but never let a painted piece slide into the info box.
+  const slack = colliding(scale).reduce(
+    (least, rect) =>
+      Math.min(least, info.y - INFO_BLOCK_GAP_MM - topMm - (rect.y + rect.height - sceneBounds.y) * scale),
+    Number.POSITIVE_INFINITY
+  )
+  const centre = Math.max(0, (area.heightMm - sceneBounds.height * scale) / 2)
+  return { scale, schematicTopMm: topMm + Math.max(0, Math.min(centre, slack)), bounds: sceneBounds, pageMarginMm: marginMm }
+}
+
+/** A supply drawn in its own frame uses the same two-line feed label as one drawn inside its board. */
+function chooseSupplyFramePlacement(
+  panelLayout: BottomUpPanelLayout,
+  sceneBounds: ExportScene['bounds'],
+  paperSize: ExportPaperSize,
+) {
+  const feedWrap = resolveFeedLabelWrap(panelLayout)
+  return feedWrap
+    ? { ...placeSupplyFrame(panelLayout, sceneBounds, paperSize, feedWrap), feedLabelLines: feedWrap.lines }
+    : { ...placeSupplyFrame(panelLayout, sceneBounds, paperSize, null), feedLabelLines: undefined }
+}
+
+/** Scene, pack bounds and packing the export uses for one board (not a detached supply frame). */
+function resolveBoardPacking(
+  panelLayout: BottomUpPanelLayout,
+  paperSize: ExportPaperSize,
+  panelTitle?: string,
+) {
+  const packed = getPanelPackedPaintBounds(panelLayout)
+  const scene = {
+    bounds: packed
+      ? { ...packed, space: 'scene' as const }
+      : {
+          x: panelLayout.frame.x,
+          y: panelLayout.frame.y,
+          width: panelLayout.frame.width,
+          height: panelLayout.frame.height,
+          space: 'scene' as const,
+        },
+  } as ExportScene
+  const packBounds = getPackBounds(panelLayout, scene.bounds)
+  return { scene, packing: chooseEendraadPacking(panelLayout, packBounds, paperSize, panelTitle) }
+}
+
+/**
+ * The scale (mm per scene px) the export prints this board at, estimated from the layout alone:
+ * `calculateEendraadSlices` packs against the rendered scene's real ink and may reach a little more.
+ */
+export function getEendraadBoardScale(
+  panelLayout: BottomUpPanelLayout,
+  paperSize: ExportPaperSize = 'A4',
+  panelTitle?: string,
+): number {
+  return resolveBoardPacking(panelLayout, paperSize, panelTitle).packing.scale
 }
 
 /**
@@ -507,21 +683,8 @@ export function estimateEendraadPageCount(
 ): number {
   return panelLayouts.reduce((count, panelLayout) => {
     if (panelLayout.frameRole === 'supply') return count + 1
-    const packed = getPanelPackedPaintBounds(panelLayout)
-    const scene = {
-      bounds: packed
-        ? { ...packed, space: 'scene' as const }
-        : {
-            x: panelLayout.frame.x,
-            y: panelLayout.frame.y,
-            width: panelLayout.frame.width,
-            height: panelLayout.frame.height,
-            space: 'scene' as const,
-          },
-    } as ExportScene
-    const packBounds = getPackBounds(panelLayout, scene.bounds)
-    const { scale } = chooseEendraadPacking(panelLayout, packBounds, paperSize, getPanelTitle?.(panelLayout))
-    return count + getSlicingMetrics(panelLayout, scene, scale, paperSize).pageCount
+    const { scene, packing } = resolveBoardPacking(panelLayout, paperSize, getPanelTitle?.(panelLayout))
+    return count + getSlicingMetrics(panelLayout, scene, packing.scale, paperSize, packing.marginMm).pageCount
   }, 0)
 }
 
@@ -534,39 +697,38 @@ export async function calculateEendraadSlices(
 ): Promise<EendraadSlicingResult> {
   const sceneBounds = scene.bounds
   if (panelLayout.frameRole === 'supply') {
-    const schematicArea = getEendraadSchematicAreaMm('landscape', paperSize)
-    const globalScale = limitEendraadScaleToInfoBlockCollision(
-      sceneBounds.height,
-      Math.min(
-        EENDRAAD_MAX_SCALE_MM_PER_PX,
-        schematicArea.widthMm / sceneBounds.width,
-        schematicArea.heightMm / sceneBounds.height
-      ),
-      getPanelInfoBlockNativeWidth(panelLayout),
-      paperSize, undefined, panelLayout.layoutBlocks?.find((block) => block.kind === 'info-block')?.height
-    )
+    const placement = chooseSupplyFramePlacement(panelLayout, sceneBounds, paperSize)
     return {
       slices: [
         {
-          x: sceneBounds.x,
-          y: sceneBounds.y,
-          width: sceneBounds.width,
-          height: sceneBounds.height,
+          x: placement.bounds.x,
+          y: placement.bounds.y,
+          width: placement.bounds.width,
+          height: placement.bounds.height,
           circuitIds: [],
+          schematicTopMm: placement.schematicTopMm,
+          pageMarginMm: placement.pageMarginMm,
+          ...(placement.feedLabelLines ? { feedLabelLines: placement.feedLabelLines } : {}),
         },
       ],
-      globalScale,
+      globalScale: placement.scale,
       mainBusY: panelLayout.mainBus.y,
     }
   }
   const blocks = getMainBusBlocks(panelLayout)
   const packBounds = getPackBounds(panelLayout, sceneBounds)
-  const packing = chooseEendraadPacking(panelLayout, packBounds, paperSize, panelTitle)
+  const packing = chooseEendraadPacking(
+    panelLayout, packBounds, paperSize, panelTitle, scene.rootNode ? collectSceneInk(scene.rootNode) : null,
+  )
   const panelScale = packing.scale
   const schematicTopMm = scaleOverride == null ? packing.schematicTopMm : undefined
+  const compactPacked = schematicTopMm != null
+  const infoBlockScale = compactPacked ? packing.infoBlockScale : undefined
+  const sliceBounds = compactPacked && packing.bounds ? packing.bounds : packBounds
   const globalScale = Math.min(scaleOverride ?? panelScale, EENDRAAD_MAX_SCALE_MM_PER_PX)
   const mainBusY = panelLayout.mainBus.y
-  const sliceWidthPx = getSliceWidthPxForScale(globalScale, paperSize)
+  const marginMm = scaleOverride == null ? packing.marginMm : PAGE_MARGIN
+  const sliceWidthPx = getSliceWidthPxForScale(globalScale, paperSize, 0, marginMm)
   const overlapPx = getSliceOverlapPx(globalScale)
 
   if (panelScale < EENDRAAD_MAX_SCALE_MM_PER_PX && scaleOverride == null) {
@@ -586,12 +748,14 @@ export async function calculateEendraadSlices(
     return {
       slices: [
         {
-          x: packBounds.x,
-          y: packBounds.y,
-          width: packBounds.width,
-          height: packBounds.height,
+          x: sliceBounds.x,
+          y: sliceBounds.y,
+          width: sliceBounds.width,
+          height: sliceBounds.height,
           circuitIds: [],
           schematicTopMm,
+          infoBlockScale,
+          pageMarginMm: marginMm,
         },
       ],
       globalScale,
@@ -599,23 +763,31 @@ export async function calculateEendraadSlices(
     }
   }
 
-  const coreSlices = buildCoreSlices(blocks, packBounds, globalScale, paperSize)
+  const coreSlices = buildCoreSlices(
+    blocks, sliceBounds, globalScale, paperSize, compactPacked ? COMPACT_OVERLAP_RESERVE_MM : 0, marginMm
+  )
   const slices: FrameSlice[] = []
   const allCircuitIds = new Set(blocks.flatMap((b) => b.circuitIds))
 
-  for (const coreSlice of coreSlices) {
+  for (const [sliceIndex, coreSlice] of coreSlices.entries()) {
     const circuitIds = blocks
       .filter((b) => b.left < coreSlice.right && b.right > coreSlice.left)
       .flatMap((b) => b.circuitIds)
 
     slices.push({
       x: coreSlice.left,
-      y: packBounds.y,
+      y: sliceBounds.y,
       width: coreSlice.right - coreSlice.left,
-      height: packBounds.height,
+      height: sliceBounds.height,
       circuitIds,
       overlapPx,
+      pageMarginMm: marginMm,
       schematicTopMm,
+      infoBlockScale,
+      ...(compactPacked && packing.notePlacements?.[sliceIndex]?.length
+        ? { notePlacements: packing.notePlacements[sliceIndex] }
+        : {}),
+      ...(compactPacked && packing.feedLabelLines ? { feedLabelLines: packing.feedLabelLines } : {}),
     })
   }
 
@@ -629,7 +801,7 @@ export async function calculateEendraadSlices(
   exportLog(
     `[Export] Eendraad slice result: scale=${globalScale.toFixed(6)} mm/px (use as reference for minimum scale), slices=${slices.length}`
   )
-  return { slices, globalScale, mainBusY }
+  return { slices, globalScale, mainBusY, ...(compactPacked && packing.trace ? { packingTrace: packing.trace } : {}) }
 }
 
 export function validateSlices(

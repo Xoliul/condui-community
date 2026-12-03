@@ -11,6 +11,7 @@ import type { WireSegment, Circuit, Panel, Installation, ProtectionDevice } from
 import { DEFAULT_ELECTRICAL_DOMAIN } from '@/lib/symbols'
 import { getDomoticaEndpointInputDomain } from '@/lib/eendraad/domoticaOutputOrdering'
 import { findDomoticaRowRoot } from '@/lib/eendraad/domoticaRowLabel'
+import { getIncomingDomoticaOutputWire } from '@/lib/eendraad/domoticaOutputCable'
 import {
   findSectionWireOverride,
   findSubPanelFeederWireOverride,
@@ -136,14 +137,11 @@ export function deriveSubPanelIncomingWires(
   // silently falls back to Circuit.cable and validation can report a different
   // section than the wire properties editor.
   const sourceOutput = sourceEndpoint?.domoticaChildProps
-  const sourceModule = parentCircuit?.endpoints.find(
-    (endpoint) => endpoint.id === sourceOutput?.parentEndpointId
-  )
   const sourceRowRoot =
     parentCircuit && sourceEndpoint ? findDomoticaRowRoot(parentCircuit, sourceEndpoint) : undefined
   const sourceRowWire =
-    sourceOutput?.outputGroup === 'endpoint'
-      ? sourceModule?.domoticaProps?.endpointOutputWires?.[sourceOutput.outputIndex]
+    parentCircuit && sourceEndpoint && sourceOutput?.outputGroup === 'endpoint'
+      ? getIncomingDomoticaOutputWire(parentCircuit.endpoints, sourceEndpoint.id)
       : undefined
   const outputFeederOverride =
     parentCircuit && sourceOutput

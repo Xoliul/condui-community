@@ -43,6 +43,8 @@ import {
 } from './projectSchemaVersion'
 import { normalizeLegacyPlanWiringAtBoundary } from './planWiring'
 import { repairSeededWireRunRoutes, seedWireRunsFromLegacy } from './wireRunSeed'
+import { healDanglingRiserDeviceStems, hasRiserDeviceStems } from './healRiserDeviceStems'
+import { healProjectDomoticaChildBranches, hasStrayDomoticaChildren } from './healDomoticaChildBranches'
 
 type ProjectV2BeforeScopes = Omit<ProjectV2, 'schemaVersion' | 'collaboration'> & {
   schemaVersion: '2.0.0'
@@ -283,6 +285,7 @@ function floorToV2(floor: Floor): FloorV2 {
     planImageRotationDeg: floor.planImageRotationDeg,
     planImageOpacity: floor.planImageOpacity,
     sitplanSymbolSizeCm: floor.sitplanSymbolSizeCm,
+    sitplanSymbolScale: floor.sitplanSymbolScale,
     hiddenSitplanElementIds: floor.hiddenSitplanPlacementIds,
     trikPlanReference: floor.trikPlanReference,
   }
@@ -895,7 +898,7 @@ function upgradeDocumentToCurrentSchema(document: LegacyProjectDocument): Projec
 type BoundaryHealer = (project: ProjectV2) => void
 
 /** Same-version boundary healers, applied after the document is at the current schema version. */
-const BOUNDARY_HEALERS: BoundaryHealer[] = [normalizeLegacyPlanWiringAtBoundary]
+const BOUNDARY_HEALERS: BoundaryHealer[] = [normalizeLegacyPlanWiringAtBoundary, (project) => { healDanglingRiserDeviceStems(project) }, healProjectDomoticaChildBranches]
 
 function applyBoundaryHealers(project: ProjectV2): void {
   for (const heal of BOUNDARY_HEALERS) heal(project)
@@ -908,7 +911,7 @@ function applyBoundaryHealers(project: ProjectV2): void {
  */
 function needsBoundaryHealing(project: ProjectV2): boolean {
   return (project.disciplines.electrical?.planWiring?.routes.length ?? 0) > 0 ||
-    !hasSufficientSchemaVersion(project)
+    !hasSufficientSchemaVersion(project) || hasRiserDeviceStems(project) || hasStrayDomoticaChildren(project)
 }
 
 export function normalizeStoredProjectToV2(document: LegacyProjectDocument): ProjectV2 {

@@ -41,6 +41,7 @@ import {
 } from '@/lib/wires/phaseAssignment'
 import { BusbarPhaseOrderProperties } from './BusbarPhaseOrderProperties'
 import { panelStringT, visibilityToggleClass } from '../shared/propertiesSharedUtils'
+import { ExtendedCableChoicesContext } from '../shared/extendedCableChoices'
 import { WireRouteAndCableForm, type WireRouteFormState } from '../shared/propertiesShared'
 import { GroundWireProperties, SupplyWireProperties } from './SupplyGroundWireProperties'
 import {
@@ -117,6 +118,7 @@ function CanonicalSegmentProperties({
   const { t } = useTranslation()
   const project = useProjectStore((s) => s.currentProject)
   const getCircuitById = useProjectStore((s) => s.getCircuitById)
+  const getEndpointById = useProjectStore((s) => s.getEndpointById)
   const getProtectionForCircuit = useProjectStore((s) => s.getProtectionForCircuit)
   const getPanelById = useProjectStore((s) => s.getPanelById)
   const installation = project ? getProjectElectricalInstallation(project) : undefined
@@ -140,6 +142,22 @@ function CanonicalSegmentProperties({
     (segment.fromElementType === 'protection' || segment.toElementType === 'protection')
       ? getCircuitById(segment.circuitId)
       : undefined
+  const domoticaOutputEndpoint = segment.toElementId
+    ? getEndpointById(segment.toElementId)
+    : segment.fromElementId
+      ? getEndpointById(segment.fromElementId)
+      : undefined
+  const domoticaOutputParentId = domoticaOutputEndpoint?.domoticaChildProps?.parentEndpointId ??
+    (domoticaOutputEndpoint?.symbol === 'domotica' ? domoticaOutputEndpoint.id : undefined)
+  const domoticaOutputParent = domoticaOutputParentId
+    ? getEndpointById(domoticaOutputParentId)
+    : undefined
+  const domoticaOutputWires = segment.domoticaOutputGroup === 'control'
+    ? domoticaOutputParent?.domoticaProps?.controlOutputWires
+    : domoticaOutputParent?.domoticaProps?.endpointOutputWires
+  const domoticaOutputWire = segment.domoticaOutputIndex == null
+    ? undefined
+    : domoticaOutputWires?.[segment.domoticaOutputIndex]
   const inherited = circuit
     ? getInheritedCircuitPhaseState(circuit, panels, system, installation)
     : {}
@@ -190,22 +208,36 @@ function CanonicalSegmentProperties({
         anchor={anchor}
         cable={segment.cable}
         domain={segment.domain}
-        defaults={segment}
+        defaults={segment.domoticaOutputGroup === undefined ? segment : {
+          ...segment,
+          wireRoute: domoticaOutputWire?.wireRoute,
+          inWall: domoticaOutputWire?.inWall,
+          inTube: domoticaOutputWire?.inTube,
+        }}
         sharedGeometry={sharedGeometry}
         sharedGeometryAnchors={sharedGeometry ? segment.wireAnchors : undefined}
         conductorMarksOnBranch={segment.conductorMarksBranchPiece === true}
+        inheritRouteAndTube={segment.domoticaOutputGroup === undefined}
       />
     </div>
   )
 }
 
-export function WirePropertiesWithLayout({
-  wireSegmentId,
-  onUpdate,
-}: {
+type WirePropertiesProps = {
   wireSegmentId: string
   onUpdate: (id: string, updates: Partial<Circuit>) => void
-}) {
+}
+
+export function WirePropertiesWithLayout(props: WirePropertiesProps) {
+  const afterModule = useEendraadWireSegments().find((segment) => segment.id === props.wireSegmentId)?.domoticaOutputGroup !== undefined
+  return (
+    <ExtendedCableChoicesContext.Provider value={afterModule}>
+      <SelectedWireProperties {...props} />
+    </ExtendedCableChoicesContext.Provider>
+  )
+}
+
+function SelectedWireProperties({ wireSegmentId, onUpdate }: WirePropertiesProps) {
   const { t } = useTranslation()
   const wireSegments = useEendraadWireSegments()
   const project = useProjectStore((s) => s.currentProject)
@@ -298,22 +330,7 @@ function WireProperties({
       ) {
         wireSegment = resolveSupplyWireSegmentByMetadata(wireSegments, metadata) ?? undefined
       }
-      // Domotica output/control wires: first try to re-resolve by domotica metadata
-      if (
-        !wireSegment &&
-        metadata.domoticaOutputGroup &&
-        typeof metadata.domoticaOutputIndex === 'number' &&
-        metadata.circuitId
-      ) {
-        wireSegment = wireSegments.find(
-          (ws) =>
-            ws.type === 'branch' &&
-            ws.circuitId === metadata.circuitId &&
-            ws.panelId === metadata.panelId &&
-            ws.domoticaOutputGroup === metadata.domoticaOutputGroup &&
-            ws.domoticaOutputIndex === metadata.domoticaOutputIndex
-        )
-      } else if (!wireSegment && metadata.isGround) {
+      if (!wireSegment && metadata.isGround) {
         // Find ground wire (vertical, fromElementType === 'ground')
         wireSegment = wireSegments.find(
           (ws) =>
@@ -336,6 +353,24 @@ function WireProperties({
               (metadata.toElementType === undefined ||
                 ws.toElementType === metadata.toElementType) &&
               (metadata.toElementId === undefined || ws.toElementId === metadata.toElementId)
+          )
+        }
+        // A Domotica output can have several distinct wires on the same output.
+        // Prefer exact endpoint linkage above; this is only for segments without endpoints.
+        if (
+          !wireSegment &&
+          metadata.domoticaOutputGroup &&
+          typeof metadata.domoticaOutputIndex === 'number'
+        ) {
+          wireSegment = wireSegments.find(
+            (ws) =>
+              ws.type === 'branch' &&
+              ws.circuitId === metadata.circuitId &&
+              ws.panelId === metadata.panelId &&
+              ws.domoticaOutputGroup === metadata.domoticaOutputGroup &&
+              ws.domoticaOutputIndex === metadata.domoticaOutputIndex &&
+              ws.fromElementId === metadata.fromElementId &&
+              ws.toElementId === metadata.toElementId
           )
         }
         if (!wireSegment) {

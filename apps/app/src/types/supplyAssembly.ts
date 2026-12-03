@@ -80,7 +80,7 @@ export type SupplyProtectionProperties = Pick<
   | 'sensitivityMa'
   | 'residualCurrentType'
   | 'selective'
-  | 'superImmunized'
+  | 'superImmunized' | 'arcFaultDetection'
   | 'breakingCapacityKa'
   | 'breakingCapacityOption'
   | 'surgeProtectionKind'

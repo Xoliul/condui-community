@@ -71,8 +71,28 @@ function slotRefsForParent(parent: Endpoint): Map<string, DomoticaChildEndpointP
   return refs
 }
 
+/** Every module of the chain below `root`, `root` included. */
+function chainedModules(root: Endpoint, circuit: Circuit): Endpoint[] {
+  const modules = [root]
+  for (let index = 0; index < modules.length; index++) {
+    for (const endpoint of circuit.endpoints) {
+      if (endpoint.symbol === 'domotica' && endpoint.domoticaChildProps?.parentEndpointId === modules[index]!.id &&
+        !modules.includes(endpoint)) modules.push(endpoint)
+    }
+  }
+  return modules
+}
+
+/** Adding a group one symbol at a time blanks slots of symbols not added yet; this restores them. */
+export function restoreDomoticaGroupSlots(circuit: Circuit, intended: ReadonlyMap<string, Endpoint['domoticaProps']>): void {
+  for (const endpoint of circuit.endpoints) {
+    const props = intended.get(endpoint.id)
+    if (props) endpoint.domoticaProps = props
+  }
+}
+
 /**
- * Clone a domotica parent and every endpoint directly owned by it.
+ * Clone a domotica parent and every endpoint below it, modules chained on its outputs included.
  *
  * The returned objects are detached from the source circuit and every endpoint
  * in the group has a fresh ID. Child order follows the source branch order so
@@ -83,12 +103,12 @@ export function cloneDomoticaEndpointGroup(
   sourceCircuit: Circuit,
   newId: () => string = generateId,
 ): DomoticaEndpointGroupClone {
-  const slotRefs = slotRefsForParent(sourceParent)
+  const modules = chainedModules(sourceParent, sourceCircuit)
+  const slotRefs = new Map(modules.flatMap((module) => [...slotRefsForParent(module)]))
   const childIds = new Set(slotRefs.keys())
+  const moduleIds = new Set(modules.map((module) => module.id))
   for (const endpoint of sourceCircuit.endpoints) {
-    if (endpoint.domoticaChildProps?.parentEndpointId === sourceParent.id) {
-      childIds.add(endpoint.id)
-    }
+    if (moduleIds.has(endpoint.domoticaChildProps?.parentEndpointId ?? '')) childIds.add(endpoint.id)
   }
 
   const sourceChildren = sourceCircuit.endpoints.filter((endpoint) => childIds.has(endpoint.id))
@@ -125,10 +145,22 @@ export function cloneDomoticaEndpointGroup(
     if (sourceRef) {
       child.domoticaChildProps = {
         ...sourceRef,
-        parentEndpointId: parentId,
+        parentEndpointId: childIdMap.get(sourceRef.parentEndpointId) ?? parentId,
       }
+      // A leg keeps starting after the copy of its junction, or on the copy's output wire.
+      const tapId = sourceRef.fork && (childIdMap.get(sourceRef.fork.afterEndpointId) ??
+        (sourceRef.fork.afterEndpointId === sourceRef.parentEndpointId ? child.domoticaChildProps.parentEndpointId : undefined))
+      if (sourceRef.fork && tapId) child.domoticaChildProps.fork = { ...sourceRef.fork, afterEndpointId: tapId }
+      else delete child.domoticaChildProps.fork
     }
     child.controlledEndpointIds = remapEndpointIds(sourceChild.controlledEndpointIds, childIdMap)
+    if (child.domoticaProps) {
+      child.domoticaProps = {
+        ...child.domoticaProps,
+        endpointChildEndpointIds: remapSlots(sourceChild.domoticaProps?.endpointChildEndpointIds, childIdMap),
+        controlChildEndpointIds: remapSlots(sourceChild.domoticaProps?.controlChildEndpointIds, childIdMap),
+      }
+    }
     return child
   })
 

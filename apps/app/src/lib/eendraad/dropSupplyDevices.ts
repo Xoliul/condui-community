@@ -24,6 +24,12 @@ import { attachDirectConverterBackupCircuit, findAssemblyForDirectConverter } fr
 import { getDefaultSupplyConverterAcPhaseAssignment, getSupplyConverterAcPhaseAssignment } from '@/lib/supplyAssembly/supplyConverterPhases'
 import { findDirectConverterBackupProtection } from '@/lib/supplyAssembly/directConverterBackupUpgrade'
 import {
+  createConverterBackupChainDevice,
+  getConverterBackupLine,
+  insertIntoConverterBackupChain,
+} from './converterBackupChain'
+import { withDirectBackupRail } from '@/lib/supplyAssembly/directBackupRailFeed'
+import {
   type DropBehaviorProject,
   type DropBehaviorCallbacks,
   viewportCenterOn,
@@ -97,35 +103,19 @@ export function addDirectConverterBackupCircuit(
   if (!converter) return false
   const existingBackup = findDirectConverterBackupProtection(project, panel.id, converter.id)
   if (existingBackup) {
-    const symbol =
-      Object.entries(PROTECTION_SYMBOL_ID_TO_TYPE).find(
-        ([, candidate]) => candidate === protectionType
-      )?.[0] ?? 'mcb'
-    const trunkDevice: TrunkDevice = {
-      id: callbacks.newId?.() ?? generateId(),
-      type: 'protection',
-      symbol: symbol as TrunkDevice['symbol'],
-      label: '',
-      trunkPosition: existingBackup.circuit.trunkDevices?.length ?? 0,
+    const device = createConverterBackupChainDevice(
+      project,
       protectionType,
-      ...getDefaultTrunkDeviceProtectionProps(protectionType, getVoltagePolesConfig(project)),
-    }
-    callbacks.addTrunkDevice(existingBackup.circuit.id, trunkDevice)
-    const updatedCircuit = callbacks.getCircuitById(existingBackup.circuit.id)
-    const assembly = findAssemblyForDirectConverter(project, converter.id)
-    if (updatedCircuit && assembly) {
-      callbacks.replaceSupplyAssembly(
-        assembly.id,
-        attachDirectConverterBackupCircuit(
-          assembly,
-          converter,
-          existingBackup.protection,
-          updatedCircuit,
-          panel.id
-        )
-      )
-    }
-    callbacks.setSelection({ type: 'trunkDevice', ids: [trunkDevice.id] })
+      callbacks.newId?.() ?? generateId()
+    )
+    const line = insertIntoConverterBackupChain(
+      getConverterBackupLine(existingBackup),
+      device,
+      target.supplyDeviceInsertIndex
+    )
+    callbacks.setConverterBackupLine(panel.id, converter.id, line)
+    const type = line[0]?.id === device.id ? 'protection' : 'trunkDevice'
+    callbacks.setSelection({ type, ids: [device.id] })
     return true
   }
 
@@ -159,7 +149,12 @@ export function addDirectConverterBackupCircuit(
   if (assembly) {
     callbacks.replaceSupplyAssembly(
       assembly.id,
-      attachDirectConverterBackupCircuit(assembly, converter, protection, circuit, panel.id)
+      withDirectBackupRail(
+        attachDirectConverterBackupCircuit(assembly, converter, protection, circuit, panel.id),
+        panel.id,
+        { protection, circuit },
+        assembly
+      )
     )
   }
   callbacks.setSelection({ type: 'protection', ids: [protection.id] })
@@ -487,6 +482,7 @@ export function addSupplyTrunkDevice(
     diagramId: target.diagramId,
     supplyPanelInput: target.supplyPanelInput,
     busSectionId: target.busSectionId,
+    supplyTapsAhead: target.supplyTapsAhead,
   })
   return trunkDevice
 }

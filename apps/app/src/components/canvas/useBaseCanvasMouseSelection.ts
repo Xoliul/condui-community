@@ -10,9 +10,12 @@ import type { KonvaEventObject } from 'konva/lib/Node'
 import type { Point, Selection } from '@/types/ui'
 import { ZOOM_MAX, ZOOM_100 } from '@/constants/canvasConstants'
 
-import { selectMultiple } from '@/utils/selection'
 import type { useCommitClearSelection, useCommitSelection } from '@/editions/community/communityHooks'
 import { dismissCanvasOverlays } from '@/lib/ui/canvasOverlayDismiss'
+import {
+  canvasSelectionFromItems,
+  getCanvasSelectionItems,
+} from '@/lib/ui/mixedCanvasSelection'
 
 import { isAppDialogOpen } from '@/lib/ui/appModalInteraction'
 
@@ -366,67 +369,23 @@ export function useBaseCanvasMouseSelection({
             const altKey = e?.evt.altKey || false
 
             if (elements.length > 0) {
-              // Select ALL elements regardless of type
-              // Use the most common type for the selection.type (for compatibility)
-              // but include ALL IDs so all elements are selected
-              const elementsByType = new Map<string, Array<{ id: string; type: string }>>()
-              elements.forEach((el) => {
-                const type = el.type
-                if (!elementsByType.has(type)) {
-                  elementsByType.set(type, [])
-                }
-                elementsByType.get(type)!.push(el)
-              })
-
-              // Find the most common type (for selection.type compatibility)
-              let mostCommonType: string | null = null
-              let maxCount = 0
-              for (const [type, typeElements] of elementsByType.entries()) {
-                if (typeElements.length > maxCount) {
-                  maxCount = typeElements.length
-                  mostCommonType = type
-                }
-              }
-
-              // If tied, prioritize: protection > endpoint > circuit > panel
-              if (maxCount > 0) {
-                const typePriority: Record<string, number> = {
-                  protection: 100,
-                  endpoint: 50,
-                  circuit: 25,
-                  panel: 10,
-                }
-                let highestPriority = -1
-                for (const [type, typeElements] of elementsByType.entries()) {
-                  if (typeElements.length === maxCount) {
-                    const priority = typePriority[type] || 0
-                    if (priority > highestPriority) {
-                      highestPriority = priority
-                      mostCommonType = type
-                    }
-                  }
-                }
-              }
-
-              // Get ALL IDs from ALL types
-              const allElementIds = elements.map((el) => el.id)
-
+              const nextItems = elements.map((el) => ({
+                id: el.id,
+                type: el.type as Exclude<Selection['type'], null>,
+              }))
               if (altKey) {
-                // Remove from selection
-                const newIds = selection.ids.filter((id) => !allElementIds.includes(id))
-                if (newIds.length === 0) {
-                  clearSelection()
-                } else {
-                  setSelection({ ...selection, ids: newIds })
-                }
+                const removed = new Set(nextItems.map((item) => `${item.type}:${item.id}`))
+                const remaining = getCanvasSelectionItems(selection).filter(
+                  (item) => !removed.has(`${item.type}:${item.id}`)
+                )
+                if (remaining.length === 0) clearSelection()
+                else setSelection(canvasSelectionFromItems(remaining))
               } else if (shiftKey) {
-                // Add to selection - include all IDs regardless of type
-                const existingIds = selection.ids
-                const newIds = [...new Set([...existingIds, ...allElementIds])]
-                setSelection(selectMultiple(mostCommonType as Selection['type'], newIds))
+                setSelection(
+                  canvasSelectionFromItems([...getCanvasSelectionItems(selection), ...nextItems])
+                )
               } else {
-                // Replace selection - include ALL elements
-                setSelection(selectMultiple(mostCommonType as Selection['type'], allElementIds))
+                setSelection(canvasSelectionFromItems(nextItems))
               }
 
               // Prevent the synthetic tap that Konva emits after touch-end
@@ -434,8 +393,7 @@ export function useBaseCanvasMouseSelection({
               ignoreNextTapClearRef.current = true
 
               debugTouchLog('handleMouseUp drag-rect applied selection', {
-                mostCommonType,
-                allElementIds,
+                selectedItems: nextItems,
                 shiftKey,
                 altKey,
                 selectionAfter: viewportUI.getState().selection,

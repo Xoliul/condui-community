@@ -6,10 +6,16 @@ import {
 import { walkPanels } from '@/lib/panel/panelTree'
 import type { Circuit, Panel, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
+import { getSupplyTapOwnerSupply } from './backupLine'
 import { getSupplyTapLegDevices, type SupplyTapLeg } from './legs'
 import { isNestedSupplyTapProtection, isSupplyTapsPanel, isSupplyTapsPanelEmpty } from './virtualPanel'
 
-const SUPPLY_TAP_LEGS: readonly SupplyTapLeg[] = ['grid-run', 'changeover-grid', 'converter-input']
+const SUPPLY_TAP_LEGS: readonly SupplyTapLeg[] = [
+  'grid-run',
+  'changeover-grid',
+  'converter-input',
+  'converter-backup',
+]
 
 function isSupplyTapLeg(value: unknown): value is SupplyTapLeg {
   return SUPPLY_TAP_LEGS.includes(value as SupplyTapLeg)
@@ -18,10 +24,16 @@ function isSupplyTapLeg(value: unknown): value is SupplyTapLeg {
 /** Repair one top-level tap anchor in place. Returns true when it changed. */
 function healAnchor(
   item: ProtectionDevice | Circuit,
-  legDevices: (leg: SupplyTapLeg) => readonly TrunkDevice[]
+  legDevices: (leg: SupplyTapLeg) => readonly TrunkDevice[],
+  hasBackupLine: boolean
 ): boolean {
   const anchor: SupplyTapAnchor | undefined = item.supplyTap
-  if (!anchor || typeof anchor !== 'object' || !isSupplyTapLeg(anchor.leg)) {
+  if (
+    !anchor ||
+    typeof anchor !== 'object' ||
+    !isSupplyTapLeg(anchor.leg) ||
+    (anchor.leg === 'converter-backup' && !hasBackupLine)
+  ) {
     item.supplyTap = { leg: 'grid-run' }
     return true
   }
@@ -58,7 +70,8 @@ export function healSupplyTaps(project: ProjectWithOptionalV2Electrical): boolea
       changed = true
     }
     const feedDevices = feeds.find((feed) => feed.panelId === owner.id)?.trunkDevices
-    const legDevices = (leg: SupplyTapLeg) => getSupplyTapLegDevices(feedDevices, leg)
+    const supply = getSupplyTapOwnerSupply(owner, feedDevices ?? [])
+    const legDevices = (leg: SupplyTapLeg) => getSupplyTapLegDevices(supply.devices, leg)
     changed = dropForeignSubCircuits(board) || changed
     for (const item of [...(board.protections ?? []), ...(board.circuits ?? [])]) {
       if ('type' in item && isNestedSupplyTapProtection(board, item)) {
@@ -69,7 +82,7 @@ export function healSupplyTaps(project: ProjectWithOptionalV2Electrical): boolea
         }
         continue
       }
-      changed = healAnchor(item, legDevices) || changed
+      changed = healAnchor(item, legDevices, !!supply.backupConverter) || changed
     }
     if (isSupplyTapsPanelEmpty(board)) {
       owner.subPanels = owner.subPanels.filter((panel) => panel !== board)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { JUNCTION_CORE_ROLES } from '@/types/junctionCommand'
 
 const id = z.string().min(1).max(200)
 const index = z.number().int().nonnegative().max(1000)
@@ -30,6 +31,13 @@ export const junctionEditActionSchema = z.discriminatedUnion('kind', [
     ]),
   }),
   z.strictObject({ kind: z.literal('removeCore'), core }),
+  z.strictObject({
+    kind: z.literal('setCoreRole'),
+    core,
+    role: z.enum(JUNCTION_CORE_ROLES).describe('Role of a control cable core: ctrl (open), Lsw (switched), N, L1-L3 or spare.'),
+    output: z.strictObject({ moduleId: id, outputIndex: index }).optional()
+      .describe('With role Lsw: the domotica output the core serves, on the same circuit.'),
+  }),
   z.strictObject({ kind: z.literal('setBoardWire'), clamp, device: device.nullable() }),
   z.strictObject({ kind: z.literal('moveBoxEntry'), wireAnchor: id, entry }),
   z.strictObject({
