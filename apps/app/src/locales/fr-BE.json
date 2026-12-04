@@ -341,12 +341,12 @@
     "zoom": "Zoomer"
   },
   "commandPalette": {
-    "createFork": "Ajouter une branche",
-    "deleteEmptyFork": "Supprimer la branche vide",
-    "addRiser": "Ajouter une colonne montante",
-    "moveToOwnRiser": "Déplacer vers sa propre colonne",
+    "createFork": "Ajouter une dérivation",
+    "deleteEmptyFork": "Supprimer la dérivation vide",
+    "addRiser": "Ajouter un départ parallèle",
+    "moveToOwnRiser": "Déplacer vers son propre départ parallèle",
     "joinRisers": "Regrouper sur un seul tronc",
-    "deleteEmptyRiser": "Supprimer la colonne vide",
+    "deleteEmptyRiser": "Supprimer le départ parallèle vide",
     "addPanelAtDomoticaOutput": "Ajouter un tableau à la sortie",
     "addBreakerAtDomoticaOutput": "Ajouter un disjoncteur à la sortie",
     "addFuseAtDomoticaOutput": "Ajouter un fusible à la sortie",

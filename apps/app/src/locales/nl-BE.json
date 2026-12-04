@@ -341,8 +341,8 @@
     "zoom": "Zoomen"
   },
   "commandPalette": {
-    "createFork": "Vertakking toevoegen",
-    "deleteEmptyFork": "Lege vertakking verwijderen",
+    "createFork": "Aftakking toevoegen",
+    "deleteEmptyFork": "Lege aftakking verwijderen",
     "addRiser": "Vork toevoegen",
     "moveToOwnRiser": "Naar eigen vork verplaatsen",
     "joinRisers": "Op één stam samenvoegen",

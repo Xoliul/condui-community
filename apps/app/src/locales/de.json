@@ -343,10 +343,10 @@
   "commandPalette": {
     "createFork": "Abzweig hinzufügen",
     "deleteEmptyFork": "Leeren Abzweig entfernen",
-    "addRiser": "Steigleitung hinzufügen",
-    "moveToOwnRiser": "Auf eigene Steigleitung verschieben",
+    "addRiser": "Parallelabgang hinzufügen",
+    "moveToOwnRiser": "Auf eigenen Parallelabgang verschieben",
     "joinRisers": "Auf einem Strang zusammenführen",
-    "deleteEmptyRiser": "Leere Steigleitung entfernen",
+    "deleteEmptyRiser": "Leeren Parallelabgang entfernen",
     "addPanelAtDomoticaOutput": "Verteiler am Ausgang hinzufügen",
     "addBreakerAtDomoticaOutput": "Leitungsschutzschalter am Ausgang hinzufügen",
     "addFuseAtDomoticaOutput": "Sicherung am Ausgang hinzufügen",

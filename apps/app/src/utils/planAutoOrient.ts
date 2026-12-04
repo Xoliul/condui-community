@@ -265,17 +265,23 @@ const opaquePaperByImage = new WeakMap<HTMLImageElement, boolean>()
 function planImageHasOpaquePaper(cache: PlanImageReadCache, image: HTMLImageElement): boolean {
   const known = opaquePaperByImage.get(image)
   if (known !== undefined) return known
+  // Never read the whole bitmap back: large imported plans (DWG) are far too big for one ImageData and
+  // crash with "Out of memory". Read single pixels on a coarse grid instead.
   const step = Math.max(1, Math.floor(Math.max(image.width, image.height) / 64))
-  const probe = cache.ctx.getImageData(0, 0, image.width, image.height).data
   let transparent = 0
   let total = 0
-  for (let y = 0; y < image.height; y += step) {
-    for (let x = 0; x < image.width; x += step) {
-      total++
-      if ((probe[(y * image.width + x) * 4 + 3] ?? 0) < OPACITY_THRESHOLD) transparent++
+  let result = false
+  try {
+    for (let y = 0; y < image.height; y += step) {
+      for (let x = 0; x < image.width; x += step) {
+        total++
+        if ((cache.ctx.getImageData(x, y, 1, 1).data[3] ?? 0) < OPACITY_THRESHOLD) transparent++
+      }
     }
+    result = total > 0 && transparent / total < 0.25
+  } catch {
+    result = false
   }
-  const result = total > 0 && transparent / total < 0.25
   opaquePaperByImage.set(image, result)
   return result
 }
