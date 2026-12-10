@@ -16,6 +16,8 @@ export {
   useClearHover,
   useIsIdSelected,
   useIsTypeAndIdSelected,
+  useIsClampCoilSelected,
+  useSelectedClampCoil,
   useIsWireSelected,
   useEndpointSelected,
   useTrunkDeviceSelected,

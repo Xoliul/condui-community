@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { ONE_WIRE_CAPTION_KINDS } from '@/lib/eendraad/oneWireCaptionMask'
+import { ONE_WIRE_LABEL_KINDS } from '@/lib/eendraad/oneWireLabelVisibility'
 import { SUPPLY_VOLTAGE_SYSTEMS } from '@/constants/nominalVoltage'
 import {
   cableSpec,
@@ -308,6 +310,20 @@ export const extraElectricalActionSchema = z.discriminatedUnion('kind', [
     .strict(),
   z
     .object({
+      kind: z.literal('oneWireLabelVisibility'),
+      label: z.enum(ONE_WIRE_LABEL_KINDS),
+      visible: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('oneWireCaptionDisplay'),
+      caption: z.enum(ONE_WIRE_CAPTION_KINDS),
+      visible: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal('resizeConverter'),
       deviceId: z.string().min(1),
       count: z.number().int().min(1).max(4),
@@ -332,5 +348,7 @@ export function isExtraElectricalAction(action: { kind: string }): action is Ext
     'auxiliaryPlanVisibility',
     'wireCableDefault',
     'resizeConverter',
+    'oneWireLabelVisibility',
+    'oneWireCaptionDisplay',
   ].includes(action.kind)
 }

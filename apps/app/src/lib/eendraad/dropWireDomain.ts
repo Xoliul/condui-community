@@ -1,4 +1,5 @@
 import { hasOneWireRisers } from '@/lib/eendraad/oneWireRisers'
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
 import { getStemConverter } from '@/lib/eendraad/stemConverters'
 import { getPortDomainsForSymbol, resolveSymbolPortsForWire } from '@/lib/symbols'
@@ -90,7 +91,7 @@ export function getDropTargetStem(circuit: Circuit, target: Pick<DropTarget, 'br
   const prefix = `branch-${circuit.id}-`
   const index = target.branchId.startsWith(prefix) && /^\d+$/.test(target.branchId.slice(prefix.length)) ? Number(target.branchId.slice(prefix.length)) : -1
   const branch = (circuit.branches ?? []).find((item, at) => item.id === target.branchId || at === index)
-  return branch && !branch.forkFrom ? (branch.stem ?? 0) : null
+  return branch && isOneWireRootRow(branch) ? (branch.stem ?? 0) : null
 }
 
 export function getCircuitTrunkPositionForDrop(target: DropTarget, circuit: Circuit): number {

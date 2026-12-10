@@ -1,4 +1,8 @@
-import { trackGoogleAnalyticsEvent } from '@/lib/analytics/googleAnalytics'
+import { capturePostHogException, trackGoogleAnalyticsEvent } from '@/lib/analytics/googleAnalytics'
+import {
+  getProjectCommandTrail,
+  type ProjectCommandTrailEntry,
+} from '@/lib/diagnostics/sessionActionLog'
 import type { CrashErrorType } from '@/lib/crashReporting/crashReportTypes'
 import { getDetectedOrphans } from '@/lib/validation/orphanDetection'
 import {
@@ -15,6 +19,13 @@ type OrphanAnalyticsProject = Parameters<typeof getDetectedOrphans>[0] &
 
 const ORPHAN_GA_DETECTED_PREFIX = 'eendra-orphan-ga-detected:'
 const memoryOrphanGaDetected = new Set<string>()
+
+function commandChainEventProperty(): { command_chain: string } | Record<string, never> {
+  const commandTrail = getProjectCommandTrail(30)
+  return commandTrail.length
+    ? { command_chain: JSON.stringify(commandTrail).slice(0, 6000) }
+    : {}
+}
 
 function orphanGaSessionKey(projectId: string): string {
   return `${ORPHAN_GA_DETECTED_PREFIX}${projectId}`
@@ -50,10 +61,31 @@ function orphanCountsFromProject(project: OrphanAnalyticsProject) {
   }
 }
 
-export function trackCrashReport(options: { errorType: CrashErrorType; hasStack: boolean }) {
+export function trackCrashReport(options: {
+  errorType: CrashErrorType
+  hasStack: boolean
+  crashId?: string
+  message?: string
+  stack?: string
+  commandTrail?: ProjectCommandTrailEntry[]
+}) {
   trackGoogleAnalyticsEvent('crash_report', {
     error_type: options.errorType,
     has_stack: options.hasStack,
+    ...(options.commandTrail?.length
+      ? { command_chain: JSON.stringify(options.commandTrail.slice(-30)).slice(0, 6000) }
+      : {}),
+  })
+  const error = new Error(options.message || options.errorType)
+  error.name = options.errorType
+  if (options.stack) error.stack = options.stack
+  void capturePostHogException(error, {
+    crash_id: options.crashId,
+    error_type: options.errorType,
+    has_stack: options.hasStack,
+    ...(options.commandTrail?.length
+      ? { command_chain: JSON.stringify(options.commandTrail.slice(-30)).slice(0, 6000) }
+      : {}),
   })
 }
 
@@ -70,6 +102,7 @@ export function trackOrphanDetectedOncePerSession(project: OrphanAnalyticsProjec
     detected_count: detectedCount,
     quarantined_count: quarantinedCount,
     reason_count: reasonCount,
+    ...commandChainEventProperty(),
   })
 }
 
@@ -83,6 +116,7 @@ export function trackOrphanAutoReport(options: {
     {
       detected_count: options.detectedCount,
       quarantined_count: options.quarantinedCount,
+      ...commandChainEventProperty(),
     },
   )
 }

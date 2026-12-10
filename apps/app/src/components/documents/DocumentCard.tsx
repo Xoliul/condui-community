@@ -42,8 +42,55 @@ function SheetThumbnail({ badge, badgeShape = 'circle' }: { badge?: ReactNode; b
   )
 }
 
+function TrikSourceThumbnail() {
+  return (
+    <svg
+      viewBox="0 0 160 112"
+      className="h-full w-full"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect width="160" height="112" fill="#111827" />
+      <g
+        fill="none"
+        stroke="#94a3b8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeOpacity="0.32"
+        strokeWidth="2.5"
+      >
+        <path d="M8 56h144M24 56V30h18m-8 26v28h18m64-28V30h18m-8 26v28h20" />
+        <circle cx="42" cy="30" r="3" fill="#111827" />
+        <circle cx="52" cy="84" r="3" fill="#111827" />
+        <circle cx="126" cy="30" r="3" fill="#111827" />
+        <circle cx="150" cy="84" r="3" fill="#111827" />
+        <rect x="20" y="49" width="10" height="14" rx="1" fill="#111827" />
+        <rect x="106" y="49" width="10" height="14" rx="1" fill="#111827" />
+      </g>
+      <text
+        x="80"
+        y="95"
+        fill="#f8fafc"
+        stroke="#111827"
+        strokeLinejoin="round"
+        strokeWidth="7"
+        paintOrder="stroke"
+        textAnchor="middle"
+        fontFamily="Arial Black, Arial, sans-serif"
+        fontSize="94"
+        fontWeight="900"
+      >
+        T
+      </text>
+    </svg>
+  )
+}
+
 function DocumentThumbnail({ document }: { document: ProjectDocument }) {
   const [failed, setFailed] = useState(false)
+  if (document.kind === 'sourceFile') {
+    return <TrikSourceThumbnail />
+  }
   if (document.kind === 'roomScanModel' || document.kind === 'roomScanPlacements') {
     const Icon = document.kind === 'roomScanModel' ? Box : Images
     return <SheetThumbnail badge={<Icon className="h-8 w-8" />} />
@@ -126,6 +173,10 @@ export const DocumentCard = memo(function DocumentCard({
 }) {
   const { t, i18n } = useTranslation()
   const sizeVisible = showSize && document.origin === 'upload'
+  const projectFileHint =
+    document.kind === 'sourceFile'
+      ? t('projectDocuments.originalSourceHint')
+      : t('projectDocuments.projectFileHint')
   return (
     <div
       data-testid="project-document-card"
@@ -183,7 +234,7 @@ export const DocumentCard = memo(function DocumentCard({
               title={
                 document.origin === 'builtIn'
                   ? t('projectDocuments.builtInHint', 'Always part of the project')
-                  : t('projectDocuments.projectFileHint')
+                  : projectFileHint
               }
             >
               <Lock
@@ -191,7 +242,7 @@ export const DocumentCard = memo(function DocumentCard({
                 aria-label={
                   document.origin === 'builtIn'
                     ? t('projectDocuments.builtInHint', 'Always part of the project')
-                    : t('projectDocuments.projectFileHint')
+                    : projectFileHint
                 }
               />
             </span>

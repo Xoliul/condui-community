@@ -1,19 +1,18 @@
 import type { ProjectV2 } from '@/types/projectV2'
 import type { PanelGridSlot } from '@/types/schema'
-import { findPanelById } from './panelTree'
+import { collectCircuits, findPanelById, walkPanels } from './panelTree'
 import {
   findTerminalStripEntity,
-  getAllCircuits,
   isTerminalStripDevice,
   isTerminalStripEndpoint,
   panelGridModuleRefKey,
   setTerminalStripPanelId,
 } from '@/lib/eendraad/projectElectricalDomain'
+import { sameTerminalStripGroup } from '@/lib/eendraad/terminalStripPanelOwnership'
 import {
   getEditableProjectElectricalPanels,
   editProjectAuxiliaryElectricalEnclosures,
 } from '@/lib/projectV2/electrical'
-import { getTerminalStripId } from '@/lib/terminalStrip/labels'
 import { DEFAULT_PANEL_GRID_ROWS, DEFAULT_PANEL_GRID_COLUMNS } from './panelGridDefaults'
 import { arePanelGridSlotArraysEqual } from './panelSupplySlots'
 
@@ -43,39 +42,35 @@ export function moveTerminalStripToPanelInProject(
   if (currentSlot && sameMounting && arePanelGridSlotArraysEqual([currentSlot], [slot]))
     return false
 
-  const identity = (getTerminalStripId(device) || device.id).trim().toUpperCase()
   const panels = getEditableProjectElectricalPanels(project)
-  const isMatchingTerminalRef = (module: PanelGridSlot['module']): boolean => {
-    const candidateId =
-      module.kind === 'domotica'
-        ? module.endpointId
-        : module.kind === 'trunkDevice' && module.scope === 'circuit'
-          ? module.id
-          : undefined
-    if (!candidateId) return false
-    const candidate = findTerminalStripEntity(project, candidateId)
-    return (
-      candidate != null &&
-      (getTerminalStripId(candidate) || candidate.id).trim().toUpperCase() === identity
+  const sourcePanelId = [...walkPanels(panels)].find((panel) =>
+    collectCircuits(panel).some(
+      (circuit) =>
+        circuit.trunkDevices?.some((candidate) => candidate.id === deviceId) ||
+        circuit.endpoints.some((candidate) => candidate.id === deviceId)
     )
-  }
+  )?.id
 
   setTerminalStripPanelId(project, deviceId, panelId, enclosureId)
   const matchingKeys = new Set<string>()
-  for (const ownerPanel of panels) {
-    for (const circuit of getAllCircuits(ownerPanel)) {
+  for (const ownerPanel of walkPanels(panels)) {
+    for (const circuit of collectCircuits(ownerPanel)) {
       for (const candidate of circuit.trunkDevices ?? []) {
         if (!isTerminalStripDevice(candidate)) continue
-        if ((getTerminalStripId(candidate) || candidate.id).trim().toUpperCase() !== identity) {
+        if (
+          !sourcePanelId ||
+          !sameTerminalStripGroup(device, sourcePanelId, candidate, ownerPanel.id)
+        )
           continue
-        }
         matchingKeys.add(`trunkDevice:${candidate.id}:circuit${circuit.id}`)
       }
       for (const candidate of circuit.endpoints) {
         if (!isTerminalStripEndpoint(candidate)) continue
-        if ((getTerminalStripId(candidate) || candidate.id).trim().toUpperCase() !== identity) {
+        if (
+          !sourcePanelId ||
+          !sameTerminalStripGroup(device, sourcePanelId, candidate, ownerPanel.id)
+        )
           continue
-        }
         matchingKeys.add(
           panelGridModuleRefKey({
             kind: 'domotica',
@@ -87,13 +82,13 @@ export function moveTerminalStripToPanelInProject(
     }
   }
 
-  for (const panel of panels) {
+  for (const panel of walkPanels(panels)) {
     if (!panel.gridView) continue
     panel.gridView.slots = (panel.gridView.slots ?? []).filter(
-      (candidate) => !isMatchingTerminalRef(candidate.module)
+      (candidate) => !matchingKeys.has(panelGridModuleRefKey(candidate.module))
     )
     panel.gridView.supplyPanelSlots = (panel.gridView.supplyPanelSlots ?? []).filter(
-      (candidate) => !isMatchingTerminalRef(candidate.module)
+      (candidate) => !matchingKeys.has(panelGridModuleRefKey(candidate.module))
     )
     if (matchingKeys.size > 0) {
       panel.gridView.hiddenModuleKeys = (panel.gridView.hiddenModuleKeys ?? []).filter(
@@ -107,7 +102,7 @@ export function moveTerminalStripToPanelInProject(
 
   for (const enclosure of enclosures) {
     enclosure.gridView.slots = enclosure.gridView.slots.filter(
-      (candidate) => !isMatchingTerminalRef(candidate.module)
+      (candidate) => !matchingKeys.has(panelGridModuleRefKey(candidate.module))
     )
   }
   if (targetEnclosure) {

@@ -15,6 +15,52 @@ export const INFO_BLOCK_GAP_MM = 2
 export const PANEL_TITLE_HEIGHT_MM = 10
 /** QR image edge length in the top-right reference link. */
 export const REFERENCE_IMAGE_SIZE_MM = 12.75
+/** Gap between the QR image and the top of the hostname line. */
+export const REFERENCE_LABEL_GAP_MM = 1.2
+/** Hostname line under the QR code. */
+export const REFERENCE_URL_FONT_SIZE_PT = 5
+/** Baseline of the hostname below the QR image. */
+const REFERENCE_LABEL_BASELINE_MM = REFERENCE_LABEL_GAP_MM + 1.8
+/** Descenders of the hostname below its baseline. */
+const REFERENCE_LABEL_DESCENT_MM = 0.4
+/** The hostname may extend this far beyond either side of the image (its `maxWidth` is the image plus twice this). */
+const REFERENCE_LABEL_OVERHANG_MM = 2
+
+export interface ReferenceLinkLayoutMm {
+  /** The QR image. */
+  image: { x: number; y: number; width: number; height: number }
+  /** Centre and baseline of the hostname text. */
+  labelX: number
+  labelBaselineY: number
+  labelMaxWidth: number
+  /** Everything the QR block inks: image and hostname. The one rectangle other layouts keep clear. */
+  ink: { x: number; y: number; width: number; height: number }
+}
+
+/** Top-right QR block: drawn by the composer from this, and kept clear by plan placement from the same numbers. */
+export function getReferenceLinkLayoutMm(
+  pageWidth: number,
+  marginMm = PAGE_MARGIN,
+  paperSize: ExportPaperSize = 'A4'
+): ReferenceLinkLayoutMm {
+  const chrome = getChromeScale(paperSize)
+  const size = REFERENCE_IMAGE_SIZE_MM * chrome
+  const imageX = pageWidth - marginMm - size
+  const overhang = REFERENCE_LABEL_OVERHANG_MM * chrome
+  return {
+    image: { x: imageX, y: marginMm, width: size, height: size },
+    labelX: imageX + size / 2,
+    labelBaselineY: marginMm + size + REFERENCE_LABEL_BASELINE_MM * chrome,
+    labelMaxWidth: size + 2 * overhang,
+    ink: {
+      x: imageX - overhang,
+      y: marginMm,
+      width: size + 2 * overhang,
+      height: size + (REFERENCE_LABEL_BASELINE_MM + REFERENCE_LABEL_DESCENT_MM) * chrome,
+    },
+  }
+}
+
 /** QR + hostname under it, top-right. Keep in sync with pdfComposer reference link. */
 export const EENDRAAD_QR_STACK_HEIGHT_MM = 12.75 + 1.2 + 5
 export const EENDRAAD_TOP_CHROME_HEIGHT_MM = Math.max(
@@ -89,6 +135,8 @@ export function getPdfContentHeightMm(
     paperSize?: ExportPaperSize
     /** Page margin of this page; defaults to the usual 15 mm. */
     marginMm?: number
+    /** Info box size relative to the usual one (see `DENSE_EENDRAAD_INFO_BLOCK_SCALE`); defaults to 1. */
+    infoBlockScale?: number
   }
 ): number {
   const paperSize = options.paperSize ?? 'A4'
@@ -97,7 +145,7 @@ export function getPdfContentHeightMm(
   let height = usableHeight - (options.hasPanelTitle ? getPanelTitleHeightMm(paperSize) : 0)
   if (options.hasInfoBlock) {
     height -=
-      getInfoBlockReservedZoneMm(orientation, options.infoBlockNativeWidth, paperSize, options.infoBlockNativeHeight).heightMm +
+      getInfoBlockReservedZoneMm(orientation, options.infoBlockNativeWidth, paperSize, options.infoBlockNativeHeight, options.infoBlockScale).heightMm +
       INFO_BLOCK_GAP_MM
   }
   return Math.max(20, height)

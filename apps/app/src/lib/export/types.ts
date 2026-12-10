@@ -153,6 +153,27 @@ export interface EendraadNotePlacement {
   text: string
 }
 
+/** What a situation-plan page prints at: the plan's top-left corner and scale on the page, in mm. */
+export interface SitplanPagePlacement {
+  orientation: 'landscape' | 'portrait'
+  marginMm: number
+  /** Page mm per plan unit. */
+  scale: number
+  xMm: number
+  yMm: number
+  /** Printed symbol edge in mm (0 when the page has no symbols). */
+  symbolMm: number
+  /** Size of the info box relative to the usual one: 1, or `DENSE_EENDRAAD_INFO_BLOCK_SCALE` on a compact-chrome page. */
+  infoBlockScale: number
+}
+
+/** Page chrome measured once per export; plan pages are fitted around it. */
+export interface ExportPageChrome {
+  infoBlockNativeWidth: number
+  infoBlockNativeHeight: number
+  hasReferenceLink: boolean
+}
+
 /**
  * Isolated export scene - self-contained, no live references
  */
@@ -167,6 +188,10 @@ export interface ExportScene {
   metadata?: Record<string, string>
   /** Page margin of this page in mm; absent means the usual PAGE_MARGIN. Decided per page by `resolvePageMarginMm`. */
   pageMarginMm?: number
+  /** Plan units per metre of the floor a situation-plan page shows; absent when its scale is unknown (no scale ruler then). */
+  planUnitsPerMeter?: number
+  /** Set for situation-plan pages: the orientation, margin, scale and offset decided by `choosePagePlacement`; the composer draws exactly this. */
+  sitplanPlacement?: SitplanPagePlacement
   /** Set for eendraad slice exports: fixed scale and main-bus Y for alignment. */
   eendraadSlice?: EendraadSliceExportMeta
   /**
@@ -275,6 +300,8 @@ export interface ExportContext {
   ) => Promise<ExportPageReference | null>
   advancedPanelLabels?: boolean
   canCustomizeInfoBlock?: boolean
+  /** Set by the export once the info block and reference link are known. */
+  pageChrome?: ExportPageChrome
 }
 
 /**

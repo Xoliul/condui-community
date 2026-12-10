@@ -1,4 +1,5 @@
 import type { Branch, Circuit, TrunkDevice } from '@/types/schema'
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { getOneWireBranchRoots } from './oneWireForkProject'
 import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import { getTrunkDeviceStem, getTrunkRowLocations, trunkDeviceFeedsRow } from './trunkDeviceStems'
@@ -67,13 +68,18 @@ function getNumberedLegsByRoot(circuit: PointNumberedCircuit, branchCount: numbe
   })
   if (!legsAfter.size) return result
   const endpoints = new Map((circuit.endpoints ?? []).map((endpoint) => [endpoint.id, endpoint]))
+  // A parallel group switches when any of its contacts does: what follows the run is fed through the whole group.
+  const switchingRuns = new Set(branches.filter((branch) => branch.parallelTo && branch.endpointIds.some((id) => {
+    const contact = endpoints.get(id)
+    return !!contact && isControlEndpoint(contact)
+  })).map((leg) => leg.parallelTo!.lastEndpointId))
   const trunkControls = (circuit.trunkDevices ?? []).filter(isControlTrunkDevice)
   // With risers a row is switched by the shared part and by the devices on its own stem, never by those of another stem.
   const rowLocations = circuitHasRootStems(circuit) ? getTrunkRowLocations(circuit) : null
   const seen = new Set<number>()
   let ordinaryIndex = 0
   branches.forEach((root, rootIndex) => {
-    if (root.forkFrom) return
+    if (!isOneWireRootRow(root)) return
     const location = rowLocations?.get(root.id)
     const rootSwitched = location
       ? trunkControls.some((device) => trunkDeviceFeedsRow(device, location))
@@ -89,7 +95,7 @@ function getNumberedLegsByRoot(circuit: PointNumberedCircuit, branchCount: numbe
       for (const id of branches[index]!.endpointIds) {
         const endpoint = endpoints.get(id)
         const changeover = endpoint?.symbol === CHANGEOVER_SWITCH_SYMBOL
-        if (endpoint && isControlEndpoint(endpoint)) switchedHere = true
+        if (endpoint && isControlEndpoint(endpoint) || switchingRuns.has(id)) switchedHere = true
         for (const leg of legsAfter.get(id) ?? []) {
           if (seen.has(leg)) continue
           seen.add(leg)
@@ -122,7 +128,8 @@ export function getCircuitPointSequence(
   let next = 0
   let ordinaryIndex = 0
   for (let branchIndex = 0; branchIndex < branchCount; branchIndex++) {
-    if (circuit.branches?.[branchIndex]?.forkFrom) continue
+    const row = circuit.branches?.[branchIndex]
+    if (row && !isOneWireRootRow(row)) continue
     while (next < switches.length && (switches[next]!.trunkPosition ?? 0) <= ordinaryIndex) {
       sequence.push({ kind: 'trunkSwitch', device: switches[next++]! })
     }
@@ -156,7 +163,7 @@ function getRiserCircuitPointSequence(
   let currentStem: number | null = null
   for (let branchIndex = 0; branchIndex < branchCount; branchIndex++) {
     const branch = circuit.branches?.[branchIndex]
-    if (!branch || branch.forkFrom) continue
+    if (!branch || !isOneWireRootRow(branch)) continue
     const location = locations.get(branch.id)
     const stem = location?.stem ?? 0
     if (currentStem !== null && stem !== currentStem) emit(currentStem, Infinity)
@@ -194,6 +201,8 @@ export function getBranchLabelOwners(circuit: PointNumberedCircuit): Map<string,
       if (visited.has(cursor.id)) break
       visited.add(cursor.id)
       pending.push(cursor)
+      // A parallel leg shares the point of the branch its run sits in.
+      if (cursor.parallelTo) { cursor = holder.get(cursor.parallelTo.firstEndpointId); continue }
       if (!cursor.forkFrom || numbered.has(cursor.id)) { owner = cursor.id; break }
       cursor = holder.get(cursor.forkFrom.afterEndpointId)
     }
@@ -220,7 +229,7 @@ export function getCircuitBranchPointIndex(
     const point = getCircuitPointSequence(circuit).findIndex((slot) => slot.kind === 'branch' && slot.branchIndex === rootIndex)
     if (point >= 0) return point
   }
-  const ordinaryIndex = branches.slice(0, Math.max(0, rootIndex)).filter((branch) => !branch.forkFrom).length
+  const ordinaryIndex = branches.slice(0, Math.max(0, rootIndex)).filter(isOneWireRootRow).length
   const switchesBefore = getNumberedCircuitTrunkSwitches(circuit).filter(
     (device) => (device.trunkPosition ?? 0) <= (branches.length ? ordinaryIndex : branchIndex)
   ).length

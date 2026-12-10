@@ -1,4 +1,5 @@
 import type { ProjectV2 } from '@/types/projectV2'
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { collectCircuits, walkPanels } from '@/lib/panel/panelTree'
 import { canEditOneWireForks, hasOneWireForks } from '@/lib/eendraad/oneWireForkProject'
@@ -31,8 +32,8 @@ export function reconcileForkTrunkPositions(before: ProjectV2, draft: ProjectV2)
     for (const device of circuit.trunkDevices ?? []) {
       if ((isRiserConverterDevice(device) || device.riserStem === 0) && device.trunkPosition === 0) continue // a converter heads its stem: its rows rise from it
       const stem = getTrunkDeviceStem(device)
-      const beforeRoots = previous.branches?.filter((branch) => !branch.forkFrom && (branch.stem ?? 0) === stem) ?? []
-      const roots = circuit.branches?.filter((branch) => !branch.forkFrom && (branch.stem ?? 0) === stem) ?? []
+      const beforeRoots = previous.branches?.filter((branch) => isOneWireRootRow(branch) && (branch.stem ?? 0) === stem) ?? []
+      const roots = circuit.branches?.filter((branch) => isOneWireRootRow(branch) && (branch.stem ?? 0) === stem) ?? []
       if (beforeRoots.length === roots.length && beforeRoots.every((branch, index) => branch.id === roots[index]?.id)) continue
       const prior = previous.trunkDevices?.find((item) => item.id === device.id)
       if (!prior || prior.trunkPosition !== device.trunkPosition || getTrunkDeviceStem(prior) !== stem) continue // a device that changed riser was positioned by its command

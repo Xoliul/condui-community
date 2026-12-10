@@ -41,6 +41,13 @@ const themeMode: EditorPreferenceField<ThemeMode> = {
   isValid: (value): value is ThemeMode => value === 'light' || value === 'dark',
 }
 
+const printPinOnQrLabels: EditorPreferenceField<boolean> = {
+  key: 'printPinOnQrLabels',
+  read: () => useSettingsStore.getState().printPinOnQrLabels,
+  apply: (value) => useSettingsStore.getState().setPrintPinOnQrLabels(value),
+  isValid: (value): value is boolean => typeof value === 'boolean',
+}
+
 const labelStyles: EditorPreferenceField<SavedLabelStyle[]> = {
   key: 'labelStyles',
   read: () => useSettingsStore.getState().labelStyles,
@@ -53,6 +60,7 @@ export const ACCOUNT_EDITOR_PREFERENCE_FIELDS: EditorPreferenceField[] = [
   placePlanSymbolsManually,
   defaultLayoutPreset,
   labelStyles,
+  printPinOnQrLabels,
 ] as EditorPreferenceField[]
 
 /** Everything Community keeps in the server settings when server storage is on. */

@@ -2,6 +2,7 @@ import type { Circuit, Panel } from '@/types/schema'
 import {
   PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION,
   PROJECT_V2_FORK_SCHEMA_VERSION,
+  PROJECT_V2_PARALLEL_SCHEMA_VERSION,
   PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION,
   PROJECT_V2_RISER_SCHEMA_VERSION,
   PROJECT_V2_SCHEMA_VERSION,
@@ -22,6 +23,7 @@ export const CURRENT_PROJECT_V2_SCHEMA_VERSIONS: readonly ProjectV2SchemaVersion
   PROJECT_V2_RISER_SCHEMA_VERSION,
   PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION,
   PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION,
+  PROJECT_V2_PARALLEL_SCHEMA_VERSION,
 ]
 
 export function isCurrentProjectV2SchemaVersion(value: unknown): value is ProjectV2SchemaVersion {
@@ -42,8 +44,11 @@ const HIGHEST_RANK = CURRENT_PROJECT_V2_SCHEMA_VERSIONS.length - 1
 const RISER_RANK = 2
 const RISER_DEVICE_RANK = 3
 const BACKUP_TAP_RANK = 4
+const PARALLEL_RANK = 5
 
 function circuitRequiredRank(circuit: Circuit): number {
+  // Contacts in parallel: a 2.7.0 reader would draw the leg as a stray root row.
+  if (circuit.branches?.some((branch) => branch.parallelTo)) return PARALLEL_RANK
   // A fuse or breaker on a domotica output (an endpoint with `protectionProps`): an older reader would draw it as a load.
   // The same for a leg after a junction on an output: an older reader would draw it in series.
   if (circuit.endpoints.some((endpoint) => endpoint.protectionProps || endpoint.domoticaChildProps?.fork)) return RISER_DEVICE_RANK

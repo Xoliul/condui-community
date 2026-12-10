@@ -50,7 +50,6 @@ import {
   selectProjectAuxiliaryElectricalEnclosures,
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
-import { getTerminalStripId } from '@/lib/terminalStrip/labels'
 import { removeSupplyAssemblyHandoffsForTargets } from '@/lib/supplyAssembly/repairDanglingReferences'
 import { queryOneWireFrames, replaceOneWireFrames } from '@/lib/projectV2/annotations'
 import { findParentCircuitInfo } from '@/lib/eendraad/findParentCircuitInfo'
@@ -71,6 +70,7 @@ import {
   dedupePanelProtectionsInPanelTree,
 } from '@/lib/eendraad/mainBusOrder'
 import { findPanelById, findPanelByName } from '@/lib/panel/panelTree'
+import { setTerminalStripPanelOwner } from '@/lib/eendraad/terminalStripPanelOwnership'
 import { findGroundTrunkDeviceOwner } from '@/lib/eendraad/panelGround'
 import { findPanelGridDuplicateFindings } from '@/lib/panel/panelGridDuplicates'
 import { DEFAULT_RCBO_SENSITIVITY_MA } from '@/lib/protectionDefaults'
@@ -1324,9 +1324,9 @@ export function resolveTerminalStripModule(
 }
 
 /**
- * Set the physical panel-canvas owner for a circuit terminal strip. Equal
- * `junctionIdentity` values represent one physical strip, so all occurrences
- * move together while their circuit ownership remains unchanged.
+ * Set the physical panel-canvas owner for a circuit terminal strip. A designation
+ * groups occurrences within one panel; a shared junction asset groups across panels.
+ * Circuit ownership remains unchanged.
  */
 export function setTerminalStripPanelId(
   project: ElectricalDomainProject,
@@ -1334,82 +1334,7 @@ export function setTerminalStripPanelId(
   panelId: string | undefined,
   enclosureId?: string
 ): boolean {
-  const panels = getProjectElectricalPanels(project)
-  type Carrier = { device: TrunkDevice; endpoint?: undefined } | { endpoint: Endpoint; device?: undefined }
-  let target: Carrier | undefined
-  let targetIdentity: string | undefined
-  const carriers: Carrier[] = []
-  const seenCircuitIds = new Set<string>()
-
-  for (const rootPanel of panels) {
-    for (const circuit of getAllCircuits(rootPanel)) {
-      if (seenCircuitIds.has(circuit.id)) continue
-      seenCircuitIds.add(circuit.id)
-      for (const device of circuit.trunkDevices ?? []) {
-        if (!isTerminalStripDevice(device)) continue
-        const carrier: Carrier = { device }
-        carriers.push(carrier)
-        if (device.id === deviceId) {
-          target = carrier
-          targetIdentity = getTerminalStripIdentity(device)
-        }
-      }
-      // A strip dropped after an endpoint is an endpoint. It is the same physical strip as
-      // every trunk-device occurrence sharing its identity, so both forms move together.
-      for (const endpoint of circuit.endpoints) {
-        if (!isTerminalStripEndpoint(endpoint)) continue
-        const carrier: Carrier = { endpoint }
-        carriers.push(carrier)
-        if (endpoint.id === deviceId) {
-          target = carrier
-          targetIdentity = getTerminalStripIdentity(endpoint)
-        }
-      }
-    }
-  }
-
-  if (!target) return false
-  // Endpoint strips have no auxiliary mounting; only ordinary panels can hold them.
-  if (enclosureId && target.endpoint) return false
-  let changed = false
-  for (const carrier of carriers) {
-    const entity = carrier.device ?? carrier.endpoint
-    if (
-      carrier !== target &&
-      targetIdentity &&
-      getTerminalStripIdentity(entity) !== targetIdentity
-    ) {
-      continue
-    }
-    if (carrier.endpoint) {
-      if (carrier.endpoint.terminalStripPanelId === panelId) continue
-      if (panelId) carrier.endpoint.terminalStripPanelId = panelId
-      else delete carrier.endpoint.terminalStripPanelId
-      changed = true
-      continue
-    }
-    const device = carrier.device
-    if (enclosureId) {
-      delete device.terminalStripPanelId
-      device.panelMounting = { kind: 'auxiliary', enclosureId }
-      changed = true
-      continue
-    }
-    const removedMounting = device.panelMounting != null
-    delete device.panelMounting
-    if (device.terminalStripPanelId === panelId) {
-      changed = changed || removedMounting
-      continue
-    }
-    if (panelId) device.terminalStripPanelId = panelId
-    else delete device.terminalStripPanelId
-    changed = true
-  }
-  return changed
-}
-
-function getTerminalStripIdentity(device: TrunkDevice | Endpoint): string {
-  return (getTerminalStripId(device) || device.id).trim().toUpperCase()
+  return setTerminalStripPanelOwner(project, deviceId, panelId, enclosureId)
 }
 
 /** Protections are visible by default; every other eligible device is opt-in. */

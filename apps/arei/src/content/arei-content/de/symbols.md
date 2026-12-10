@@ -1,7 +1,7 @@
 ---
 title: Symbole für Stromlaufplan und Lageplan
 description: Elektrische Symbole für Ihren belgischen Stromlaufplan (Eendraadschema) und Lageplan mit kurzer Erklärung je Symbol, von Steckdose und Wechselschalter bis FI-Schutzschalter und Erdungstrennstelle.
-updated: 2026-11-04
+updated: 2026-12-08
 ---
 
 Hier finden Sie die elektrischen Symbole, die auf einem belgischen Stromlaufplan (Eendraadschema) und Lageplan vorkommen, mit einer kurzen Erklärung je Symbol. Die meisten entsprechen Tabelle 2.23 des AREI Buch 1 (Kapitel 2.13), einer nicht abschließenden Liste. Für Bauteile, die dort fehlen, etwa einen Heimspeicher oder einen Überspannungsschutz, verwendet {{brand}} ein eigenes Symbol.
@@ -235,7 +235,7 @@ Eine Smart-Home-Steuerung wird als zweiteiliges Rechteck gezeichnet: unten das G
 Zähler, die Verbrauch oder Erzeugung erfassen.
 
 ### [energy_meter]
-Ein kWh-Zähler, für den Zähler des Netzbetreibers oder einen Zwischenzähler, etwa für einen Ladepunkt.
+Ein kWh-Zähler, für den Zähler des Netzbetreibers oder einen Zwischenzähler, etwa für einen Ladepunkt. Ein Zähler mit Klappwandler liegt nicht im Strompfad, sondern misst über einen Wandler um eine Leitung, zum Beispiel um die Einspeisung, damit eine Ladestation ihre Leistung verringern kann. Zeichnen Sie den Wandler um die gemessene Leitung, mit einer dünnen Linie zum Zähler.
 
 ## [energyConversion] Quellen und Umwandlung
 Solarmodule, Batterien und Geräte, die Spannung oder Stromart umwandeln. Die Kenndaten einer Quelle geben Sie im Stromlaufplan oder in der Anlagendokumentation an.

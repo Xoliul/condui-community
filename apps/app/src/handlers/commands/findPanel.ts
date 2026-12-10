@@ -10,6 +10,8 @@ import {
   findPanelContainingCircuit,
 } from '@/lib/eendraad/projectElectricalDomain'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
+import { panelGridModuleRefKey } from '@/lib/panel/panelGridLayout'
+import { openPanelHiddenModulesDialog } from '@/components/canvas/panel/openPanelHiddenModulesDialog'
 import {
   findPanels,
   type EndpointSearchResult,
@@ -89,7 +91,11 @@ export function focusFoundEndpoint(
       .map((placement) => [placement.id, placement])
   )
   const placements = [...placementsById.values()]
-  const canvas = requestedCanvas === 'plan' && placements.length > 0 ? 'plan' : 'eendraad'
+  const canvas = requestedCanvas === 'panel'
+    ? 'panel'
+    : requestedCanvas === 'plan' && placements.length > 0
+      ? 'plan'
+      : 'eendraad'
 
   const windowUI = ctx.viewport?.ui ?? useUIStore
   const state = windowUI.getState()
@@ -121,6 +127,9 @@ export function focusFoundEndpoint(
 
   if (state.viewportLayout.panels[index]?.canvas !== canvas) state.setPanelCanvas(index, canvas)
   ui.getState().setActivePanelId(panelId)
+  if (canvas === 'panel') {
+    ui.getState().setPanelCanvasMode({ kind: 'panel', panelId })
+  }
   ui.getState().setSelection(selection)
   useDialogStore.getState().closeDialog()
   focusSelectionOnCanvas(
@@ -131,6 +140,24 @@ export function focusFoundEndpoint(
       getWindow: ctx.viewport?.getOwnerWindow ?? (() => window),
     }
   )
+  if (canvas === 'panel') {
+    const store = useProjectStore.getState()
+    const hiddenModules = matches.flatMap(({ endpoint, panel }) =>
+      store.getPanelHiddenModuleRefs(panel.id)
+        .filter((ref) => ref.kind === 'domotica' && ref.endpointId === endpoint.id)
+        .map((ref) => ({ panelId: panel.id, moduleKey: panelGridModuleRefKey(ref) }))
+    )
+    if (hiddenModules.length > 0) {
+      openPanelHiddenModulesDialog(
+        [{ panelId: matches[0]!.panel.id, panelName: matches[0]!.panel.name }],
+        i18n.t,
+        {
+          title: i18n.t('contextMenu.showHidden', 'Show hidden…'),
+          initialSelectedModuleRefs: hiddenModules,
+        }
+      )
+    }
+  }
   return true
 }
 

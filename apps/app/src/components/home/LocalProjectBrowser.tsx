@@ -176,7 +176,7 @@ function LocalProjectItem({
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-gray-900 dark:text-white">
-            {project.name}
+            <span className="ph-mask">{project.name}</span>
           </p>
           <p className="text-xs text-gray-500 dark:text-gray-400">{date}</p>
         </div>
@@ -212,7 +212,7 @@ function LocalProjectItem({
           </button>
           <button type="button" onClick={() => onOpen(project)} className="min-w-0 flex-1 text-left">
             <h3 className="truncate text-lg font-semibold text-gray-900 dark:text-white">
-              {project.name}
+              <span className="ph-mask">{project.name}</span>
             </h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{date}</p>
           </button>

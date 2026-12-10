@@ -19,6 +19,11 @@ export interface SitplanSheetPlanInput {
   unitsPerMeter: number
   /** Printable plan area of a detail page, in mm. */
   printableMm: { width: number; height: number }
+  /**
+   * Symbol edge in mm that the whole floor prints at on one page (see `choosePagePlacement`). When
+   * given it alone decides whether the floor needs sheets, so the decision and the print agree.
+   */
+  printedSymbolMm?: number
 }
 
 export interface PlannedSitplanSheet {
@@ -45,7 +50,9 @@ export function planSitplanSheets(input: SitplanSheetPlanInput): SitplanSheetPla
   if (!(symbolSizePlanUnits > 0) || !(unitsPerMeter > 0)) return { split: false }
   const maxSheet = computeMaxSheetSize({ printableMm: input.printableMm, symbolSizePlanUnits, minSymbolMm: SITPLAN_MIN_SYMBOL_MM })
   const hardMaxSheet = { width: maxSheet.width * SITPLAN_HARD_SHEET_FACTOR, height: maxSheet.height * SITPLAN_HARD_SHEET_FACTOR }
-  if (fitsEither(bounds.width, bounds.height, hardMaxSheet)) return { split: false }
+  if (input.printedSymbolMm !== undefined) {
+    if (input.printedSymbolMm >= SITPLAN_MIN_SYMBOL_MM / SITPLAN_HARD_SHEET_FACTOR) return { split: false }
+  } else if (fitsEither(bounds.width, bounds.height, hardMaxSheet)) return { split: false }
 
   const padding = SITPLAN_SHEET_PADDING_M * unitsPerMeter
   const result = splitPlanIntoSheets({

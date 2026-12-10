@@ -173,7 +173,8 @@ export function finalizePanelWires(input: FinalizePanelWiresInput): WireSegment[
       (crossesProtectionBoundary
         ? effectivePhaseState.assignment
         : (wireProps.phaseAssignment ?? effectivePhaseState.assignment))
-    segment.showPhaseLabel = outputPhaseState?.showPhaseLabel ?? circuit.showPhaseLabel
+    segment.showPhaseLabel =
+      outputPhaseState?.showPhaseLabel ?? circuit.showPhaseLabel ?? inheritedPhaseState.showPhaseLabel
   }
 
   // A panel-distribution endpoint is an electrical boundary, so a narrowed

@@ -6,7 +6,7 @@ type StemField = { stem?: number }
 
 /** Stem of a root branch: 0 = the trunk, k = riser k. Legs never carry one. */
 export function getBranchStem(branch: Branch & StemField): number {
-  return branch.forkFrom ? 0 : branch.stem ?? 0
+  return branch.forkFrom || branch.parallelTo ? 0 : branch.stem ?? 0
 }
 
 export function circuitHasRootStems(circuit: Pick<Circuit, 'branches'>): boolean {

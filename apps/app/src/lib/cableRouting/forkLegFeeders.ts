@@ -1,3 +1,4 @@
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import type { Circuit, Endpoint } from '@/types/schema'
 import { getDomoticaOutputFeeds, getDomoticaOutputLegs } from '@/lib/eendraad/domoticaForkLegs'
 import { getBranchStems, hasOneWireRisers } from '@/lib/eendraad/oneWireRisers'
@@ -75,7 +76,7 @@ export function createForkLegFeeders<Point>(circuit: Pick<Circuit, 'branches'> &
     for (const branch of circuit.branches ?? []) {
       branch.endpointIds.forEach((id) => stemOfEndpoint.set(id, stems.get(branch.id) ?? 0))
       const stem = branch.stem ?? 0
-      if (!branch.forkFrom && stem > 0 && branch.endpointIds[0] && !seenStems.has(stem)) {
+      if (isOneWireRootRow(branch) && stem > 0 && branch.endpointIds[0] && !seenStems.has(stem)) {
         seenStems.add(stem)
         firstOfRiser.add(branch.endpointIds[0])
       }

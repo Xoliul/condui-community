@@ -2,6 +2,7 @@ import { isHvacDeviceSymbol, type SymbolMetadata } from '@/lib/symbols'
 import type { Circuit, Endpoint } from '@/types/schema'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 import { getRiserTargetFields } from './oneWireRisers'
+import { isClampMeter } from './clampMeter'
 import {
   getEndpointTypeFromSymbol,
   isActualEndpoint,
@@ -134,6 +135,11 @@ export function computeEndpointInsertAfter(
       insertAfterId = lightIndex > 0 ? branchIds[lightIndex - 1] : null
     }
 
+    // Appending to a branch that ends in a clamp meter goes in front of the meter.
+    if (insertAfterId === undefined && isClampMeter(circuit.endpoints.find((e) => e.id === branchIds[branchIds.length - 1]))) {
+      insertAfterId = branchIds[branchIds.length - 2] ?? null
+    }
+
     if (typeof insertAfterId === 'string') {
       const insertIdx = branchIds.indexOf(insertAfterId)
       if (insertIdx >= 0) {
@@ -189,7 +195,7 @@ export function computeEndpointInsertAfter(
 
       const hasTerminalAlready = branchIds.some((id) => {
         const ep = circuit.endpoints.find((e) => e.id === id)
-        return ep && (ep.type === 'socket' || ep.type === 'light_point')
+        return ep && (ep.type === 'socket' || ep.type === 'light_point' || isClampMeter(ep))
       })
       if (hasTerminalAlready) {
         // Unchainable endpoint drop on an already terminal branch:

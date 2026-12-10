@@ -8,14 +8,14 @@ import i18n from '@/i18n'
 import { createPreparedExportPage, createSingleSceneExportPage, type PreparedExportPage } from './preparedExportPage'
 import { prepareSitplanScene } from './sceneProviders/sitplanSceneProvider'
 import {
+  applyFloorPagePlacement,
   createSitplanOverviewPage,
   createSitplanSheetPage,
   planFloorSheets,
-  resolveFloorPageMarginMm,
 } from './sceneProviders/sitplanSheetScenes'
 import { buildSitplanExportTargets, getSitplanFloorPanelPoints } from './sitplanExportPlan'
 import { planSheetPages } from './sitplanSheets/sheetPagePlan'
-import type { ExportContext, ExportOptions, PlannedExportPage } from './types'
+import type { ExportContext, ExportOptions, ExportPageChrome, PlannedExportPage } from './types'
 
 const GROUP_KEY = 'sitplanGroup'
 const SHEET_KEY = 'sitplanSheet'
@@ -66,11 +66,11 @@ export async function prepareSitplanFloorGroup(
   scene.metadata = { ...(scene.metadata ?? {}), ...page.scene.metadata, ...(floorTitle ? { exportTitle: floorTitle } : {}) }
   delete scene.metadata[GROUP_KEY]
 
-  const plan = planFloorSheets(scene, floorId)
+  const plan = planFloorSheets(scene, floorId, context.pageChrome)
   const legacy = buildSitplanExportTargets(context.project, options.mergePlanPages).filter((target) => target.floorId === floorId)
   if (!plan) {
     if (legacy.length <= 1) {
-      scene.pageMarginMm = resolveFloorPageMarginMm(scene, floorId)
+      applyFloorPagePlacement(scene, floorId, context.pageChrome)
       return createSingleSceneExportPage(scene)
     }
     // Several boards on a floor that fits one page: one page per board, as before.
@@ -112,7 +112,7 @@ export async function prepareSitplanFloorGroup(
       `sitplan-${floorId}-b${entry.sheetNumber}-${entry.panelId ?? 'all'}`,
       floorId,
       {
-        [SHEET_KEY]: JSON.stringify({ rect: sheet.rect, margin: plan.margin, pageMarginMm: plan.pageMarginMm }),
+        [SHEET_KEY]: JSON.stringify({ rect: sheet.rect, margin: plan.margin, pageMarginMm: plan.pageMarginMm, infoBlockScale: plan.infoBlockScale }),
         exportTitle: title,
       },
       entry.panelId ?? undefined,
@@ -122,14 +122,15 @@ export async function prepareSitplanFloorGroup(
 }
 
 /** One detail page of a split floor. */
-export async function prepareSitplanSheetPage(page: PlannedExportPage, options: ExportOptions): Promise<PreparedExportPage> {
+export async function prepareSitplanSheetPage(page: PlannedExportPage, options: ExportOptions, chrome?: ExportPageChrome): Promise<PreparedExportPage> {
   const floorId = page.scene.metadata?.floorId ?? ''
   const panelId = page.scene.metadata?.panelId ?? null
-  const { rect, margin, pageMarginMm } = JSON.parse(page.scene.metadata?.[SHEET_KEY] ?? '{}') as {
+  const { rect, margin, pageMarginMm, infoBlockScale } = JSON.parse(page.scene.metadata?.[SHEET_KEY] ?? '{}') as {
     rect: { x: number; y: number; width: number; height: number }
     margin: number
     pageMarginMm?: number
+    infoBlockScale?: number
   }
   const scene = await prepareSitplanScene(floorId, options, panelId)
-  return createSitplanSheetPage(scene, rect, margin, page.scene.metadata?.exportTitle ?? '', pageMarginMm)
+  return createSitplanSheetPage(scene, rect, margin, page.scene.metadata?.exportTitle ?? '', pageMarginMm, chrome, infoBlockScale)
 }

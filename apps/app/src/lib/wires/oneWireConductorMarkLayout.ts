@@ -16,6 +16,7 @@ import {
 } from './conductorMarks'
 import {
   getVerticalRouteIndicatorEndY,
+  getVerticalRouteTubeOffset,
   getVerticalWallRouteSymbolOffsets,
   WALL_ROUTE_SYMBOL_MARGIN,
 } from './wireRouteIndicatorGeometry'
@@ -48,6 +49,8 @@ export interface OneWireConductorMarkDecorations {
   }
   /** Route/tube glyphs drawn on a vertical circuit wire. */
   verticalRoute?: 'inWall' | 'onWall' | 'ground' | 'air'
+  /** Use the fixed placement shared by the DC leads of a multi-output circuit converter. */
+  verticalConverterOutputRoute?: boolean
   verticalTube?: boolean
   /** Route/tube glyphs drawn around a supply wire's label anchor. */
   supplyRouteGlyphs?: boolean
@@ -266,9 +269,16 @@ function routeObstacles(
     const originY = segment.startPoint.y - 10
     const centreY = originY + routeDeltaY / 2 + 10
     if (decorations.verticalRoute === 'inWall' || decorations.verticalRoute === 'onWall') {
-      for (const offset of getVerticalWallRouteSymbolOffsets(routeDeltaY, wallMargin))
+      for (const offset of getVerticalWallRouteSymbolOffsets(
+        routeDeltaY,
+        wallMargin,
+        decorations.verticalConverterOutputRoute ? 'converterOutput' : 'ends'
+      ))
         fixed.push(padded(originY + offset, tight ? WALL_SYMBOL_HALF : 6, gap))
-      if (decorations.verticalTube) fixed.push(padded(centreY, 3))
+      if (decorations.verticalTube) {
+        const placement = decorations.verticalConverterOutputRoute ? 'converterOutput' : 'ends'
+        fixed.push(padded(originY + getVerticalRouteTubeOffset(routeDeltaY, placement), 3))
+      }
     } else {
       // Ground and tube stack ±7 around the centre when both are present.
       const glyphs = padded(

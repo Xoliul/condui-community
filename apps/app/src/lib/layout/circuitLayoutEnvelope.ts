@@ -1,4 +1,5 @@
 import { circuitHasRootStems } from '@/lib/wires/riserStems'
+import { getBranchParentEndpointId, isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { isRiserConverterDevice } from '@/lib/eendraad/oneWireRiserDevices'
 import { getTrunkDeviceStem, isConverterOutputDevice } from '@/lib/eendraad/trunkDeviceStems'
 import { getSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
@@ -436,9 +437,9 @@ function getRunExtents(circuit: Circuit, plan: CircuitRunPlan, rows: readonly Ho
   const rootOf = (branch: (typeof branches)[number]): string => {
     const seen = new Set<string>()
     let cursor = branch
-    while (cursor.forkFrom && !seen.has(cursor.id)) {
+    while (!isOneWireRootRow(cursor) && !seen.has(cursor.id)) {
       seen.add(cursor.id)
-      const parent = owner.get(cursor.forkFrom.afterEndpointId)
+      const parent = owner.get(getBranchParentEndpointId(cursor)!)
       if (!parent) break
       cursor = parent
     }

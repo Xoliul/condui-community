@@ -87,6 +87,8 @@ import { hasEendraadAnnotationDeleteTarget, resolveEendraadAnnotationDeleteTarge
 import { isEendraadDeleteKey } from '@/lib/eendraad/deleteKeyboardKey'
 
 import { duplicateProtection } from '@/handlers/eendraad/duplicateProtection'
+import { removeClampCoil } from '@/handlers/eendraad/setClampTarget'
+import { dropOneWireLinkTool } from '@/handlers/eendraad/oneWireLinkTool'
 
 
 import { resolveSupplyWireSegmentByMetadata } from '@/lib/eendraad/wireSelectionIdentity'
@@ -202,6 +204,16 @@ export function useEendraadContextMenu({
 
       const uiState = viewportUI.getState()
       let effectiveSelection = uiState.selection
+
+      // A picked clamp coil is removed; the meter and its other coils stay.
+      const { clampCoil } = uiState.selection
+      if (clampCoil !== undefined && uiState.selection.type && uiState.selection.ids.length === 1) {
+        e.preventDefault()
+        const meterId = uiState.selection.ids[0]!
+        removeClampCoil(meterId, clampCoil, t('endpoints.energyMeter.clampRemove'))
+        uiState.setSelection({ type: uiState.selection.type, ids: [meterId] })
+        return
+      }
 
       /* @vision-scan-strip-start */
       // Deleting a reference page here only takes it off the one-wire; the document stays.
@@ -1281,6 +1293,8 @@ export function useEendraadContextMenu({
 
   const handleEendraadContextMenu = useCallback(
     (position: Point, elementId: string | null) => {
+      // Any tool is dropped by right-clicking, and the click opens no menu.
+      if (dropOneWireLinkTool()) return []
       if (eendraadDateMarkingMode) {
         exitDateMarkingMode()
         return []

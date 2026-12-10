@@ -5,6 +5,7 @@ import { preventCanvasToolbarMouseFocus } from '@/lib/ui/preventCanvasToolbarMou
 import { useProjectStore, type ProjectState } from '@/stores/projectStore'
 import { useUIStore } from '@/stores/uiStore'
 import type { PanelGridModuleRef } from '@/types/schema'
+import { moduleRefMatchesSelection } from './hierarchyPanelSceneQueries'
 import {
   getPanelHiddenModulePresentation,
   getPanelModuleSelection,
@@ -41,6 +42,7 @@ export function PanelVisibilityMenu({
     (state: ProjectState) => state.getPanelHiddenModuleRefs
   )
   const setSelection = useUIStore((state) => state.setSelection)
+  const currentSelection = useUIStore((state) => state.selection)
   const setHover = useUIStore((state) => state.setHover)
   const clearHover = useUIStore((state) => state.clearHover)
 
@@ -60,7 +62,7 @@ export function PanelVisibilityMenu({
 
   return (
     <div
-      className="w-80 overflow-hidden rounded-md border border-gray-200 bg-white text-sm shadow-lg dark:border-gray-700 dark:bg-gray-800"
+      className="w-96 overflow-hidden rounded-md border border-gray-200 bg-white text-sm shadow-lg dark:border-gray-700 dark:bg-gray-800"
       role="region"
       aria-label={t('panelCanvas.visibility', 'Visibility')}
     >
@@ -73,32 +75,43 @@ export function PanelVisibilityMenu({
           {t('hiddenItemsDialog.none', 'There are no hidden items in this view.')}
         </p>
       ) : (
-        <div className="max-h-80 overflow-y-auto p-1.5">
+        <div className="max-h-80 overflow-y-auto p-1.5" data-app-scroll="true">
           {items.map((item) => {
             const symbol = item.symbolId ? getSymbolById(item.symbolId) : undefined
-            const selection = getPanelModuleSelection(item.ref)
-            const subtitle = [item.typeLabel, showPanelName ? item.panelName : undefined]
+            const itemSelection = getPanelModuleSelection(item.ref)
+            const displayLabel = item.displayLabel || item.label
+            const subtitle = [
+              item.typeLabel,
+              item.identifier,
+              showPanelName ? item.panelName : undefined,
+            ]
               .filter(Boolean)
               .join(' · ')
+            const isSelected = moduleRefMatchesSelection(item.ref, currentSelection)
 
             return (
               <div
                 key={`${item.panelId}\u0000${item.key}`}
-                className="group flex items-center gap-2 rounded-md px-1.5 py-1.5 hover:bg-gray-50 dark:hover:bg-gray-700"
-                onMouseEnter={() => setHover(selection)}
+                className={`group flex items-center gap-2 rounded-md px-1.5 py-1.5 ${
+                  isSelected
+                    ? 'bg-sky-50 ring-1 ring-inset ring-sky-400 dark:bg-sky-950/50 dark:ring-sky-600'
+                    : 'hover:bg-gray-50 dark:hover:bg-gray-700'
+                }`}
+                onMouseEnter={() => setHover(itemSelection)}
                 onMouseLeave={clearHover}
               >
                 <button
                   type="button"
                   onPointerDown={(event) => preventCanvasToolbarMouseFocus(event)}
-                  onClick={() => setSelection(selection)}
+                  onClick={() => setSelection(itemSelection)}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   aria-label={t('hiddenItemsDialog.selectSymbol', 'Select {{symbol}}', {
-                    symbol: item.label,
+                    symbol: displayLabel,
                   })}
                   title={t('hiddenItemsDialog.selectSymbol', 'Select {{symbol}}', {
-                    symbol: item.label,
+                    symbol: displayLabel,
                   })}
+                  aria-pressed={isSelected}
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-gray-200 bg-white dark:border-gray-600 dark:bg-gray-700">
                     {symbol ? (
@@ -115,7 +128,7 @@ export function PanelVisibilityMenu({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-gray-800 dark:text-gray-100">
-                      {item.label}
+                      {displayLabel}
                     </span>
                     {subtitle && (
                       <span className="block truncate text-xs text-gray-500 dark:text-gray-400">

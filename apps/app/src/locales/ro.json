@@ -189,7 +189,8 @@
     "cloudSyncPendingMessage": "Modificările sunt salvate pe acest dispozitiv. Sincronizarea cu cloudul se reîncearcă.",
     "cloudSyncConflictTitle": "Nesincronizat: alege o versiune",
     "browserStorageFullTitle": "Disc plin",
-    "browserStorageFullMessage": "Discul acestui computer este plin. Modificările sunt salvate doar în cloud."
+    "browserStorageFullMessage": "Discul acestui computer este plin. Modificările sunt salvate doar în cloud.",
+    "browserStorageFullLocalMessage": "Discul acestui computer este plin, deci acest proiect local nu mai este salvat. Eliberează spațiu sau exportă proiectul și păstrează-l în altă parte."
   },
   "diagnostics": {
     "anonymousProjectName": "({{idShort}})",
@@ -315,6 +316,7 @@
       "pdf": "PDF",
       "labels": "Etichete",
       "dxf": "DXF",
+      "trik": "Fișier TRiK",
       "project": "Fișier proiect"
     }
   },
@@ -433,6 +435,7 @@
     "placeExistingOnPlan": "Plasează în plan",
     "hideAllPanelModules": "Ascunde toate modulele tabloului",
     "showAllPanelModules": "Arată toate modulele tabloului",
+    "oneWireCaptionDisplay": "Setați etichetele schemei monofilare",
     "showAuxiliaryEnclosures": "Arată carcasele auxiliare în plan",
     "hideAuxiliaryEnclosures": "Ascunde carcasele auxiliare din plan",
     "importPlanBackground": "Importă fundalul planului",
@@ -753,6 +756,7 @@
     "workflow": {
       "title": "Metodă",
       "placePlanSymbolsManually": "Plasați singur simbolurile pe plan",
+      "printPinOnQrLabels": "Tipăriți PIN-ul pe etichetele QR",
       "defaultLayout": "Aspect implicit"
     },
     "navigation": {
@@ -918,6 +922,8 @@
       "closedDelimiters": "Au fost adăugate cârlige de închidere lipsă la capăt."
     },
     "openExampleProject": "Deschideți exemplu de proiect",
+    "openDemo": "Deschideți demo-ul",
+    "chooseDemo": "Alegeți un demo",
     "exampleTitle": "Încercați un proiect exemplu",
     "exampleDescription": "Vedeți cum arată un proiect finalizat.",
     "examples": {
@@ -1337,7 +1343,23 @@
       "type_generic": "General"
     },
     "energyMeter": {
-      "poles": "Poli"
+      "poles": "Poli",
+      "connection": "Măsurare",
+      "connection_direct": "Directă",
+      "connection_clamp": "Clește (TC)",
+      "clampEndOnly": "Doar la capătul unui circuit sau al unei ramificații",
+      "clampCable": "Tipul firului bobinei",
+      "clampCableShow": "Afișează cablul pe schemă",
+      "clampDetach": "Desprinde cleștele",
+      "clampMoved": "Mută cleștele",
+      "clampCoils": "Număr de clești",
+      "clampRemove": "Șterge cleștele",
+      "clampConductor": "Conductor",
+      "clampCoil": "Bobină clește",
+      "clampLeads": "Afișează firele bobinelor",
+      "clampLeadsShow": "Afișează firele pe schemă",
+      "clampLeadSupply": "Alimentare",
+      "clampDetachAll": "Detașează toate bobinele"
     },
     "trunkDevice": {
       "title": "Dispozitiv pe portbagaj",
@@ -1681,6 +1703,21 @@
       "title": "Alimentare",
       "supplyLabel": "Alimentare",
       "mainPanelLabel": "tăblie"
+    },
+    "eendraadDisplay": {
+      "title": "Afișare",
+      "caption": "Etichetă",
+      "visibility": "Vizibilitate",
+      "phase": "Faze",
+      "cableSpec": "Date cablu",
+      "fireClass": "Clasă de reacție la foc",
+      "cableLength": "Lungime cablu",
+      "apply": "Afișează pe toate circuitele",
+      "applied_one": "{{count}} circuit modificat",
+      "applied_few": "{{count}} circuite modificate",
+      "applied_many": "{{count}} de circuite modificate",
+      "applied_other": "{{count}} de circuite modificate",
+      "undo": "Anulează"
     },
     "eendraadNaming": {
       "menuTitle": "Denumire",
@@ -3239,6 +3276,20 @@
     },
     "limited": {
       "notice": "Acest PDF va avea filigran și rezoluție redusă."
+    },
+    "trik": {
+      "noticeTitle": "Export în TRiK",
+      "notice": "Documentele și legăturile dintre tablouri nu sunt incluse. Aparatele pe care TRiK nu le are sunt omise și listate la final.",
+      "layout": "Tablouri",
+      "layoutFiles": "Un fișier pentru fiecare tablou",
+      "layoutSingle": "Un singur fișier cu toate tablourile",
+      "exportButton": "Exportă",
+      "droppedTitle": "Nu tot a fost exportat",
+      "droppedMessage": "Aceste dispozitive nu au încă un echivalent TRiK și nu au fost scrise: {{symbols}}.",
+      "simplifiedMessage": "Unele ramuri, protecții sau cabluri au fost simplificate pentru TRiK.",
+      "error": "Exportul în TRiK a eșuat. Încearcă din nou.",
+      "upgradeMessage": "Exportul în TRiK necesită un abonament Premium.",
+      "signInRequired": "Autentifică-te pentru a exporta un fișier TRiK."
     }
   },
   "labelStripExport": {
@@ -3314,6 +3365,7 @@
     "multiSelectSame": "Mai multe articole selectate. Editarea de grup va veni în curând.",
     "selectedCount": "{{count}} articol(ele) selectat(e).",
     "mixedValue": "Mixt",
+    "terminalStripNumber": "Numărul șirului de borne",
     "multiSelectUnsupported": "Aceste articole nu pot fi editate împreună.",
     "notes": "Note"
   },
@@ -3589,6 +3641,36 @@
     "inverterUnit": "Invertor",
     "nameLabelOnDiagramHint": "Dacă este vizibil: apare deasupra simbolului de pe firul de alimentare orizontal."
   },
+  "oneWireLink": {
+    "tool": "Leagă",
+    "toolDescription": "Trageți un simbol pe altul pentru a le lega",
+    "linked": "Pus în paralel",
+    "linkedIdentity": "Legate ca unul singur",
+    "linkedChangeover": "Comutator adăugat",
+    "searchAliases": "leagă paralel întrerupător contacte SAU",
+    "refusal": {
+      "default": "Nu se poate lega aici",
+      "no_branches": "Niciun rând de legat",
+      "unknown_endpoint": "Negăsit",
+      "endpoint_not_found": "Negăsit",
+      "different_circuit": "Alt circuit",
+      "not_a_contact": "Doar întrerupătoare, butoane și detectoare",
+      "source_not_first": "Ceva înaintea acestui întrerupător este în serie cu el",
+      "target_downstream": "Ar forma o buclă spre propria alimentare",
+      "nested_leg": "Deja într-un grup paralel",
+      "source_hosts_leg": "Are deja un întrerupător în paralel",
+      "no_contact_before_target": "Niciun întrerupător imediat înaintea acestui consumator",
+      "not_ac_final_branch": "Doar rânduri ale unui circuit AC obișnuit",
+      "source_on_riser": "Ar goli o coloană",
+      "overlapping_run": "Se suprapune cu un grup paralel",
+      "different_junction_kind": "Doar cu altul de același tip",
+      "already_same_identity": "Este deja același",
+      "junction_panel_in_circuit": "Acest circuit este deja conectat la acest tablou de joncțiune",
+      "not_linkable": "Acestea nu pot fi legate",
+      "already_changeover": "Această alimentare are deja un comutator",
+      "not_this_supply": "Doar pe alimentarea propriului tablou"
+    }
+  },
   "installDates": {
     "tool": "Data instalării",
     "toolDescription": "Marcați articolele selectate în schema circuitului unipolar după dată",
@@ -3657,8 +3739,13 @@
     "add": "Adăugați documente",
     "emptyTitle": "Încă nu există documente",
     "drop": "Trageți PDF-uri sau imagini aici",
+    "dropWithTrik": "Trageți aici PDF-uri, imagini sau fișiere TRiK",
     "rejected_one": "Fișier {{count}} omis: numai PDF și imagini",
     "rejected_other": "Fișierele {{count}} au fost omise: numai PDF și imagini",
+    "rejectedWithTrik_one": "Fișier {{count}} omis: numai PDF-uri, imagini și fișiere TRiK",
+    "rejectedWithTrik_few": "{{count}} fișiere omise: numai PDF-uri, imagini și fișiere TRiK",
+    "rejectedWithTrik_many": "{{count}} de fișiere omise: numai PDF-uri, imagini și fișiere TRiK",
+    "rejectedWithTrik_other": "Fișierele {{count}} au fost omise: numai PDF-uri, imagini și fișiere TRiK",
     "back": "Toate documentele",
     "categories": {
       "inspection": "Inspecție și conformitate",
@@ -3669,6 +3756,8 @@
     },
     "category": "Categorie",
     "name": "Nume",
+    "downloadOriginal": "Descărcați originalul",
+    "originalSourceHint": "Fișierul original importat",
     "pages_one": "{{count}} pagina",
     "pages_other": "{{count}} pagini",
     "includeInExport": "Includeți în export",
@@ -4032,6 +4121,14 @@
     "expandModule": "Extindeți modulul",
     "empty": "Niciun modul nu corespunde filtrelor.",
     "emptyGroups": "Nu există încă grupuri atribuite.",
+    "search": "Caută adrese",
+    "noResults": "Nu s-au găsit rezultate.",
+    "sortBy": "Sortează după",
+    "focusSelected": "Centrează selecția",
+    "collapsePanel": "Restrânge tabloul",
+    "expandPanel": "Extinde tabloul",
+    "collapsePushbutton": "Restrânge butonul",
+    "expandPushbutton": "Extinde butonul",
     "view": "Vizualizare",
     "viewModules": "Module",
     "filters": "Filtre",
@@ -4047,6 +4144,7 @@
     "feed": "Alimentat din",
     "feedSupply": "Alimentare principală",
     "add": "Adaugă",
+    "appendToProject": "Adaugă la proiect",
     "error": "Fișierul TRiK nu a putut fi adăugat."
   },
   "wheelBehaviorHint": {

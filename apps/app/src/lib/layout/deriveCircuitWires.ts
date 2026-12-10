@@ -1,4 +1,5 @@
 /** Circuit-level wire derivation, keeping recursive DC-bus and branch traversal together. */
+import { isClampMeter } from '@/lib/eendraad/clampMeter'; import { deriveParallelLegWires } from './deriveParallelLegWires'
 import { appendDomoticaLegWires } from './domoticaLegWires'
 import { appendNestedHorizontalDomoticaWires, getNestedHorizontalDomoticaFeedNode } from './nestedHorizontalDomoticaWires'
 import { createDomoticaForkCaptionOffset, getDomoticaOutputOffset, getDomoticaOutputSpan } from './domoticaOutputWireLabel'
@@ -471,8 +472,8 @@ export function deriveMcbWires(
   const hiddenOwnerWire = dcBusCarrierCable || protection?.directTrunkFeeder === true
 
   // Find branches, trunk devices, direct endpoint children (sub-panel symbols), and parent wire end for this circuit
-  const branchNodes = mcbNode.children.filter((c) => c.type === 'branch' && !c.branchLayout?.forkFrom && !c.branchLayout?.forkUnresolved)
-  segments.push(...deriveSavedForkWires(mcbNode, circuit, panel))
+  const branchNodes = mcbNode.children.filter((c) => c.type === 'branch' && !c.branchLayout?.forkFrom && !c.branchLayout?.parallelTo && !c.branchLayout?.forkUnresolved)
+  segments.push(...deriveSavedForkWires(mcbNode, circuit, panel), ...deriveParallelLegWires(mcbNode, circuit, panel))
   const trunkDeviceNodes = getOwnStackDeviceNodes(mcbNode) // the trunk's own vertical, bottom to top; riser devices are derived with their riser
   // Sub-panel symbols sit directly on the MCB trunk (no branch)
   const directEndpointNodes = mcbNode.children.filter((c) => c.type === 'endpoint')
@@ -679,8 +680,7 @@ export function deriveMcbWires(
           i === waypoints.length - 2 &&
           supportsCircuitConverterDcConnections(fromTrunkDevice) &&
           getCircuitConverterDcConnectionCount(fromTrunkDevice) > 1
-        if (endsAtDedicatedConverterOutput) continue
-
+        if (endsAtDedicatedConverterOutput || (!toEndpointRef && isClampMeter(fromTrunkDevice))) continue
         const adjustedStart = fromNode ? applyNodeWireInset(startPt, endPt, fromNode) : startPt
         const adjustedEnd = toNode ? applyNodeWireInset(endPt, startPt, toNode) : endPt
 

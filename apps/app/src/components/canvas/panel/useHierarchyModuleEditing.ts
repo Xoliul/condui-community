@@ -49,6 +49,7 @@ import {
 } from '@/lib/socket/modularSocket'
 import type { Dispatch, SetStateAction } from 'react'
 import { PANEL_SCENE_FRAME_MARGIN as PANEL_FRAME_MARGIN } from '@/lib/panel/panelScene'
+import { withoutTerminalStripSiblingSlots } from '@/lib/panel/terminalStripRailDrop'
 
 interface HierarchyModuleEditingOptions {
   currentProject: Project | null
@@ -229,7 +230,10 @@ export function useHierarchyModuleEditing({
         return
       }
 
-      const existingMainSlots = panel.gridView?.slots ?? []
+      const existingMainSlots = withoutTerminalStripSiblingSlots(
+        panel.gridView?.slots ?? [],
+        placement
+      )
       let found = false
       const nextMainSlots: PanelGridSlot[] = existingMainSlots.map((slot) => {
         if (panelGridModuleRefKey(slot.module) === key) {

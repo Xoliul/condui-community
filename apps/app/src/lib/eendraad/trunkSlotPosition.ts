@@ -5,6 +5,7 @@
  * (`branchStem` k) puts the device on that riser, position 0 right after the split, below its first row. A riser
  * without a slot takes the device at position 0. Circuits without risers are untouched.
  */
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import type { Branch, Circuit, Endpoint, TrunkDevice } from '@/types/schema'
 import { getTrunkDeviceStem } from './trunkDeviceStems'
 import { initializeBranchesIfNeeded } from '@/lib/layout/endpointChains'
@@ -115,7 +116,7 @@ export function startConverterRiser(
   device.trunkPosition = 0
   const branches: Branch[] = initializeBranchesIfNeeded(circuit)
   // A converter alone on the trunk keeps an empty row there, so its stem exists beside the new riser.
-  const trunkRow: Branch[] = branches.some((branch) => !branch.forkFrom && (branch.stem ?? 0) === 0) ? [] : [{ id: `${newBranchId}-trunk`, label: '', endpointIds: [], keepEmpty: true }]
+  const trunkRow: Branch[] = branches.some((branch) => isOneWireRootRow(branch) && (branch.stem ?? 0) === 0) ? [] : [{ id: `${newBranchId}-trunk`, label: '', endpointIds: [], keepEmpty: true }]
   return [...trunkRow, ...branches, { id: newBranchId, label: '', endpointIds: [], keepEmpty: true, stem: next }]
 }
 

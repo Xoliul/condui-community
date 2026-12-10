@@ -63,6 +63,7 @@ import BaseCanvas, { type BaseCanvasHandle } from './BaseCanvas'
 import ViewNavigationToolbar from './ViewNavigationToolbar'
 import CanvasFloatingControlRail from './CanvasFloatingControlRail'
 import { FloatingControl } from './FloatingControls'
+import { OneWireLinkToolControl } from './eendraad/OneWireLinkToolControl'
 import { CanvasOverlayScaleProvider } from '@/contexts/CanvasOverlayScaleContext'
 import { EendraadWireSegmentsContext } from '@/contexts/EendraadWireSegmentsContext'
 
@@ -164,6 +165,7 @@ import { useEditionFeatureAvailability } from '@/hooks/useEditionFeatureAvailabi
 import { LabelStyleSelect } from '@/components/canvas/eendraad/LabelSchemeSettings'
 import { applyLabelScheme } from '@/handlers/properties/applyLabelScheme'
 import { editProperties } from '@/handlers/properties/editProperties'
+import { OneWireDisplayMenu } from '@/components/canvas/eendraad/OneWireDisplayMenu'
 import { updateNoteProperties } from '@/handlers/properties/editGeneralProperties'
 import { openLabelSchemeDialog } from '@/handlers/eendraad/openLabelSchemeDialog'
 import { labelSchemeUsesPanelPart, resolveLabelScheme } from '@/lib/eendraad/labelScheme'
@@ -299,7 +301,7 @@ function EendraadCanvasInner({
   >(null)
   const [altDuplicatePointerDragActive, setAltDuplicatePointerDragActive] = useState(false)
   const [addElementDropPosition, setAddElementDropPosition] = useState<Point | null>(null)
-  const [openEendraadMenu, setOpenEendraadMenu] = useState<'naming' | null>(null)
+  const [openEendraadMenu, setOpenEendraadMenu] = useState<'naming' | 'display' | null>(null)
   const [namingGuidanceHighlighted, setNamingGuidanceHighlighted] = useState(false)
   const currentInstallation = currentProject
     ? getProjectElectricalInstallation(currentProject)
@@ -1875,16 +1877,14 @@ function EendraadCanvasInner({
             <FloatingControl
               icon={<CalendarDays className="h-5 w-5" />}
               label={t('installDates.tool', 'Install date')} helpTopic="installDates"
-              tooltipDescription={t(
-                'installDates.toolDescription',
-                'Mark selected one-wire items by year'
-              )}
+              tooltipDescription={t('installDates.toolDescription', 'Mark selected one-wire items by year')}
               variant="tool"
               side="left"
               active={eendraadDateMarkingMode}
               onClick={() => setEendraadDateMarkingMode(!eendraadDateMarkingMode)}
             />
           ) : null}
+          <OneWireLinkToolControl enabled={canEditProject} />
         </CanvasFloatingControlRail>
 
         {dateToolHelperStyle ? (
@@ -2196,14 +2196,13 @@ function EendraadCanvasInner({
               </div>
             </FloatingControl>
           ) : null}
+          {canEditProject && <OneWireDisplayMenu open={openEendraadMenu === 'display'} onOpenChange={(next) => setOpenEendraadMenu(next ? 'display' : null)} />}
         </CanvasFloatingControlRail>
       </div>
     </CanvasOverlayScaleProvider>
     </EendraadWireSegmentsContext.Provider>
   )
 }
-
-
 /** The "A B" mark of the naming menu, reused as the auto-label toggle icon. */
 function AutoLabelGlyph({ className }: { className?: string }) {
   return (

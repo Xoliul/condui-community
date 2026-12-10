@@ -148,6 +148,18 @@ export function buildPreviewGraph(
     )
   }
   if (!sim) return null
+  return buildPreviewGraphFromChangeSet(sim, currentLayout, eendraadLayoutOverrides)
+}
+
+/**
+ * Lay out and wire a simulated project. Shared by the drop previews and the Link tool's result preview,
+ * so every preview runs the same layout, tree and wire pipeline; nothing here touches the canvas caches.
+ */
+export function buildPreviewGraphFromChangeSet(
+  sim: EendraadPreviewChangeSet,
+  currentLayout: BottomUpLayoutResult | null,
+  eendraadLayoutOverrides: UIState['eendraadLayoutOverrides']
+): EendraadPreviewGraph | null {
   // Simulation is complete. Immutable snapshots can share phase/bus/topology
   // indexes throughout both layout passes and wire generation.
   freeze(sim.project, true)

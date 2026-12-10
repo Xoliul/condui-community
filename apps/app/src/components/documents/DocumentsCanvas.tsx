@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   ClipboardList,
+  Download,
   Eye,
   FileUp,
   FolderInput,
@@ -34,6 +35,7 @@ import {
   getProjectDocuments,
   getProjectDocumentsStorageBytes,
   groupProjectDocuments,
+  projectDocumentCategoryLabelKey,
   PROJECT_DOCUMENTS_STORAGE_LIMIT_BYTES,
   type ProjectDocumentCategory,
   type ProjectDocument,
@@ -56,6 +58,7 @@ import { formatBytes } from '@/utils/formatBytes'
 import { useUIStore } from '@/stores/uiStore'
 import { useViewportWindowStore } from '@/components/viewport/ViewportWindowStore'
 import { DocumentCard } from './DocumentCard'
+import { downloadProjectDocumentFile, readProjectDocumentBytes } from './documentBytes'
 import { RoomScanDocumentView, RoomScanDocumentActions } from './RoomScanDocumentView'
 import { DocumentsStorageTally } from './DocumentsStorageTally'
 import { ExportToggle } from './ExportToggle'
@@ -84,6 +87,7 @@ import { HostedFeatureBadge } from './HostedFeatureBadge'
 import { useListedProjectDocuments } from './useProjectDocuments'
 import { useRemoveProjectDocument } from './useRemoveProjectDocument'
 import { usePendingImportStore } from '@/stores/pendingImportStore'
+import { useTrikMergeImporter } from '@/components/import/TrikMergeMenuItem'
 import { useReplaceProjectDocumentFile } from './useReplaceProjectDocumentFile'
 import {
   canReduceProjectDocumentSize,
@@ -110,6 +114,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
   const viewport = useViewport()
   const { t, i18n } = useTranslation()
   const dialog = useDialog()
+  const trikImporter = useTrikMergeImporter()
   const colors = useThemeColors()
   const documents = useListedProjectDocuments()
   // Non-household projects offer external influences; other than in paid projects, locked.
@@ -140,6 +145,9 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [dragActive, setDragActive] = useState(false)
   const [rejectedNotice, setRejectedNotice] = useState<string[]>([])
+  const documentsDropHint = trikImporter.available
+    ? 'projectDocuments.dropWithTrik'
+    : 'projectDocuments.drop'
   const [viewZoom, setViewZoom] = useState(ZOOM_100)
   const [fitKey, setFitKey] = useState(0)
   const fitTrigger = useViewportUIStore((s) => s.fitToViewTrigger.documents)
@@ -285,10 +293,27 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
   const handleFiles = useCallback(
     (fileList: FileList | File[] | null) => {
       if (!fileList || fileList.length === 0) return
+      const incomingFiles = Array.from(fileList)
+      const trikFiles = trikImporter.available
+        ? incomingFiles.filter((file) => file.name.toLowerCase().endsWith('.trik'))
+        : []
+      const documentFiles = trikFiles.length
+        ? incomingFiles.filter((file) => !trikFiles.includes(file))
+        : incomingFiles
+      if (trikFiles.length > 0 && !trikImporter.canUse) {
+        trikImporter.requestAccess()
+      }
       const noticeFor = (rejected: RejectedProjectDocumentFiles): string[] => {
         const notice: string[] = []
         if (rejected.unsupported.length > 0) {
-          notice.push(t('projectDocuments.rejected', { count: rejected.unsupported.length }))
+          notice.push(
+            t(
+              trikImporter.available
+                ? 'projectDocuments.rejectedWithTrik'
+                : 'projectDocuments.rejected',
+              { count: rejected.unsupported.length }
+            )
+          )
         }
         if (rejected.tooLarge.length > 0) {
           notice.push(t('projectDocuments.rejectedTooLarge', { count: rejected.tooLarge.length }))
@@ -310,40 +335,44 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
             : null
         setRejectedNotice(noticeFor(smallest?.rejected ?? balanced.rejected))
       }
-      addProjectDocumentFiles(Array.from(fileList))
-        .then(({ rejected }) => {
-          const { overBudget, ...others } = rejected
-          setRejectedNotice(noticeFor({ ...others, overBudget: [] }))
-          if (overBudget.length === 0) return
-          const free = Math.max(
-            0,
-            PROJECT_DOCUMENTS_STORAGE_LIMIT_BYTES -
-              getProjectDocumentsStorageBytes(
-                getProjectDocuments(useProjectStore.getState().currentProject?.assets)
-              )
-          )
-          dialog.confirm({
-            title: t('projectDocuments.overBudgetTitle'),
-            message: t('projectDocuments.overBudgetMessage', {
-              count: overBudget.length,
-              free: formatBytes(free, i18n.language),
-            }),
-            variant: 'info',
-            confirmLabel: t('projectDocuments.overBudgetConfirm'),
-            onConfirm: () => {
-              addReduced(overBudget).catch((error) => {
-                logger.error('[documents] reduced upload failed:', error)
-                setRejectedNotice([t('projectDocuments.uploadFailed')])
-              })
-            },
-          })
+      const addFiles = async () => {
+        if (trikImporter.canUse) {
+          for (const file of trikFiles) await trikImporter.appendFile(file)
+        }
+        if (documentFiles.length === 0) return
+        const { rejected } = await addProjectDocumentFiles(documentFiles)
+        const { overBudget, ...others } = rejected
+        setRejectedNotice(noticeFor({ ...others, overBudget: [] }))
+        if (overBudget.length === 0) return
+        const free = Math.max(
+          0,
+          PROJECT_DOCUMENTS_STORAGE_LIMIT_BYTES -
+            getProjectDocumentsStorageBytes(
+              getProjectDocuments(useProjectStore.getState().currentProject?.assets)
+            )
+        )
+        dialog.confirm({
+          title: t('projectDocuments.overBudgetTitle'),
+          message: t('projectDocuments.overBudgetMessage', {
+            count: overBudget.length,
+            free: formatBytes(free, i18n.language),
+          }),
+          variant: 'info',
+          confirmLabel: t('projectDocuments.overBudgetConfirm'),
+          onConfirm: () => {
+            addReduced(overBudget).catch((error) => {
+              logger.error('[documents] reduced upload failed:', error)
+              setRejectedNotice([t('projectDocuments.uploadFailed')])
+            })
+          },
         })
-        .catch((error) => {
-          logger.error('[documents] upload failed:', error)
-          setRejectedNotice([t('projectDocuments.uploadFailed')])
-        })
+      }
+      addFiles().catch((error) => {
+        logger.error('[documents] upload failed:', error)
+        setRejectedNotice([t('projectDocuments.uploadFailed')])
+      })
     },
-    [dialog, i18n.language, t]
+    [dialog, i18n.language, t, trikImporter]
   )
 
   // Main menu Import > Document: files picked there are added once this canvas is shown.
@@ -421,7 +450,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
                   ).map(
                     (category): ContextMenuItem => ({
                       label: t('projectDocuments.moveTo', {
-                        category: t(`projectDocuments.categories.${category}`),
+                        category: t(`projectDocuments.categories.${projectDocumentCategoryLabelKey(category)}`),
                       }),
                       icon: <FolderInput className="h-4 w-4" />,
                       onClick: () => moveDocument(contextMenu.document.id, category),
@@ -574,6 +603,48 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
                   }
                   fitKey={fitKey}
                 />
+              ) : openedDocument.kind === 'sourceFile' ? (
+                <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+                  <Download className="h-10 w-10 text-gray-400" aria-hidden />
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {canEditProject && trikImporter.available && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700"
+                        onClick={() => {
+                          if (!trikImporter.canUse) {
+                            trikImporter.requestAccess()
+                            return
+                          }
+                          void readProjectDocumentBytes(openedDocument)
+                            .then((bytes) =>
+                              trikImporter.appendFile(
+                                new File([bytes], openedDocument.name, { type: openedDocument.mimeType })
+                              )
+                            )
+                            .catch((error: unknown) =>
+                              logger.error('[documents] original TRiK append failed:', error)
+                            )
+                        }}
+                      >
+                        <FileUp className="h-4 w-4" />
+                        {t('trikMerge.appendToProject')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600"
+                      onClick={() => {
+                        void downloadProjectDocumentFile(openedDocument).catch((error: unknown) =>
+                          logger.error('[documents] original source download failed:', error)
+                        )
+                      }}
+                    >
+                      <Download className="h-4 w-4" />
+                      {t('projectDocuments.downloadOriginal')}
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <DocumentViewer
                   document={openedDocument}
@@ -597,7 +668,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
               <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
                 {t('projectDocuments.emptyTitle')}
               </span>
-              <span className="text-xs">{t('projectDocuments.drop')}</span>
+              <span className="text-xs">{t(documentsDropHint)}</span>
             </button>
             {teamLibrary && (
               <button
@@ -677,7 +748,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
                     >
                       <div className="mb-3 flex items-center gap-3">
                         <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300">
-                          {t(`projectDocuments.categories.${group.category}`)}
+                          {t(`projectDocuments.categories.${projectDocumentCategoryLabelKey(group.category)}`)}
                         </h3>
                         <span className="rounded-full bg-gray-100 px-2 text-xs tabular-nums text-gray-500 dark:bg-gray-700 dark:text-gray-400">
                           {group.documents.length}
@@ -721,7 +792,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
                   >
                     <Plus className="h-6 w-6" />
                     <span className="text-sm font-medium">{t('projectDocuments.add')}</span>
-                    <span className="text-xs">{t('projectDocuments.drop')}</span>
+                    <span className="text-xs">{t(documentsDropHint)}</span>
                   </button>
                 </div>
               </div>
@@ -780,7 +851,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
           ref={fileInputRef}
           type="file"
           multiple
-          accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/svg+xml"
+          accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,image/svg+xml,.trik"
           className="hidden"
           onChange={(event) => {
             handleFiles(event.target.files)
@@ -797,7 +868,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
         )}
         {dragActive && (openedDocument || groups.length === 0) && (
           <div className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-sky-500 bg-sky-50/80 text-sm font-medium text-sky-700 dark:bg-sky-950/70 dark:text-sky-300">
-            {t('projectDocuments.drop')}
+            {t(documentsDropHint)}
           </div>
         )}
         {rejectedNotice.length > 0 && (

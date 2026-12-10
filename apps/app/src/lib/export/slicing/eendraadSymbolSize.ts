@@ -1,5 +1,6 @@
 import type { BottomUpPanelLayout } from '@/lib/layout/bottomUpLayout'
 import type { ExportPaperSize } from '../pageSizes'
+import type { PaintRect } from './eendraadPaintRegions'
 import {
   EENDRAAD_MIN_SYMBOL_MM,
   EENDRAAD_SYMBOL_ARTWORK_PX,
@@ -22,11 +23,12 @@ export function getEendraadSymbolSizeReports(
   panelLayouts: BottomUpPanelLayout[],
   paperSize: ExportPaperSize,
   getPanelTitle: (panelLayout: BottomUpPanelLayout) => string,
+  getFreeNotes?: (panelLayout: BottomUpPanelLayout) => readonly PaintRect[],
 ): EendraadSymbolSizeReport[] {
   return panelLayouts.flatMap((panelLayout) => {
     if (panelLayout.frameRole === 'supply' || panelLayout.circuits.length === 0) return []
     const title = getPanelTitle(panelLayout)
-    const symbolMm = getEendraadBoardScale(panelLayout, paperSize, title) * EENDRAAD_SYMBOL_ARTWORK_PX
+    const symbolMm = getEendraadBoardScale(panelLayout, paperSize, title, getFreeNotes?.(panelLayout)) * EENDRAAD_SYMBOL_ARTWORK_PX
     return [{
       panelId: panelLayout.diagramId ?? panelLayout.panel.id,
       title: title.split('\n')[0] ?? title,
@@ -41,6 +43,7 @@ export function getUndersizedEendraadBoards(
   panelLayouts: BottomUpPanelLayout[],
   paperSize: ExportPaperSize,
   getPanelTitle: (panelLayout: BottomUpPanelLayout) => string,
+  getFreeNotes?: (panelLayout: BottomUpPanelLayout) => readonly PaintRect[],
 ): EendraadSymbolSizeReport[] {
-  return getEendraadSymbolSizeReports(panelLayouts, paperSize, getPanelTitle).filter((report) => report.belowMinimum)
+  return getEendraadSymbolSizeReports(panelLayouts, paperSize, getPanelTitle, getFreeNotes).filter((report) => report.belowMinimum)
 }

@@ -16,3 +16,18 @@ export async function readProjectDocumentBytes(document: Pick<ProjectDocument, '
   if (document.url.startsWith('data:')) return dataUrlToBytes(document.url)
   throw new Error(`No readable source for document ${document.id}`)
 }
+
+/** Save a retained source file through a temporary browser download URL. */
+export async function downloadProjectDocumentFile(
+  document: Pick<ProjectDocument, 'id' | 'name' | 'mimeType' | 'url'>
+): Promise<void> {
+  const bytes = await readProjectDocumentBytes(document)
+  const blobUrl = URL.createObjectURL(
+    new Blob([bytes], { type: document.mimeType || 'application/octet-stream' })
+  )
+  const anchor = window.document.createElement('a')
+  anchor.href = blobUrl
+  anchor.download = document.name.split(/[\\/]/).pop() || 'original-file'
+  anchor.click()
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+}

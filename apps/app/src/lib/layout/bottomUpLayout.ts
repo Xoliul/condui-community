@@ -848,6 +848,7 @@ function calculateBottomUpPanelLayout(
     branches: branchSplit.main,
     minY: supplyMetadata.minY,
     elements,
+    supplyTopLabelPlacements: supplyMetadata.supplyTopLabelPlacements,
   })
   const circuitElements = buildPanelCircuitElements({
     panel,
@@ -874,6 +875,7 @@ function calculateBottomUpPanelLayout(
       branches: lane.branches,
       minY: Number.POSITIVE_INFINITY,
       elements,
+      supplyTopLabelPlacements: supplyMetadata.supplyTopLabelPlacements,
     })
     const tapElements = buildPanelCircuitElements({
       panel,

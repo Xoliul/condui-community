@@ -189,7 +189,8 @@
     "cloudSyncPendingMessage": "Twoje zmiany są zapisane na tym urządzeniu. Synchronizacja z chmurą jest ponawiana.",
     "cloudSyncConflictTitle": "Brak synchronizacji: wybierz wersję",
     "browserStorageFullTitle": "Dysk pełny",
-    "browserStorageFullMessage": "Dysk tego komputera jest pełny. Zmiany są zapisywane tylko w chmurze."
+    "browserStorageFullMessage": "Dysk tego komputera jest pełny. Zmiany są zapisywane tylko w chmurze.",
+    "browserStorageFullLocalMessage": "Dysk tego komputera jest pełny, więc ten projekt lokalny nie jest już zapisywany. Zwolnij miejsce albo wyeksportuj projekt i zachowaj go w innym miejscu."
   },
   "diagnostics": {
     "anonymousProjectName": "({{idShort}})",
@@ -315,6 +316,7 @@
       "pdf": "PDF",
       "labels": "Etykiety",
       "dxf": "DXF",
+      "trik": "Plik TRiK",
       "project": "Plik projektu"
     }
   },
@@ -433,6 +435,7 @@
     "placeExistingOnPlan": "Umieść na planie",
     "hideAllPanelModules": "Ukryj wszystkie moduły rozdzielnicy",
     "showAllPanelModules": "Pokaż wszystkie moduły rozdzielnicy",
+    "oneWireCaptionDisplay": "Ustaw opisy schematu jednokreskowego",
     "showAuxiliaryEnclosures": "Pokaż obudowy pomocnicze na planie",
     "hideAuxiliaryEnclosures": "Ukryj obudowy pomocnicze na planie",
     "importPlanBackground": "Importuj tło planu",
@@ -753,6 +756,7 @@
     "workflow": {
       "title": "Metoda",
       "placePlanSymbolsManually": "Umieść symbole na planie samodzielnie",
+      "printPinOnQrLabels": "Drukuj PIN na etykietach QR",
       "defaultLayout": "Domyślny układ"
     },
     "navigation": {
@@ -918,6 +922,8 @@
       "closedDelimiters": "Dodano brakujące haki zamykające na końcu."
     },
     "openExampleProject": "Otwórz przykładowy projekt",
+    "openDemo": "Otwórz demo",
+    "chooseDemo": "Wybierz demo",
     "exampleTitle": "Wypróbuj przykładowy projekt",
     "exampleDescription": "Zobacz jak wygląda gotowy projekt.",
     "examples": {
@@ -1337,7 +1343,23 @@
       "type_generic": "Ogólne"
     },
     "energyMeter": {
-      "poles": "Polska"
+      "poles": "Polska",
+      "connection": "Pomiar",
+      "connection_direct": "Bezpośredni",
+      "connection_clamp": "Przekładnik cęgowy",
+      "clampEndOnly": "Tylko na końcu obwodu lub odgałęzienia",
+      "clampCable": "Typ przewodu cewki",
+      "clampCableShow": "Pokaż przewód na schemacie",
+      "clampDetach": "Zdejmij przekładnik",
+      "clampMoved": "Przenieś przekładnik",
+      "clampCoils": "Liczba przekładników",
+      "clampRemove": "Usuń przekładnik",
+      "clampConductor": "Przewód",
+      "clampCoil": "Cewka cęgowa",
+      "clampLeads": "Pokaż przewody cewek",
+      "clampLeadsShow": "Pokaż przewody na schemacie",
+      "clampLeadSupply": "Zasilanie",
+      "clampDetachAll": "Odłącz wszystkie cewki"
     },
     "trunkDevice": {
       "title": "Urządzenie na bagażniku",
@@ -1681,6 +1703,21 @@
       "title": "Zasilacz",
       "supplyLabel": "Zasilacz",
       "mainPanelLabel": "Zagłówek"
+    },
+    "eendraadDisplay": {
+      "title": "Widok",
+      "caption": "Opis",
+      "visibility": "Widoczność",
+      "phase": "Fazy",
+      "cableSpec": "Dane kabla",
+      "fireClass": "Klasa reakcji na ogień",
+      "cableLength": "Długość kabla",
+      "apply": "Pokaż na wszystkich obwodach",
+      "applied_one": "Zmieniono {{count}} obwód",
+      "applied_few": "Zmieniono {{count}} obwody",
+      "applied_many": "Zmieniono {{count}} obwodów",
+      "applied_other": "Zmieniono {{count}} obwodów",
+      "undo": "Cofnij"
     },
     "eendraadNaming": {
       "menuTitle": "Oznaczenie",
@@ -3239,6 +3276,20 @@
     },
     "limited": {
       "notice": "Ten plik PDF będzie miał znak wodny i niską rozdzielczość."
+    },
+    "trik": {
+      "noticeTitle": "Eksport do TRiK",
+      "notice": "Dokumenty i połączenia między rozdzielnicami nie są przenoszone. Urządzenia nieznane w TRiK są pomijane i wymienione po eksporcie.",
+      "layout": "Rozdzielnice",
+      "layoutFiles": "Osobny plik dla każdej rozdzielnicy",
+      "layoutSingle": "Jeden plik ze wszystkimi rozdzielnicami",
+      "exportButton": "Eksportuj",
+      "droppedTitle": "Nie wszystko zostało wyeksportowane",
+      "droppedMessage": "Te urządzenia nie mają jeszcze odpowiednika w TRiK i nie zostały zapisane: {{symbols}}.",
+      "simplifiedMessage": "Niektóre odgałęzienia, zabezpieczenia lub kable zostały uproszczone dla TRiK.",
+      "error": "Eksport do TRiK nie powiódł się. Spróbuj ponownie.",
+      "upgradeMessage": "Eksport do TRiK wymaga subskrypcji Premium.",
+      "signInRequired": "Zaloguj się, aby wyeksportować plik TRiK."
     }
   },
   "labelStripExport": {
@@ -3314,6 +3365,7 @@
     "multiSelectSame": "Wybrano wiele elementów. Edycja grupowa już wkrótce.",
     "selectedCount": "Wybrane elementy: {{count}}",
     "mixedValue": "Mieszane",
+    "terminalStripNumber": "Numer listwy zaciskowej",
     "multiSelectUnsupported": "Tych elementów nie można edytować razem.",
     "notes": "Notatki"
   },
@@ -3589,6 +3641,36 @@
     "inverterUnit": "Falownik",
     "nameLabelOnDiagramHint": "Jeśli jest widoczny: pojawia się nad symbolem na poziomym przewodzie zasilającym."
   },
+  "oneWireLink": {
+    "tool": "Połącz",
+    "toolDescription": "Przeciągnij symbol na inny, aby je połączyć",
+    "linked": "Połączono równolegle",
+    "linkedIdentity": "Połączono w jeden",
+    "linkedChangeover": "Dodano przełącznik zasilania",
+    "searchAliases": "połącz równolegle łącznik styki LUB",
+    "refusal": {
+      "default": "Nie można tu połączyć",
+      "no_branches": "Brak rzędów do połączenia",
+      "unknown_endpoint": "Nie znaleziono",
+      "endpoint_not_found": "Nie znaleziono",
+      "different_circuit": "Inny obwód",
+      "not_a_contact": "Tylko łączniki, przyciski i czujniki",
+      "source_not_first": "Coś przed tym łącznikiem jest z nim połączone szeregowo",
+      "target_downstream": "Utworzyłoby pętlę do własnego zasilania",
+      "nested_leg": "Już w grupie równoległej",
+      "source_hosts_leg": "Ma już łącznik równoległy",
+      "no_contact_before_target": "Brak łącznika tuż przed tym odbiornikiem",
+      "not_ac_final_branch": "Tylko rzędy zwykłego obwodu AC",
+      "source_on_riser": "Opróżniłoby pion",
+      "overlapping_run": "Nachodzi na grupę równoległą",
+      "different_junction_kind": "Tylko z innym tego samego rodzaju",
+      "already_same_identity": "To już ten sam",
+      "junction_panel_in_circuit": "Ten obwód jest już podłączony do tej rozdzielnicy",
+      "not_linkable": "Nie można ich połączyć",
+      "already_changeover": "To zasilanie ma już przełącznik",
+      "not_this_supply": "Tylko na zasilanie własnej rozdzielnicy"
+    }
+  },
   "installDates": {
     "tool": "Data instalacji",
     "toolDescription": "Zaznacz wybrane pozycje w schemat jednokreskowy według daty",
@@ -3657,8 +3739,13 @@
     "add": "Dodaj dokumenty",
     "emptyTitle": "Brak jeszcze dokumentów",
     "drop": "Przeciągnij tutaj pliki PDF lub obrazy",
+    "dropWithTrik": "Upuść tutaj pliki PDF, obrazy lub pliki TRiK",
     "rejected_one": "{{count}}: tylko pliki PDF i obrazy",
     "rejected_other": "{{count}}: tylko pliki PDF i obrazy",
+    "rejectedWithTrik_one": "{{count}}: tylko pliki PDF, obrazy i pliki TRiK",
+    "rejectedWithTrik_few": "{{count}}: tylko pliki PDF, obrazy i pliki TRiK",
+    "rejectedWithTrik_many": "{{count}}: tylko pliki PDF, obrazy i pliki TRiK",
+    "rejectedWithTrik_other": "{{count}}: tylko pliki PDF, obrazy i pliki TRiK",
     "back": "Wszystkie dokumenty",
     "categories": {
       "inspection": "Kontrola i zgodność",
@@ -3669,6 +3756,8 @@
     },
     "category": "Kategoria",
     "name": "Nazwa",
+    "downloadOriginal": "Pobierz oryginał",
+    "originalSourceHint": "Oryginalny zaimportowany plik",
     "pages_one": "{{count}} strona",
     "pages_other": "{{count}} stron",
     "includeInExport": "Uwzględnij w eksporcie",
@@ -4032,6 +4121,14 @@
     "expandModule": "Rozwiń moduł",
     "empty": "Żaden moduł nie pasuje do filtrów.",
     "emptyGroups": "Nie przypisano jeszcze grup.",
+    "search": "Szukaj adresów",
+    "noResults": "Nie znaleziono wyników.",
+    "sortBy": "Sortuj według",
+    "focusSelected": "Wyśrodkuj zaznaczenie",
+    "collapsePanel": "Zwiń rozdzielnicę",
+    "expandPanel": "Rozwiń rozdzielnicę",
+    "collapsePushbutton": "Zwiń przycisk",
+    "expandPushbutton": "Rozwiń przycisk",
     "view": "Widok",
     "viewModules": "Moduły",
     "filters": "Filtry",
@@ -4047,6 +4144,7 @@
     "feed": "Zasilany z",
     "feedSupply": "Zasilanie główne",
     "add": "Dodaj",
+    "appendToProject": "Dodaj do projektu",
     "error": "Nie można dodać pliku TRiK."
   },
   "wheelBehaviorHint": {

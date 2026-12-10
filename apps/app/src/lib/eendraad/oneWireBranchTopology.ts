@@ -1,4 +1,5 @@
 import type { Branch, Endpoint, TrunkDevice } from '@/types/schema'
+import { isOneWireRootRow, getBranchParentEndpointId } from '@/lib/eendraad/parallelSwitching'
 import { getOneWireConverterRootIds, isOneWireConverterEndpoint } from './oneWireConverterBranches'
 import { isRiserConverterDevice } from "./oneWireRiserDevices"
 import { compareTrunkDevicesAlongFeed, getTrunkDeviceStem, trunkDeviceFeedsRow } from './trunkDeviceStems'
@@ -8,7 +9,7 @@ import { compareTrunkDevicesAlongFeed, getTrunkDeviceStem, trunkDeviceFeedsRow }
  * No loader, editor command or runtime renderer accepts these attachments yet.
  * Activation requires the versioned format and all connectivity consumers.
  */
-export interface OneWireBranchDraft extends Pick<Branch, 'id' | 'label' | 'dcBusId' | 'branchDevices'> {
+export interface OneWireBranchDraft extends Pick<Branch, 'id' | 'label' | 'dcBusId' | 'branchDevices' | 'parallelTo'> {
   endpointIds: readonly string[]
   forkFrom?: { afterEndpointId: string; port?: 2 }
   stem?: number
@@ -136,7 +137,7 @@ export function resolveOneWireBranchTopology(
   // attachments to these paths instead of treating them as permanent AC feeds.
   // A trunk converter specializes the whole circuit, except on a circuit with risers: there each stem that holds a
   // converter is specialized (its rows are that converter's DC outputs) and the other stems stay ordinary AC.
-  const hasRisers = input.branches.some((branch) => !branch.forkFrom && (branch.stem ?? 0) > 0)
+  const hasRisers = input.branches.some((branch) => isOneWireRootRow(branch) && (branch.stem ?? 0) > 0)
   const stemConverters = hasRisers ? (input.trunkDevices ?? []).filter(isRiserConverterDevice) : []
   const converterStems = new Set(stemConverters.map(getTrunkDeviceStem))
   // A domotica module is an ordinary load of its own row: that row can sit on a riser, but nothing forks from it.
@@ -153,9 +154,9 @@ export function resolveOneWireBranchTopology(
   const treeRootId = (branch: ResolvedOneWireBranch): string => {
     const seen = new Set<string>()
     let cursor = branch
-    while (cursor.branch.forkFrom && !seen.has(cursor.branch.id)) {
+    while ((cursor.branch.forkFrom || cursor.branch.parallelTo) && !seen.has(cursor.branch.id)) {
       seen.add(cursor.branch.id)
-      const location = endpointLocations.get(cursor.branch.forkFrom.afterEndpointId)
+      const location = endpointLocations.get(getBranchParentEndpointId(cursor.branch)!)
       const parent = location && byBranchId.get(location.branchId)
       if (!parent) break
       cursor = parent
@@ -166,10 +167,10 @@ export function resolveOneWireBranchTopology(
   const parents = new Map<ResolvedOneWireBranch, ResolvedOneWireBranch>()
   const children = new Map<ResolvedOneWireBranch, ResolvedOneWireBranch[]>()
   const childrenByEndpoint = new Map<string, ResolvedOneWireBranch[]>()
-  const ordinaryRoots = branches.filter(({ branch }) => !branch.forkFrom && (branch.stem ?? 0) === 0)
+  const ordinaryRoots = branches.filter(({ branch }) => isOneWireRootRow(branch) && (branch.stem ?? 0) === 0)
   const ordinaryIndexes = new Map(ordinaryRoots.map((branch, index) => [branch, index]))
   const rowsOnStem = new Map<number, number>() // index of a root among the roots of its own stem: what a device position counts
-  const stemIndexes = new Map(branches.filter(({ branch }) => !branch.forkFrom).map((branch) => {
+  const stemIndexes = new Map(branches.filter(({ branch }) => isOneWireRootRow(branch)).map((branch) => {
     const stem = branch.branch.stem ?? 0
     rowsOnStem.set(stem, (rowsOnStem.get(stem) ?? 0) + 1)
     return [branch, rowsOnStem.get(stem)! - 1] as const
@@ -184,6 +185,16 @@ export function resolveOneWireBranchTopology(
     if ((forkFrom || stem > 0) && (specialCircuit || converterRoots.has(treeRootId(branch)))) addIssue('unsupported-attachment', branch)
     // Nothing forks from the DC output rows of a stem's converter.
     if (forkFrom && converterStems.has(byBranchId.get(treeRootId(branch))?.branch.stem ?? 0)) addIssue('unsupported-attachment', branch)
+    const run = branch.branch.parallelTo
+    if (run && !forkFrom) {
+      // A leg of contacts in parallel takes its host row's feed; it is not an attachment of its own.
+      const host = byBranchId.get(endpointLocations.get(run.firstEndpointId)?.branchId ?? '')
+      if (!host || host === branch) { addIssue('missing-parent', branch, run.firstEndpointId); continue }
+      branch.parentBranchId = host.branch.id
+      parents.set(branch, host)
+      children.set(host, [...(children.get(host) ?? []), branch])
+      continue
+    }
     if (!forkFrom) continue
     if (forkFrom.port !== undefined && forkFrom.port !== 2) addIssue('invalid-port', branch)
     const location = endpointLocations.get(forkFrom.afterEndpointId)
@@ -226,7 +237,7 @@ export function resolveOneWireBranchTopology(
     path.forEach((branch) => finished.add(branch))
   }
 
-  const queue = branches.filter((branch) => !branch.branch.forkFrom)
+  const queue = branches.filter((branch) => isOneWireRootRow(branch.branch))
   const visited = new Set<ResolvedOneWireBranch>()
   const stems = new Map<string, ResolvedOneWireBranch[]>()
   for (let index = 0; index < queue.length; index++) {
@@ -237,7 +248,13 @@ export function resolveOneWireBranchTopology(
     if (parent && parent.feed.kind === 'unresolved') addIssue('unresolved-parent', branch)
     if (!branch.issues.length) {
       const attachment = branch.branch.forkFrom
-      if (parent && attachment) {
+      if (parent && branch.branch.parallelTo) {
+        branch.feed = parent.feed
+        branch.stemKey = parent.stemKey
+        branch.rootBranchId = parent.rootBranchId
+        branch.rootStem = parent.rootStem
+        branch.depth = parent.depth
+      } else if (parent && attachment) {
         const port = attachment.port ?? 1
         branch.feed = { kind: 'endpoint', branchId: parent.branch.id, endpointId: attachment.afterEndpointId, port }
         branch.stemKey = `fork:${JSON.stringify([attachment.afterEndpointId, port])}`

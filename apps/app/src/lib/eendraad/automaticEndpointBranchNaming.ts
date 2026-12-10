@@ -88,7 +88,7 @@ export function endpointBranchLabelsWouldChange(
   }
   const owners = getBranchLabelOwners(circuit)
   const byId = new Map(branches.map((branch) => [branch.id, branch]))
-  return branches.some((branch) => branch.forkFrom && branch.label !== byId.get(owners.get(branch.id) ?? '')?.label)
+  return branches.some((branch) => (branch.forkFrom || branch.parallelTo) && branch.label !== byId.get(owners.get(branch.id) ?? '')?.label)
 }
 
 /**
@@ -152,7 +152,7 @@ export function syncForkBranchLabels(circuit: Circuit): void {
   const byId = new Map(branches.map((branch) => [branch.id, branch]))
   const endpoints = new Map(circuit.endpoints.map((endpoint) => [endpoint.id, endpoint]))
   for (const branch of branches) {
-    if (!branch.forkFrom) continue
+    if (!branch.forkFrom && !branch.parallelTo) continue
     const ownerId = owners.get(branch.id)
     const owner = ownerId && ownerId !== branch.id ? byId.get(ownerId) : undefined
     if (!owner) continue

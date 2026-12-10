@@ -1,5 +1,6 @@
 import { trackCrashReport } from '@/lib/analytics/diagnosticsAnalytics'
 import { getClientLogForCrashReport } from '@/lib/crashReporting/clientLogBuffer'
+import { getProjectCommandTrail } from '@/lib/diagnostics/sessionActionLog'
 import type { ReportCrashInput } from '@/lib/crashReporting/crashReportTypes'
 import { submitCrashReportNetlifyForm } from '@/lib/crashReporting/submitCrashNetlifyForm'
 
@@ -43,7 +44,7 @@ function allowSend(fp: string): boolean {
   return true
 }
 
-function buildPayload(crashId: string, input: ReportCrashInput) {
+function buildPayload(crashId: string, input: ReportCrashInput, commandTrail: ReturnType<typeof getProjectCommandTrail>) {
   const clientLog = getClientLogForCrashReport().slice(-50)
   return {
     crashId,
@@ -52,6 +53,7 @@ function buildPayload(crashId: string, input: ReportCrashInput) {
     stack: input.stack?.slice(0, 60_000),
     resourceUrl: input.resourceUrl?.slice(0, 2000),
     ...(input.commandContext ? { commandContext: input.commandContext } : {}),
+    ...(commandTrail.length ? { commandTrail } : {}),
     url: typeof window !== 'undefined' ? String(window.location?.href ?? '').slice(0, 4000) : '',
     timestamp: new Date().toISOString(),
     userAgent: typeof navigator !== 'undefined' ? String(navigator.userAgent ?? '').slice(0, 2000) : '',
@@ -76,12 +78,17 @@ export function reportCrash(input: ReportCrashInput): string | undefined {
         ? crypto.randomUUID()
         : `crash-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
-    const payload = buildPayload(crashId, input)
+    const commandTrail = getProjectCommandTrail(30)
+    const payload = buildPayload(crashId, input, commandTrail)
     void submitCrashReportNetlifyForm(crashId, input, payload).catch(() => {})
 
     trackCrashReport({
       errorType: input.errorType,
       hasStack: Boolean(input.stack?.trim()),
+      crashId,
+      message: input.message,
+      stack: input.stack,
+      commandTrail,
     })
 
     return crashId

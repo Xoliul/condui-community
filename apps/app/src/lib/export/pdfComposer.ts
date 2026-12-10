@@ -30,12 +30,14 @@ import { getChromeScale, getPageDimensions, PAGE_MARGIN, type ExportPaperSize } 
 import { getExportFontFamily } from './fontPostProcessor'
 import { INFO_BLOCK_HEIGHT } from '@/lib/infoBlockLayout'
 import { exportLog } from './exportLogger'
+import { appendScaleRulerToSvg, buildScaleRuler, drawScaleRulerToPdf, getPageScaleRulerBoxMm, type ScaleRuler } from './sitplanScaleRuler'
 import {
   getEendraadInfoBlockObstacleMm,
   getEendraadSchematicAreaMm,
   INFO_BLOCK_GAP_MM,
   getPanelTitleHeightMm,
-  REFERENCE_IMAGE_SIZE_MM,
+  getReferenceLinkLayoutMm,
+  REFERENCE_URL_FONT_SIZE_PT,
   getEendraadSchematicTopMm,
   getInfoBlockReservedZoneMm,
   getPdfContentHeightMm,
@@ -45,8 +47,6 @@ import { getThemeColors } from '@/lib/theme/colors'
 import { drawLimitedWatermark, LIMITED_RASTER_JPEG_QUALITY } from './limitedWatermark'
 import { appendLimitedInspectionStamps } from './limitedInspectionStamp'
 
-const REFERENCE_LABEL_GAP_MM = 1.2
-const REFERENCE_URL_FONT_SIZE_PT = 5
 
 export function getEendraadSchematicPlacement(
   bounds: { x: number; y: number; width: number; height: number; space?: 'scene' },
@@ -120,7 +120,7 @@ export interface PdfPageInfoBlock {
   nativeHeight?: number
 }
 
-function addReferenceLinkToPdf(
+export function addReferenceLinkToPdf(
   pdf: jsPDF,
   referenceLink: ExportPageReference,
   pageWidth: number,
@@ -129,32 +129,54 @@ function addReferenceLinkToPdf(
   marginMm = PAGE_MARGIN
 ): void {
   const chrome = getChromeScale(paperSize)
-  const imageSize = REFERENCE_IMAGE_SIZE_MM * chrome
   const colors = getThemeColors(exportTheme)
-  const imageX = pageWidth - marginMm - imageSize
-  const imageY = marginMm
-  const labelX = imageX + imageSize / 2
-  const labelY = imageY + imageSize + (REFERENCE_LABEL_GAP_MM + 1.8) * chrome
+  const { image, labelX, labelBaselineY, labelMaxWidth } = getReferenceLinkLayoutMm(pageWidth, marginMm, paperSize)
 
-  pdf.addImage(
-    referenceLink.imageDataUrl,
-    'PNG',
-    imageX,
-    imageY,
-    imageSize,
-    imageSize
-  )
-  pdf.link(imageX, imageY, imageSize, imageSize, {
+  pdf.addImage(referenceLink.imageDataUrl, 'PNG', image.x, image.y, image.width, image.height)
+  pdf.link(image.x, image.y, image.width, image.height, {
     url: referenceLink.url,
   })
   pdf.setFont(getExportFontFamily(), 'normal')
   pdf.setFontSize(REFERENCE_URL_FONT_SIZE_PT * chrome)
   pdf.setTextColor(colors.secondaryText)
-  pdf.text(referenceLink.displayHost, labelX, labelY, {
+  pdf.text(referenceLink.displayHost, labelX, labelBaselineY, {
     align: 'center',
-    maxWidth: imageSize + 4 * chrome,
+    maxWidth: labelMaxWidth,
   })
   pdf.setTextColor(colors.textColor)
+}
+
+/**
+ * The scale ruler a situation-plan page prints, with its box; null when the page has no known plan
+ * scale. A page without a fitted placement draws the plan above a full-width info band, where only a
+ * ruler that stays beside the info box (not lifted above it) is clear of the plan.
+ */
+function resolvePageScaleRuler(
+  page: ExportPage,
+  orientation: 'landscape' | 'portrait',
+  pageMargin: number,
+  paperSize: ExportPaperSize,
+  infoBlock: PdfPageInfoBlock | null | undefined,
+  mmPerUnit: number
+): { ruler: ScaleRuler; box: { x: number; y: number; width: number; height: number } } | null {
+  if (page.scene.kind !== 'sitplan') return null
+  const ruler = buildScaleRuler(mmPerUnit, page.scene.planUnitsPerMeter)
+  if (!ruler) return null
+  const info = infoBlock?.svgString
+    ? {
+        nativeWidth: infoBlock.nativeWidth,
+        nativeHeight: infoBlock.nativeHeight,
+        scale: page.scene.sitplanPlacement?.infoBlockScale,
+      }
+    : null
+  const box = getPageScaleRulerBoxMm(orientation, pageMargin, info, paperSize)
+  if (!page.scene.sitplanPlacement && box.y < getPageScaleRulerBoxMm(orientation, pageMargin, null, paperSize).y) return null
+  return { ruler, box }
+}
+
+function getScaleRulerColors(exportTheme: ExportTheme) {
+  const colors = getThemeColors(exportTheme)
+  return { ink: colors.textColor, paper: colors.background }
 }
 
 function paintPdfPageBackground(
@@ -261,13 +283,15 @@ export async function composePdfPage(
           pageMargin,
         )
       : null
+    // A situation-plan page prints exactly what its placement decision computed.
+    const sitplanPlacement = page.scene.sitplanPlacement
     const scale = eendraadPlacement
       ? eendraadPlacement.scale
-      : Math.min(contentWidth / bounds.width, contentHeight / bounds.height)
+      : (sitplanPlacement?.scale ?? Math.min(contentWidth / bounds.width, contentHeight / bounds.height))
     const scaledWidth = eendraadPlacement?.scaledWidth ?? bounds.width * scale
     const scaledHeight = eendraadPlacement?.scaledHeight ?? bounds.height * scale
-    const x = eendraadPlacement?.x ?? contentX + (contentWidth - scaledWidth) / 2
-    const y = eendraadPlacement?.y ?? contentY + (contentHeight - scaledHeight) / 2
+    const x = eendraadPlacement?.x ?? sitplanPlacement?.xMm ?? contentX + (contentWidth - scaledWidth) / 2
+    const y = eendraadPlacement?.y ?? sitplanPlacement?.yMm ?? contentY + (contentHeight - scaledHeight) / 2
     const viewBox = eendraadPlacement?.viewBox ?? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`
 
     exportLog(
@@ -364,7 +388,7 @@ export async function composePdfPage(
         infoBlock.nativeWidth,
         paperSize,
         infoBlock.nativeHeight,
-        page.scene.eendraadSlice?.infoBlockScale
+        page.scene.eendraadSlice?.infoBlockScale ?? page.scene.sitplanPlacement?.infoBlockScale
       )
       const boxX = pageWidth - pageMargin - boxW
       const boxY = pageHeight - pageMargin - boxH
@@ -396,6 +420,11 @@ export async function composePdfPage(
 
     if (referenceLink) {
       addReferenceLinkToPdf(pdf, referenceLink, pageWidth, exportTheme, paperSize, pageMargin)
+    }
+
+    const rulerPlacement = resolvePageScaleRuler(page, orientation, pageMargin, paperSize, infoBlock, scale)
+    if (rulerPlacement) {
+      drawScaleRulerToPdf(pdf, rulerPlacement.ruler, rulerPlacement.box, getScaleRulerColors(exportTheme), exportFontFamily)
     }
 
     return {
@@ -549,13 +578,15 @@ export async function composeLimitedRasterPdfPage(
           pageMargin,
         )
       : null
+    // A situation-plan page prints exactly what its placement decision computed.
+    const sitplanPlacement = page.scene.sitplanPlacement
     const scale = eendraadPlacement
       ? eendraadPlacement.scale
-      : Math.min(contentWidth / bounds.width, contentHeight / bounds.height)
+      : (sitplanPlacement?.scale ?? Math.min(contentWidth / bounds.width, contentHeight / bounds.height))
     const scaledWidth = eendraadPlacement?.scaledWidth ?? bounds.width * scale
     const scaledHeight = eendraadPlacement?.scaledHeight ?? bounds.height * scale
-    const x = eendraadPlacement?.x ?? contentX + (contentWidth - scaledWidth) / 2
-    const y = eendraadPlacement?.y ?? contentY + (contentHeight - scaledHeight) / 2
+    const x = eendraadPlacement?.x ?? sitplanPlacement?.xMm ?? contentX + (contentWidth - scaledWidth) / 2
+    const y = eendraadPlacement?.y ?? sitplanPlacement?.yMm ?? contentY + (contentHeight - scaledHeight) / 2
     const viewBox = eendraadPlacement?.viewBox ?? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`
 
     const parser = new DOMParser()
@@ -628,7 +659,7 @@ export async function composeLimitedRasterPdfPage(
         infoBlock.nativeWidth,
         paperSize,
         infoBlock.nativeHeight,
-        page.scene.eendraadSlice?.infoBlockScale
+        page.scene.eendraadSlice?.infoBlockScale ?? page.scene.sitplanPlacement?.infoBlockScale
       )
       const boxX = pageWidth - pageMargin - boxW
       const boxY = pageHeight - pageMargin - boxH
@@ -649,6 +680,11 @@ export async function composeLimitedRasterPdfPage(
       infoGroup.appendChild(infoInner)
       positionedSvg.appendChild(infoGroup)
       limitedInfoBlockZone = { x: boxX, y: boxY, width: boxW, height: boxH }
+    }
+
+    const limitedRuler = resolvePageScaleRuler(page, orientation, pageMargin, paperSize, infoBlock, scale)
+    if (limitedRuler) {
+      appendScaleRulerToSvg(svgDoc, positionedSvg, limitedRuler.ruler, limitedRuler.box, getScaleRulerColors(exportTheme))
     }
 
     appendLimitedInspectionStamps(svgDoc, positionedSvg, {

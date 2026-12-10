@@ -45,16 +45,24 @@ export function usePanelViewportHandlers() {
 export function usePanelOptionsMenuState() {
   const [feedSideDirection, setFeedSideDirection] = useState<'left' | 'right'>('left')
   const [panelOptionsMenuOpen, setPanelOptionsMenuOpen] = useState(false)
+  const [panelVisibilityMenuOpen, setPanelVisibilityMenuOpen] = useState(false)
 
   const closePanelOptionsMenu = useCallback(() => {
     setPanelOptionsMenuOpen(false)
   }, [])
+  const openPanelVisibilityMenu = useCallback(() => {
+    closePanelOptionsMenu()
+    setPanelVisibilityMenuOpen(true)
+  }, [closePanelOptionsMenu])
 
   return {
     closePanelOptionsMenu,
     feedSideDirection,
+    openPanelVisibilityMenu,
     panelOptionsMenuOpen,
+    panelVisibilityMenuOpen,
     setFeedSideDirection,
     setPanelOptionsMenuOpen,
+    setPanelVisibilityMenuOpen,
   }
 }

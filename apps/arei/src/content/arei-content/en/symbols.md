@@ -1,7 +1,7 @@
 ---
 title: Symbols for one-line diagrams and situation plans
 description: Electrical symbols for your Belgian one-line diagram and situation plan with a short explanation of each, from socket and two-way switch to RCD and earthing separator.
-updated: 2026-11-04
+updated: 2026-12-08
 ---
 
 Below are the electrical symbols you find on a one-line diagram (eendraadschema) and situation plan, with a short explanation of each. Most match table 2.23 of AREI Book 1 (chapter 2.13), a non-exhaustive list. For components it does not cover, such as a home battery or a surge protection device, {{brand}} uses its own symbol.
@@ -235,7 +235,7 @@ A home automation control is drawn as a rectangle in two parts: the basic symbol
 Meters that record consumption or production.
 
 ### [energy_meter]
-A kWh meter, for the grid operator's meter or a sub-meter, for example for a charging point.
+A kWh meter, for the grid operator's meter or a sub-meter, for example for a charging point. A meter with a current clamp (CT) is not in the power path; it measures through a clamp around a cable, for example around the supply so that an EV charger can reduce its load. Draw the clamp around the measured cable, with a thin line to the meter.
 
 ## [energyConversion] Sources and conversion
 Solar panels, batteries and devices that convert voltage or current type. State the characteristics of a source on the one-line diagram or in the installation file.

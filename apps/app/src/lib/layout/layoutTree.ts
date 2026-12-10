@@ -1436,7 +1436,7 @@ function buildMcbNode(
   // Circuit trunk wire (vertical from MCB up to first branch/device top) — drop on wire = circuit target.
   // Keep this in sync with deriveWires/top-of-trunk behavior so hitboxes match rendered wire length.
   const circuitBranchesForWire = getTrunkOwnBranches(panelLayout.branches.filter(
-    (b) => b.circuitId === circuitLayout.circuit.id && !b.forkFrom && !b.forkUnresolved))
+    (b) => b.circuitId === circuitLayout.circuit.id && !b.forkFrom && !b.parallelTo && !b.forkUnresolved))
   const baseWidth = Math.max(LAYOUT_CONSTANTS.PROTECTION_WIDTH, LAYOUT_CONSTANTS.SYMBOL_SIZE)
   const protectionAnchorX = circuitLayout.x + circuitLayout.leftReserve + baseWidth / 2
   const wireX = circuitBranchesForWire[0]?.trunkX ?? protectionAnchorX

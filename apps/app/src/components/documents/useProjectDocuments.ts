@@ -17,6 +17,7 @@ import {
 export function useProjectDocuments(): ProjectDocument[] {
   const projectId = useProjectStore((s) => s.currentProject?.project.id ?? null)
   const assets = useProjectStore((s) => s.currentProject?.assets)
+  const importSources = useProjectStore((s) => s.currentProject?.project.importSources)
   const createdAt = useProjectStore((s) => s.currentProject?.project.createdAt)
   const floors = useProjectStore((s) => s.currentProject?.building.floors)
   const bindProject = useProjectDocumentsStore((s) => s.bindProject)
@@ -25,7 +26,10 @@ export function useProjectDocuments(): ProjectDocument[] {
     bindProject(projectId)
   }, [bindProject, projectId])
 
-  return useMemo(() => getProjectDocuments(assets, createdAt, floors), [assets, createdAt, floors])
+  return useMemo(
+    () => getProjectDocuments(assets, createdAt, floors, importSources),
+    [assets, createdAt, floors, importSources]
+  )
 }
 
 /**

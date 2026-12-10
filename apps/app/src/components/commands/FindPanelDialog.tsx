@@ -6,6 +6,7 @@ import {
   findPanelAndEndpointResults,
   type FindPanelAndEndpointResult,
 } from '@/lib/panel/findPanels'
+import { getPanelModuleInventory } from '@/lib/panel/panelModuleInventory'
 import type { CanvasType } from '@/types/ui'
 
 export function FindPanelDialog({
@@ -25,6 +26,19 @@ export function FindPanelDialog({
     () => (project ? findPanelAndEndpointResults(project, query) : []),
     [project, query]
   )
+  const panelModuleEndpointIds = useMemo(() => {
+    const endpointIds = new Set<string>()
+    if (!project) return endpointIds
+    for (const result of results) {
+      if (result.kind !== 'endpoint') continue
+      for (const { ref } of getPanelModuleInventory(project, result.panelId)) {
+        if (ref.kind === 'domotica') endpointIds.add(ref.endpointId)
+      }
+    }
+    return endpointIds
+  }, [project, results])
+  const hasPanelModule = (result: FindPanelAndEndpointResult) =>
+    result.kind === 'endpoint' && result.endpointIds.some((id) => panelModuleEndpointIds.has(id))
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [active])
@@ -33,9 +47,11 @@ export function FindPanelDialog({
     if (!result) return
     const target =
       result.kind === 'endpoint'
-        ? canvas === 'plan' && result.placements.length > 0
-          ? 'plan'
-          : 'eendraad'
+        ? canvas === 'panel' && hasPanelModule(result)
+          ? 'panel'
+          : canvas === 'plan' && result.placements.length > 0
+            ? 'plan'
+            : 'eendraad'
         : canvas === 'plan' && !result.placements.length
           ? 'eendraad'
           : canvas
@@ -115,10 +131,13 @@ export function FindPanelDialog({
                   ['panel', CANVAS_ICONS.panel, 'findPanel.panelView'],
                   ['plan', CANVAS_ICONS.plan, 'findPanel.planView'],
                 ] as const)
-              : ([
-                  ['eendraad', CANVAS_ICONS.eendraad, 'findPanel.oneWire'],
-                  ['plan', CANVAS_ICONS.plan, 'findPanel.planView'],
-                ] as const)
+              : [
+                  ['eendraad', CANVAS_ICONS.eendraad, 'findPanel.oneWire'] as const,
+                  ...(hasPanelModule(result)
+                    ? ([['panel', CANVAS_ICONS.panel, 'findPanel.panelView']] as const)
+                    : []),
+                  ['plan', CANVAS_ICONS.plan, 'findPanel.planView'] as const,
+                ]
             ).map(([target, Icon, label]) => (
               <button
                 key={target}

@@ -4,6 +4,7 @@
  * automatic 16-row split both produce runs; the automatic split is computed per stem and only cuts
  * between root subtrees, so adding a riser never reflows the rows of the other stems.
  */
+import { getBranchParentEndpointId, isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import type { Branch, Circuit } from '@/types/schema'
 import {
   isCircuitColumnEligible, CIRCUIT_COLUMN_MAX_ROWS, oneWireColumnsEnabled, getBranchStem, circuitHasRootStems, splitRowsByWeight,
@@ -55,12 +56,12 @@ export function listRootSubtrees(circuit: Pick<Circuit, 'branches' | 'endpoints'
   const rootOf = (branch: Branch): string | null => {
     const seen = new Set<string>()
     let cursor: Branch | undefined = branch
-    while (cursor?.forkFrom && !seen.has(cursor.id)) {
+    while (cursor && !isOneWireRootRow(cursor) && !seen.has(cursor.id)) {
       seen.add(cursor.id)
-      const parentId = owner.get(cursor.forkFrom.afterEndpointId)
+      const parentId = owner.get(getBranchParentEndpointId(cursor)!)
       cursor = parentId ? byId.get(parentId) : undefined
     }
-    return cursor && !cursor.forkFrom ? cursor.id : null
+    return cursor && isOneWireRootRow(cursor) ? cursor.id : null
   }
   const rows = new Map<string, number>()
   const modules = new Set<string>()
@@ -72,7 +73,7 @@ export function listRootSubtrees(circuit: Pick<Circuit, 'branches' | 'endpoints'
     rows.set(root, (rows.get(root) ?? 0) + 1 + getDomoticaExtraRows(endpoints))
     if (endpoints.some((endpoint) => endpoint.symbol === 'domotica')) modules.add(root)
   }
-  return branches.filter((branch) => !branch.forkFrom)
+  return branches.filter(isOneWireRootRow)
     .map((branch, index) => ({ id: branch.id, stem: getBranchStem(branch), rows: rows.get(branch.id) ?? 1, module: modules.has(branch.id), index }))
     .sort((a, b) => a.stem - b.stem || a.index - b.index)
     .map(({ id, stem, rows: count, module }) => ({ id, stem, rows: count, module }))

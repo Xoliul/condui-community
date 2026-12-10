@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { CommandError, defineProjectCommand } from '../types'
 import type { CommandCheck } from '../types'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
@@ -27,14 +28,14 @@ const circuitId = z.string().min(1).describe('The circuit (an ordinary final AC 
 function buildRiser(circuit: Circuit, branchIds: readonly string[] | undefined, newId: () => string): CommandCheck | null {
   const branches: Branch[] = initializeBranchesIfNeeded(circuit).map((branch) => ({ ...branch, endpointIds: [...branch.endpointIds] }))
   const next = getMaxStem(circuit) + 1
-  if (!hasRiserTrunkContent(circuit) && !branches.some((branch) => !branch.forkFrom && (branch.stem ?? 0) === 0 && branch.endpointIds.length))
+  if (!hasRiserTrunkContent(circuit) && !branches.some((branch) => isOneWireRootRow(branch) && (branch.stem ?? 0) === 0 && branch.endpointIds.length))
     return { ok: false, code: 'riser_needs_trunk', message: 'A riser needs content on the trunk first' }
   if (branchIds?.length) {
     const wanted = new Set(branchIds)
     const roots = branches.filter((branch) => wanted.has(branch.id))
     if (roots.length !== wanted.size || roots.some((branch) => branch.forkFrom))
       return { ok: false, code: 'branch_not_found', message: 'Only root branches of this circuit can move to a riser' }
-    if (!branches.some((branch) => !branch.forkFrom && !wanted.has(branch.id) && (branch.stem ?? 0) === 0 && branch.endpointIds.length))
+    if (!branches.some((branch) => isOneWireRootRow(branch) && !wanted.has(branch.id) && (branch.stem ?? 0) === 0 && branch.endpointIds.length))
       return { ok: false, code: 'would_empty_trunk', message: 'At least one row must stay on the trunk' }
     const converterStems = new Set((circuit.trunkDevices ?? []).filter(isRiserConverterDevice).map(getConverterStem))
     if (roots.some((branch) => converterStems.has(branch.stem ?? 0)))
@@ -82,7 +83,7 @@ export const electricalJoinRisers = defineProjectCommand({
   check(project, input) {
     const circuit = findCircuit(project, input.circuitId)
     if (!circuit) return { ok: false, code: 'circuit_not_found', message: 'Circuit not found' }
-    if (!circuit.branches?.some((branch) => !branch.forkFrom && (branch.stem ?? 0) > 0)) return { ok: false, code: 'no_risers', message: 'This circuit has no risers' }
+    if (!circuit.branches?.some((branch) => isOneWireRootRow(branch) && (branch.stem ?? 0) > 0)) return { ok: false, code: 'no_risers', message: 'This circuit has no risers' }
     const plan = planJoinRisers(circuit)
     return plan.ok ? { ok: true } : plan
   },
@@ -112,7 +113,7 @@ export const electricalDeleteEmptyRiser = defineProjectCommand({
   }),
   check(project, input) {
     const branch = findCircuit(project, input.circuitId)?.branches?.find((item) => item.id === input.branchId)
-    return branch && !branch.forkFrom && (branch.stem ?? 0) > 0 && !branch.endpointIds.length
+    return branch && isOneWireRootRow(branch) && (branch.stem ?? 0) > 0 && !branch.endpointIds.length
       ? { ok: true } : { ok: false, code: 'riser_not_empty', message: 'Only an empty riser can be removed' }
   },
   apply(project, input) {

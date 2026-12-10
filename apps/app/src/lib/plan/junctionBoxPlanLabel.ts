@@ -1,3 +1,4 @@
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import type { Branch, Circuit, TrunkDevice } from '@/types/schema'
 
 /**
@@ -21,7 +22,7 @@ export function getJunctionBoxPlanLabel(
     branch?.label.trim() ||
     branch?.endpointIds.map((endpointId) => endpointLabelById.get(endpointId) ?? '').find(Boolean) ||
     ''
-  const rootBranches = (circuit.branches ?? []).filter((branch) => !branch.forkFrom)
+  const rootBranches = (circuit.branches ?? []).filter((branch) => isOneWireRootRow(branch))
   const endpointLabels = [...new Set(endpointLabelById.values())].filter(Boolean)
   const position = Number.isFinite(device.trunkPosition)
     ? Math.max(0, Math.floor(device.trunkPosition))

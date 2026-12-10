@@ -110,6 +110,12 @@ export function evaluateCompactPlacement(
   }
   const slices = params.slicesAt(scale, paper)
   if (slices.length > maxPages) return fail(`page cap: ${slices.length} pages at this scale, at most ${maxPages}`)
+  // A free note is drawn whole on the page holding its anchor, so no page may cut through it.
+  for (const note of model.freeNotes ?? []) {
+    if (!slices.some((slice) => note.x >= slice.left - 1e-6 && note.x + note.width <= slice.right + 1e-6)) {
+      return fail('a free note would be cut by a page edge')
+    }
+  }
   const page = getPageDimensions('landscape', paper)
   const contentWidth = page.width - margin * 2
   const info = getEendraadInfoBlockObstacleMm('landscape', params.infoWidth, paper, params.infoHeight, params.infoScale, margin)

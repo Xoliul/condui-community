@@ -233,6 +233,14 @@ export const endpointPropSchemas = {
   }).nullable(),
   motionDetectorProps: patchObject({ type: enumOrNull(['spread', 'generic']) }).nullable(),
   energyMeterProps: patchObject({
+    connection: enumOrNull(['direct', 'clamp']),
+    clampCable: z.strictObject({
+      kind: z.enum(['SVV', 'LiYY', 'VTLB', 'JYSTY']),
+      conductors: z.number().int(),
+      sectionMm2: z.number().positive(),
+    }).nullable().optional(),
+    showClampCable: nullable(z.boolean()),
+    hideLeads: z.boolean(),
     polesConfig: enumOrNull(['1P', '1P+N', '2P', '3P', '3P+N', '4P']),
     poles: nullable(z.number().int().min(1).max(4)),
   }).nullable(),

@@ -49,7 +49,7 @@ import {
 } from '@/lib/wires/phaseAssignment'
 import { measureSymbolLabelTextWidth } from '@/lib/symbolLabelTextWidth'
 import { LAYOUT_CONSTANTS } from './bottomUpLayout'
-
+import { applyOneWireCaptionMask } from '@/lib/eendraad/oneWireCaptionMask'
 import { markCircuitEnclosureTransitions } from './circuitEnclosureTransitions'
 import { getNestedConverterOutputs } from './supplyNestedConverterLanes'
 
@@ -188,7 +188,7 @@ export function deriveWires(
   stampWireSegmentAnchors(segments, panels, installation, supplyAssemblies)
   applyWireRunsAndOutputMarkers(segments, wireRuns, installation?.defaultCableKind, panels, installation)
   markCircuitEnclosureTransitions(segments, panels)
-  return segments
+  return applyOneWireCaptionMask(segments, installation)
 }
 
 /**

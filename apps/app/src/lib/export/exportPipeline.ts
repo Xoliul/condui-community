@@ -40,9 +40,11 @@ import {
 } from './pdfComposer'
 import { preparePanelScene } from './sceneProviders/panelSceneProvider'
 import { prepareSitplanScene } from './sceneProviders/sitplanSceneProvider'
-import { resolveFloorPageMarginMm } from './sceneProviders/sitplanSheetScenes'
+import { applyFloorPagePlacement } from './sceneProviders/sitplanSheetScenes'
+import { resolveScenePageOrientation } from './sitplanPlacement'
 import { prepareEendraadScene } from './sceneProviders/eendraadSceneProvider'
 import { calculateEendraadSlices } from './slicing/eendraadSlicing'
+import { getEendraadPackingFreeNotes } from './slicing/eendraadFreeNotes'
 import { A4_LANDSCAPE, A4_PORTRAIT, getPageDimensions, PAGE_MARGIN, type ExportPaperSize } from './pageSizes'
 import { buildInfoBlockSvg } from './infoBlockSvg'
 import { prepareSignatureImage } from '@/lib/image/signatureImage'
@@ -240,7 +242,8 @@ async function prepareSceneForPage(
       try {
         const slicing = await calculateEendraadSlices(
           panelLayout, fullScene, undefined, getEendraadPaperSize(options),
-          getEendraadPackingTitle(context.project, panelLayout.panel)
+          getEendraadPackingTitle(context.project, panelLayout.panel),
+          getEendraadPackingFreeNotes(context.project, panelLayout)
         )
         if (import.meta.env.DEV && options.packingDebug === true) {
           const { buildEendraadPackingDebug } = await import('./slicing/eendraadPackingDebug')
@@ -270,14 +273,14 @@ async function prepareSceneForPage(
     }
     case 'sitplan': {
       if (isSitplanFloorGroupPage(page)) return prepareSitplanFloorGroup(page, options, context, firstPageNumber)
-      if (isSitplanSheetPage(page)) return prepareSitplanSheetPage(page, options)
+      if (isSitplanSheetPage(page)) return prepareSitplanSheetPage(page, options, context.pageChrome)
       const floorId = page.scene.metadata?.floorId ?? page.scene.id.replace('sitplan-', '')
       const panelId = page.scene.metadata?.panelId ?? null
       const scene = await prepareSitplanScene(floorId, options, panelId)
       if (page.scene.metadata) {
         scene.metadata = { ...(scene.metadata ?? {}), ...page.scene.metadata }
       }
-      scene.pageMarginMm = resolveFloorPageMarginMm(scene, floorId)
+      applyFloorPagePlacement(scene, floorId, context.pageChrome)
       return createSingleSceneExportPage(scene)
     }
     default:
@@ -451,6 +454,7 @@ export async function exportToPDF(
       )
       const fontFamily = getExportFontFamily()
       const infoBlockNativeHeight = getInfoBlockContent(project, effectiveProfile, countryLabel, fontFamily).height
+      const pageChrome = { infoBlockNativeWidth, infoBlockNativeHeight, hasReferenceLink: referenceLink != null }
 
       const getViewTitleForSceneKind = (kind: ExportScene['kind']): string => {
         switch (kind) {
@@ -502,7 +506,7 @@ export async function exportToPDF(
           preparedPage = await prepareSceneForPage(
             page,
             { ...options, theme: exportTheme },
-            context,
+            { ...context, pageChrome },
             successfulPages + 1
           )
           completedOperations++
@@ -581,12 +585,7 @@ export async function exportToPDF(
 
             // Create PDF if first page
             if (!pdf) {
-              const orientation =
-                scene.kind === 'eendraad' || scene.preferredOrientation === 'landscape'
-                  ? 'landscape'
-                  : scene.bounds.width > scene.bounds.height
-                    ? 'landscape'
-                    : 'portrait'
+              const orientation = resolveScenePageOrientation(scene)
               pdf = createPdfDocument(
                 getPageDimensions(orientation, scenePaperSize),
                 orientation
@@ -597,12 +596,7 @@ export async function exportToPDF(
 
             // Add new page if not first
             if (!isFirstPage) {
-              const orientation =
-                scene.kind === 'eendraad' || scene.preferredOrientation === 'landscape'
-                  ? 'landscape'
-                  : scene.bounds.width > scene.bounds.height
-                    ? 'landscape'
-                    : 'portrait'
+              const orientation = resolveScenePageOrientation(scene)
               const { width: pageWidthMm, height: pageHeightMm } = getPageDimensions(
                 orientation,
                 scenePaperSize
@@ -618,12 +612,7 @@ export async function exportToPDF(
               id: `${page.id}${preparedPage.sceneCount > 1 ? `-slice-${sceneIndex}` : ''}`,
               scene,
               pageSize: scenePaperSize,
-              orientation:
-                scene.kind === 'eendraad' || scene.preferredOrientation === 'landscape'
-                  ? 'landscape'
-                  : scene.bounds.width > scene.bounds.height
-                    ? 'landscape'
-                    : 'portrait',
+              orientation: resolveScenePageOrientation(scene),
             }
 
             // Yield before composing

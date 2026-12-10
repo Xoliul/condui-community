@@ -1,4 +1,5 @@
 import { mapTrikElementToNode, trikElementId } from '@/lib/import/trik/parseNodes'
+import { parseTrikTerminalNumber, type TrikTerminalNumber } from '@/lib/import/trik/trikTerminalNumber'
 
 /** Children of a breaker that are not loads of their own (protection, metering, boards, clamps, earthing). */
 const NOT_A_DIRECT_LOAD = new Set([
@@ -12,7 +13,7 @@ export type TrikCircuitHead = {
   /** The Leiding whose attributes are the circuit cable; absent for loads hanging straight on the breaker. */
   cableLeiding?: Element
   /** A connection clamp between the breaker and the Leiding: it sits on the shared trunk (position 0). */
-  trunkClamp?: { id: string }
+  trunkClamp?: { id: string; terminalNumber?: TrikTerminalNumber }
 }
 
 const childrenOf = (element: Element): Element[] =>
@@ -30,7 +31,7 @@ export function resolveTrikCircuitHead(breaker: Element): TrikCircuitHead {
   for (const clamp of children.filter((child) => child.tagName === 'Aansluitklem')) {
     const inner = childrenOf(clamp)
     if (inner.length === 1 && inner[0]!.tagName === 'Leiding') {
-      return { walkRoot: inner[0], cableLeiding: inner[0], trunkClamp: { id: trikElementId(clamp) } }
+      return { walkRoot: inner[0], cableLeiding: inner[0], trunkClamp: { id: trikElementId(clamp), terminalNumber: parseTrikTerminalNumber(clamp.getAttribute('Tekst')) } }
     }
   }
   if (children.length > 0 && children.every((child) => !NOT_A_DIRECT_LOAD.has(child.tagName) && mapTrikElementToNode(child))) {

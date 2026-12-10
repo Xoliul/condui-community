@@ -7,7 +7,7 @@ export function isOneWireConverterEndpoint(endpoint: Pick<Endpoint, 'symbol'>): 
   return ONE_WIRE_CONVERTER_SYMBOLS.has(endpoint.symbol ?? '')
 }
 
-interface BranchLike { id: string; endpointIds: readonly string[]; forkFrom?: { afterEndpointId: string } }
+interface BranchLike { id: string; endpointIds: readonly string[]; forkFrom?: { afterEndpointId: string }; parallelTo?: { firstEndpointId: string; lastEndpointId: string } }
 interface CircuitLike { endpoints: readonly (Pick<Endpoint, 'id' | 'symbol'> & Partial<Pick<Endpoint, 'domoticaChildProps'>>)[]; branches?: readonly BranchLike[] }
 
 /**
@@ -33,8 +33,8 @@ export function getOneWireConverterRootIds(circuit: CircuitLike): Set<string> {
       if (rootOf.has(cursor.id)) { root = rootOf.get(cursor.id)!; break }
       if (path.includes(cursor.id)) break
       path.push(cursor.id)
-      if (!cursor.forkFrom) { root = cursor.id; break }
-      cursor = owner.get(cursor.forkFrom.afterEndpointId)
+      if (!cursor.forkFrom && !cursor.parallelTo) { root = cursor.id; break }
+      cursor = owner.get((cursor.forkFrom?.afterEndpointId ?? cursor.parallelTo!.firstEndpointId))
     }
     for (const id of path) rootOf.set(id, root)
   }
@@ -58,7 +58,8 @@ export function isEndpointInOneWireConverterTree(circuit: CircuitLike, endpointI
   while (cursor && !seen.has(cursor.id)) {
     if (roots.has(cursor.id)) return true
     seen.add(cursor.id)
-    cursor = cursor.forkFrom ? owner.get(cursor.forkFrom.afterEndpointId) : undefined
+    const parentId = cursor.forkFrom?.afterEndpointId ?? cursor.parallelTo?.firstEndpointId
+    cursor = parentId ? owner.get(parentId) : undefined
   }
   return false
 }

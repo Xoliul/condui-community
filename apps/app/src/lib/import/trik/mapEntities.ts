@@ -12,6 +12,7 @@ import type {
   ProtectionDevice,
   TrunkDevice,
 } from '@/types/schema'
+import type { ProjectV2 } from '@/types/projectV2'
 import { calculateBottomUpLayout } from '@/lib/layout/bottomUpLayout'
 import { buildLayoutTree, type LayoutNode } from '@/lib/layout/layoutTree'
 import { deriveWires } from '@/lib/layout/deriveWires'
@@ -26,6 +27,7 @@ import {
   placeNotesAvoiding,
 } from '@/lib/import/trik/oneWireNotePlacement'
 import { ensureInstallationFeedTopology } from '@/lib/feedTopology'
+import { buildSupplySectionKey } from '@/lib/layout/deriveSupplyWireAssemblyContext'
 import { normalizeStoredProjectToV2 } from '@/lib/projectV2/migration'
 import { endpointSupportsMultiplier } from '@/utils/endpointMultipliers'
 import { numberBranchesForForks, selectTrikForkVariant } from '@/lib/import/trik/forkImport'
@@ -38,6 +40,7 @@ import {
 } from '@/lib/import/trik/domoticaOutputs'
 import { generateId } from '@/utils/project'
 import { normalizeNominalVoltageSystem } from '@/constants/nominalVoltage'
+import { PROJECT_DEFAULT_CABLE_KINDS } from '@/lib/wires/circuitWireDefaults'
 import {
   getAutomaticBusbarPhaseAssignment,
   supportsExplicitPhaseSelection,
@@ -243,13 +246,19 @@ export function applyTrikSitplanNotes(
   }
 }
 
+/** A Trikker cable type as our cable fields: a type we do not know (Trikker's CTMB) keeps its name. */
+export function trikCableKind(kind: string | undefined): Pick<Circuit['cable'], 'kind' | 'customKind'> {
+  const normalized = normalizeCableKind(kind)
+  return { kind: normalized, customKind: normalized === 'other' ? kind?.trim() || undefined : undefined }
+}
+
 export function normalizeCableKind(kind: string | undefined): Circuit['cable']['kind'] {
   if (!kind) return 'other'
   const normalized = kind.trim().toUpperCase()
-  if (normalized === 'XVB') return 'XVB'
   if (normalized === 'VOB' || normalized === 'H07V-U' || normalized === 'H07V-K') return 'VOB'
   if (normalized === 'VOBST' || normalized === 'H07V-R') return 'VOBst'
-  return 'other'
+  // Any other power cable type we know by name (XVB, EXVB, XGB, …) keeps its type.
+  return PROJECT_DEFAULT_CABLE_KINDS.find((known) => known.toUpperCase() === normalized) ?? 'other'
 }
 
 export function normalizeCircuitCodeFromFixedLetter(value: string | undefined): string | undefined {
@@ -284,7 +293,7 @@ export function applySupplyInfo(project: Project, supply: TrikSupplyInfo): void 
 
   if (supply.cableKind || supply.cableSectionMm2 || supply.cableConductors || supply.cableHasPe != null) {
     project.installation.mainSupply.cable = {
-      kind: normalizeCableKind(supply.cableKind),
+      ...trikCableKind(supply.cableKind),
       conductors: supply.cableConductors ?? project.installation.mainSupply.cable.conductors,
       sectionMm2: supply.cableSectionMm2 ?? project.installation.mainSupply.cable.sectionMm2,
       hasPE: supply.cableHasPe ?? project.installation.mainSupply.cable.hasPE ?? true,
@@ -341,6 +350,42 @@ export function applySupplyInfo(project: Project, supply: TrikSupplyInfo): void 
     const topology = ensureInstallationFeedTopology(project.installation, panels)
     const rootFeed = topology.rootFeeds.find((feed) => feed.panelId === mainPanel.id)
     if (rootFeed) rootFeed.trunkDevices = []
+  }
+}
+
+/**
+ * Keeps each cable between two supply devices on its supply run. A run is identified by the section key
+ * of the serial supply wire between the two devices, so this runs once the feed topology has been rebuilt.
+ */
+export function applyTrikSupplyDeviceCables(project: ProjectV2, supply: TrikSupplyInfo): void {
+  if (supply.deviceCables.length === 0) return
+  const panels = getProjectElectricalPanels(project)
+  const mainPanel = panels.find((panel) => panel.isMain) ?? panels[0]
+  if (!mainPanel) return
+  const installation = selectProjectElectricalInstallation(project)
+  if (!installation) return
+  const topology = ensureInstallationFeedTopology(installation, panels)
+  const rootFeed = topology.rootFeeds.find((feed) => feed.panelId === mainPanel.id)
+  if (!rootFeed) return
+  const devices = installation.mainSupply.supplyTrunkDevices ?? []
+  const base = installation.mainSupply.cable
+  for (const link of supply.deviceCables) {
+    const upstream = devices[link.fromDeviceIndex]
+    const downstream = devices[link.fromDeviceIndex + 1]
+    if (!upstream || !downstream) continue
+    const key = buildSupplySectionKey(mainPanel.id, 'serial', `device:${upstream.id}`, `device:${downstream.id}`)
+    rootFeed.wireSections = {
+      ...rootFeed.wireSections,
+      [key]: {
+        cable: {
+          ...trikCableKind(link.cableKind),
+          conductors: link.cableConductors ?? base.conductors,
+          sectionMm2: link.cableSectionMm2 ?? base.sectionMm2,
+          hasPE: link.cableHasPe ?? base.hasPE ?? true,
+          notes: link.cableNotes?.trim() || undefined,
+        },
+      },
+    }
   }
 }
 
@@ -448,6 +493,31 @@ export function inferCircuitKind(endpoints: Endpoint[]): Circuit['kind'] {
   return 'mixed'
 }
 
+/** Stable JSON with sorted keys, so property order never decides equality. */
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableStringify(entry)}`).join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'undefined'
+}
+
+/**
+ * Two endpoints may only collapse into one multiplier when nothing but their
+ * identity and placements differs: a different address, button count or
+ * device property would be lost by the merge.
+ */
+function endpointsEquivalentForMerge(a: Endpoint, b: Endpoint): boolean {
+  const normalize = (endpoint: Endpoint) => {
+    const { id: _id, placements: _placements, label: _label, controlledEndpointIds: _controlled, notes, ...rest } = endpoint
+    return stableStringify({ ...rest, notes: notes || undefined })
+  }
+  return normalize(a) === normalize(b)
+}
+
 export function mergeBranchMultiplierEndpoints(
   endpoints: Endpoint[],
   endpointBranchKeys: string[],
@@ -480,6 +550,7 @@ export function mergeBranchMultiplierEndpoints(
       && endpointSupportsMultiplier(endpoint)
       && previousEndpoint.type === endpoint.type
       && previousEndpoint.symbol === endpoint.symbol
+      && endpointsEquivalentForMerge(previousEndpoint, endpoint)
     if (canMerge && previousEndpoint) {
       previousEndpoint.placements = [...previousEndpoint.placements, ...endpoint.placements]
       absorbedToKeep.set(endpoint.id, previousEndpoint.id)
@@ -546,6 +617,11 @@ export function addTrikCircuits(
         notes: node.endpointNote,
         placements: [],
       }
+      // A clamp's explicit terminal number; the rest is numbered in `terminalStrips.ts`.
+      if (node.terminalNumber) {
+        endpoint.junctionIdentity = node.terminalNumber.stripId
+        endpoint.terminalStripPin = node.terminalNumber.pin
+      }
       if (node.type === 'socket' && node.socketCount && node.socketCount > 1) {
         endpoint.socketProps = { ...(endpoint.socketProps ?? {}), socketCount: node.socketCount as 2 | 3 | 4 }
       }
@@ -554,6 +630,9 @@ export function addTrikCircuits(
       }
       if (node.type === 'switch' && node.switchVerklikkerlamp) {
         endpoint.switchProps = { ...(endpoint.switchProps ?? {}), verklikkerlamp: true }
+      }
+      if (node.type === 'switch' && node.symbol === 'switch_impulse' && node.switchingCount) {
+        endpoint.switchProps = { ...(endpoint.switchProps ?? {}), switchingCount: node.switchingCount }
       }
       if (node.type === 'switch' && node.switchPoles) {
         endpoint.switchProps = { ...(endpoint.switchProps ?? {}), poles: node.switchPoles }
@@ -819,6 +898,13 @@ export function addTrikCircuits(
       }
       if (device.kind === 'terminal_strip') {
         // The strip's identity and pin follow once the project is assembled (`terminalStrips.ts`).
+        const terminal = device.terminalNumber
+        if (terminal) {
+          return {
+            id: generateId(), type: 'terminal_strip', symbol: 'terminal_strip', label: `${terminal.stripId}-${terminal.pin}`, trunkPosition: index,
+            junctionIdentity: terminal.stripId, terminalStripPin: terminal.pin, terminalStripOutgoingPin: terminal.pin,
+          }
+        }
         return { id: generateId(), type: 'terminal_strip', symbol: 'terminal_strip', label: '', trunkPosition: index }
       }
       if (device.kind === 'transformer') {
@@ -866,7 +952,7 @@ export function addTrikCircuits(
       ...(manualCodeLock ? { eendraadManualCodeLock: true as const } : {}),
       kind: inferCircuitKind(endpoints),
       cable: {
-        kind: normalizeCableKind(trikCircuit.cableKind),
+        ...trikCableKind(trikCircuit.cableKind),
         conductors: trikCircuit.cableConductors ?? 3,
         sectionMm2: trikCircuit.cableSectionMm2 ?? 2.5,
         hasPE: trikCircuit.cableHasPe ?? true,
@@ -900,7 +986,7 @@ export function addTrikCircuits(
             : 'C',
       circuits: [circuit],
     }
-    if (forkVariant && trikCircuit.riserCables) applyTrikRiserCables(circuit, protection.id, trikCircuit.riserCables, normalizeCableKind)
+    if (forkVariant && trikCircuit.riserCables) applyTrikRiserCables(circuit, protection.id, trikCircuit.riserCables, trikCableKind)
     panel.protections.push(protection)
     importsBySourceId.set(trikCircuit.id, { circuit, protection, source: trikCircuit })
   }
@@ -1163,7 +1249,7 @@ function synthesizeFeederImport(
     ...(manualCodeLock ? { eendraadManualCodeLock: true as const } : {}),
     kind: 'empty',
     cable: {
-      kind: normalizeCableKind(feeder.cableKind),
+      ...trikCableKind(feeder.cableKind),
       conductors: feeder.cableConductors ?? 3,
       sectionMm2: feeder.cableSectionMm2 ?? 2.5,
       hasPE: feeder.cableHasPe ?? true,

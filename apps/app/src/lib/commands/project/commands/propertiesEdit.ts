@@ -293,7 +293,9 @@ export type PropertiesEditOutcome = {
 // Text, nameplates and visibility cannot add modules or change their cabinet widths.
 // Keep all other property families on the existing slot-repair path.
 function preservesPanelSlots(input: z.output<typeof propertiesEditInputSchema>): boolean {
-  return !input.installation && !input.actions?.length && !input.wireEdits?.length &&
+  return !input.installation && !input.wireEdits?.length &&
+    (input.actions ?? []).every((action) =>
+      action.kind === 'oneWireLabelVisibility' || action.kind === 'oneWireCaptionDisplay') &&
     !input.seedInstallDateColors && !input.refreshAutomaticNaming && input.edits.every((edit) =>
       isGeneralPropertyEdit(edit) || (
         edit.kind === 'panel' && Object.keys(edit.set).every((key) =>

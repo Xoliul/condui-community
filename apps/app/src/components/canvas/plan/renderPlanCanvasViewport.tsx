@@ -28,6 +28,7 @@ import { Group, Transformer, Line } from 'react-konva'
 import { ScanDimmedImage } from './ScanDimmedImage'
 
 import { SearchPresetCanvasSymbol } from '@/components/library/SearchPresetPreview'
+import { PlanDropRefusedMark } from '@/components/canvas/plan/PlanDropRefusedMark'
 import { CatalogSymbolImage } from '@/components/canvas/eendraad/CatalogSymbolImage'
 import type { Point } from '@/types/ui'
 import type { Placement, Note } from '@/types/schema'
@@ -607,7 +608,7 @@ export function renderPlanCanvasViewport({
   getSingleDragHandlers,
   labelPositions,
   planLabelFontSize,
-  libraryDropPreview,
+  libraryDropPreview: libraryDropFeedback,
   quickPlacerFastPreviewPlacement,
   quickPlacerFastPreviewLabelPosition,
   raisedRiserRoutes,
@@ -687,6 +688,8 @@ export function renderPlanCanvasViewport({
 
   WallScanPreviewLayer,
 }: PlanCanvasViewportOptions) {
+  const libraryDropPreview = libraryDropFeedback.preview
+  const libraryDropRefusal = libraryDropFeedback.refusal
   return (
     <BaseCanvas
       key={`plan-base-canvas-${activeFloorId ?? 'none'}-${planView.gridSize}`}
@@ -1228,7 +1231,24 @@ export function renderPlanCanvasViewport({
             </Group>
           )}
 
-          {!isExporting && libraryDropPreview && (
+          {!isExporting && libraryDropPreview?.blocked && (
+            <PlanDropRefusedMark
+              x={libraryDropPreview.pos.x}
+              y={libraryDropPreview.pos.y}
+              zoom={effectivePlanZoom}
+            />
+          )}
+          {!isExporting && libraryDropRefusal && (
+            <PlanDropRefusedMark
+              key={libraryDropRefusal.key}
+              x={libraryDropRefusal.pos.x}
+              y={libraryDropRefusal.pos.y}
+              zoom={effectivePlanZoom}
+              flash
+            />
+          )}
+
+          {!isExporting && libraryDropPreview && !libraryDropPreview.blocked && (
             <Group
               x={libraryDropPreview.pos.x}
               y={libraryDropPreview.pos.y}

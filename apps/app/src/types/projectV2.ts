@@ -29,12 +29,16 @@ export const PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION = '2.6.0' as const
 /** Supply taps on an inverter's backup line: a 2.6.0 reader would move them to the grid side on load. */
 export const PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION = '2.7.0' as const
 
+/** Contacts in parallel (a leg branch with `parallelTo`): a 2.7.0 reader would draw the leg as a stray root row. */
+export const PROJECT_V2_PARALLEL_SCHEMA_VERSION = '2.8.0' as const
+
 export type ProjectV2SchemaVersion =
   | typeof PROJECT_V2_SCHEMA_VERSION
   | typeof PROJECT_V2_FORK_SCHEMA_VERSION
   | typeof PROJECT_V2_RISER_SCHEMA_VERSION
   | typeof PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION
   | typeof PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION
+  | typeof PROJECT_V2_PARALLEL_SCHEMA_VERSION
 
 export const PROJECT_SCOPE_IDS = {
   sharedBuilding: 'shared-building',

@@ -33,6 +33,14 @@ import { buildEendraadPaintModel, getSupplyPaintRects, type EendraadPaintModel }
 import { collectSceneInk, type SceneInk } from './eendraadSceneInk'
 import { solveCompactPackingForMinimum, type CompactPackingParams, type CompactSolution, type NotePlacement } from './eendraadCompactPacking'
 import { resolveFeedLabelWrap, type FeedLabelWrap } from './eendraadFeedLabel'
+import {
+  extendBoundsToFreeNotes,
+  getFreeNoteCutBans,
+  isCutBanned,
+  moveCutOutOfBans,
+  selectBoardFreeNotes,
+} from './eendraadFreeNotes'
+import type { PaintRect } from './eendraadPaintRegions'
 
 /** Overlap between adjacent slices in scene pixels is derived from this physical margin. */
 const SLICE_OVERLAP_MM = 2
@@ -57,9 +65,6 @@ export const EENDRAAD_MAX_SCALE_MM_PER_PX = 0.36
 export const EENDRAAD_MIN_SYMBOL_MM = 5
 export const EENDRAAD_SYMBOL_ARTWORK_PX = 20
 export const EENDRAAD_MIN_SCALE_MM_PER_PX = EENDRAAD_MIN_SYMBOL_MM / EENDRAAD_SYMBOL_ARTWORK_PX
-
-/** Below this scale an 11 px circuit label is smaller than roughly 4 pt. */
-const COMPACT_PACKING_SCALE_THRESHOLD = 0.13
 
 export interface FrameSlice {
   x: number
@@ -183,6 +188,8 @@ function getMainBusBlocks(panelLayout: BottomUpPanelLayout): MainBusBlock[] {
   return blocks.sort((a, b) => a.left - b.left)
 }
 
+type CutBans = ReadonlyArray<{ left: number; right: number }>
+
 /**
  * Cut points: scene left, the right edge of each finished envelope, and scene right.
  * For oversized RCD or parent/sub-circuit blocks, add nested child right edges between
@@ -192,7 +199,8 @@ function getMainBusBlocks(panelLayout: BottomUpPanelLayout): MainBusBlock[] {
 function getCutPoints(
   blocks: MainBusBlock[],
   sceneBounds: ExportScene['bounds'],
-  sliceWidthPx: number
+  sliceWidthPx: number,
+  cutBans: CutBans = [],
 ): number[] {
   const points: number[] = [sceneBounds.x]
   const sceneRight = sceneBounds.x + sceneBounds.width
@@ -212,7 +220,9 @@ function getCutPoints(
     points.push(...block.internalCutPoints)
   }
   points.push(sceneRight)
-  return [...new Set(points)].sort((a, b) => a - b)
+  // No cut may fall inside a free note (its text must stay whole on one page).
+  const isEnd = (point: number) => point === sceneBounds.x || point === sceneRight
+  return [...new Set(points)].filter((point) => isEnd(point) || !isCutBanned(point, cutBans)).sort((a, b) => a - b)
 }
 
 function isBusSectionBoundary(blocks: MainBusBlock[], cutPoint: number): boolean {
@@ -223,6 +233,18 @@ function isBusSectionBoundary(blocks: MainBusBlock[], cutPoint: number): boolean
     if (Math.abs(left.right - cutPoint) < 0.01) return true
   }
   return false
+}
+
+/** Pack bounds grown to hold the free notes the board draws, with those notes. */
+function getBoardPackBounds(
+  panelLayout: BottomUpPanelLayout,
+  sceneBounds: ExportScene['bounds'],
+  allFreeNotes: readonly PaintRect[],
+): { packBounds: ExportScene['bounds']; freeNotes: PaintRect[] } {
+  const packBounds = getPackBounds(panelLayout, sceneBounds)
+  if (allFreeNotes.length === 0) return { packBounds, freeNotes: [] }
+  const freeNotes = selectBoardFreeNotes(allFreeNotes, packBounds)
+  return { packBounds: extendBoundsToFreeNotes(packBounds, freeNotes), freeNotes }
 }
 
 function getPackBounds(
@@ -304,10 +326,11 @@ function buildCoreSlices(
   globalScale: number,
   paperSize: ExportPaperSize = 'A4',
   reserveMm = 0,
-  marginMm = PAGE_MARGIN
+  marginMm = PAGE_MARGIN,
+  cutBans: CutBans = [],
 ): CoreSlice[] {
   const sliceWidthPx = getSliceWidthPxForScale(globalScale, paperSize, reserveMm, marginMm)
-  const cutPoints = getCutPoints(blocks, sceneBounds, sliceWidthPx)
+  const cutPoints = getCutPoints(blocks, sceneBounds, sliceWidthPx, cutBans)
   const sceneRight = sceneBounds.x + sceneBounds.width
   const slices: CoreSlice[] = []
   let startX = sceneBounds.x
@@ -337,6 +360,8 @@ function buildCoreSlices(
     }
     if (bestEndX <= startX) {
       bestEndX = Math.min(startX + sliceWidthPx, sceneRight)
+      // A page filled to its width must not end inside a free note either.
+      if (bestEndX < sceneRight) bestEndX = moveCutOutOfBans(bestEndX, startX, cutBans)
     }
     // A gap between envelopes can be wider than one page. Never emit a blank
     // page for that gap; jump to the next trunk box instead.
@@ -400,17 +425,20 @@ function getSlicingMetrics(
   scene: ExportScene,
   globalScale: number,
   paperSize: ExportPaperSize = 'A4',
-  marginMm = PAGE_MARGIN
+  marginMm = PAGE_MARGIN,
+  allFreeNotes: readonly PaintRect[] = [],
 ): { pageCount: number; sparseTail: boolean } {
   const blocks = getMainBusBlocks(panelLayout)
   if (blocks.length === 0) return { pageCount: 1, sparseTail: false }
+  const board = getBoardPackBounds(panelLayout, scene.bounds, allFreeNotes)
   const slices = buildCoreSlices(
     blocks,
-    getPackBounds(panelLayout, scene.bounds),
+    board.packBounds,
     globalScale,
     paperSize,
     0,
-    marginMm
+    marginMm,
+    getFreeNoteCutBans(board.freeNotes)
   )
   const tail = slices.at(-1)
   return {
@@ -451,12 +479,14 @@ function chooseEendraadPacking(
   panelTitle?: string,
   /** Real ink of the rendered scene; without it the layout's own extents stand in for it. */
   ink: SceneInk | null = null,
+  /** Free notes this board draws (already inside `packBounds`). */
+  freeNotes: readonly PaintRect[] = [],
 ): EendraadPacking {
   // One decision per board: the usual margin while the symbols meet the minimum printed
   // size there, otherwise the compact margin when that makes them larger.
-  const usual = choosePackingAtMargin(panelLayout, packBounds, paperSize, panelTitle, ink, resolvePageMarginMm({ meetsMinimum: true }))
+  const usual = choosePackingAtMargin(panelLayout, packBounds, paperSize, panelTitle, ink, resolvePageMarginMm({ meetsMinimum: true }), freeNotes)
   if (meetsMinimumSymbolSize(usual.scale)) return usual
-  const compact = choosePackingAtMargin(panelLayout, packBounds, paperSize, panelTitle, ink, resolvePageMarginMm({ meetsMinimum: false }))
+  const compact = choosePackingAtMargin(panelLayout, packBounds, paperSize, panelTitle, ink, resolvePageMarginMm({ meetsMinimum: false }), freeNotes)
   return compact.scale > usual.scale ? compact : usual
 }
 
@@ -472,25 +502,30 @@ function choosePackingAtMargin(
   panelTitle: string | undefined,
   ink: SceneInk | null,
   marginMm: number,
+  freeNotes: readonly PaintRect[],
 ): EendraadPacking {
   const infoHeight = panelLayout.layoutBlocks?.find((block) => block.kind === 'info-block')?.height
   const infoWidth = getPanelInfoBlockNativeWidth(panelLayout)
   const normalScale = chooseEendraadPanelScale(packBounds.height, paperSize, infoWidth, infoHeight, marginMm)
-  if (normalScale >= COMPACT_PACKING_SCALE_THRESHOLD) return { scale: normalScale, marginMm }
+  // A board that already prints its symbols at the minimum size keeps the ordinary packing
+  // exactly. Every other board goes to the compact solver, which only ever returns a scale
+  // at least as large as the ordinary one (it searches from `normalScale` upwards).
+  if (meetsMinimumSymbolSize(normalScale)) return { scale: normalScale, marginMm }
   // Without a title reserve, keep the ordinary conservative placement.
   if (panelTitle == null) return { scale: normalScale, marginMm }
 
   // Pack against what is painted: each circuit's own trunk, the supply pieces, thin bus
   // lines and every note as its own rectangle. A complicated corner simply retains its
   // ordinary layout (the search below fails and the normal scale is kept).
-  const plainModel = buildEendraadPaintModel(panelLayout, null, ink)
+  const plainModel = buildEendraadPaintModel(panelLayout, null, ink, freeNotes)
   if (!Number.isFinite(plainModel.top) || !Number.isFinite(plainModel.bottom) || plainModel.bottom <= plainModel.top) {
     return { scale: normalScale, marginMm }
   }
   const blocks = getMainBusBlocks(panelLayout)
+  const cutBans = getFreeNoteCutBans(freeNotes)
   const feedWrap = resolveFeedLabelWrap(panelLayout)
   const solveFor = (wrap: FeedLabelWrap | null) => {
-    const model = wrap ? buildEendraadPaintModel(panelLayout, wrap, ink) : plainModel
+    const model = wrap ? buildEendraadPaintModel(panelLayout, wrap, ink, freeNotes) : plainModel
     // The feed label is the leftmost thing on a board whose supply sits at its left edge.
     const saved = wrap && packBounds.x <= wrap.assemblyLeft + 1 ? wrap.savedLeftPx : 0
     const bounds: ExportScene['bounds'] = {
@@ -505,14 +540,14 @@ function choosePackingAtMargin(
   const paramsOf = new Map<typeof plainModel, CompactPackingParams>()
   const solveCompact = (model: typeof plainModel, bounds: ExportScene['bounds']): CompactSolution | null => {
     const slicesAt = (scale: number, paper: ExportPaperSize) => blocks.length
-      ? buildCoreSlices(blocks, bounds, scale, paper, COMPACT_OVERLAP_RESERVE_MM, marginMm)
+      ? buildCoreSlices(blocks, bounds, scale, paper, COMPACT_OVERLAP_RESERVE_MM, marginMm, cutBans)
       : [{ left: bounds.x, right: bounds.x + bounds.width }]
 
     // Preserve A4's physical scale on A3. Maximise symbol size without creating
     // another page solely to use the space beside the info box. Today's count is that of the
     // board with its feed label on one line, however narrow two lines make it.
     const todayPages = (paper: ExportPaperSize) => Math.max(1, blocks.length
-      ? buildCoreSlices(blocks, packBounds, normalScale, paper, 0, marginMm).length
+      ? buildCoreSlices(blocks, packBounds, normalScale, paper, 0, marginMm, cutBans).length
       : 1)
     const maxPages = todayPages('A4')
     // Notes may be placed lower than the highest one drawn today, so only the rest limits the height.
@@ -643,6 +678,7 @@ function resolveBoardPacking(
   panelLayout: BottomUpPanelLayout,
   paperSize: ExportPaperSize,
   panelTitle?: string,
+  allFreeNotes: readonly PaintRect[] = [],
 ) {
   const packed = getPanelPackedPaintBounds(panelLayout)
   const scene = {
@@ -656,8 +692,12 @@ function resolveBoardPacking(
           space: 'scene' as const,
         },
   } as ExportScene
-  const packBounds = getPackBounds(panelLayout, scene.bounds)
-  return { scene, packing: chooseEendraadPacking(panelLayout, packBounds, paperSize, panelTitle) }
+  const board = getBoardPackBounds(panelLayout, scene.bounds, allFreeNotes)
+  return {
+    scene,
+    packing: chooseEendraadPacking(panelLayout, board.packBounds, paperSize, panelTitle, null, board.freeNotes),
+    freeNotes: board.freeNotes,
+  }
 }
 
 /**
@@ -668,8 +708,9 @@ export function getEendraadBoardScale(
   panelLayout: BottomUpPanelLayout,
   paperSize: ExportPaperSize = 'A4',
   panelTitle?: string,
+  freeNotes: readonly PaintRect[] = [],
 ): number {
-  return resolveBoardPacking(panelLayout, paperSize, panelTitle).packing.scale
+  return resolveBoardPacking(panelLayout, paperSize, panelTitle, freeNotes).packing.scale
 }
 
 /**
@@ -680,11 +721,13 @@ export function estimateEendraadPageCount(
   panelLayouts: BottomUpPanelLayout[],
   paperSize: ExportPaperSize = 'A4',
   getPanelTitle?: (panelLayout: BottomUpPanelLayout) => string,
+  getFreeNotes?: (panelLayout: BottomUpPanelLayout) => readonly PaintRect[],
 ): number {
   return panelLayouts.reduce((count, panelLayout) => {
     if (panelLayout.frameRole === 'supply') return count + 1
-    const { scene, packing } = resolveBoardPacking(panelLayout, paperSize, getPanelTitle?.(panelLayout))
-    return count + getSlicingMetrics(panelLayout, scene, packing.scale, paperSize, packing.marginMm).pageCount
+    const freeNotes = getFreeNotes?.(panelLayout) ?? []
+    const { scene, packing } = resolveBoardPacking(panelLayout, paperSize, getPanelTitle?.(panelLayout), freeNotes)
+    return count + getSlicingMetrics(panelLayout, scene, packing.scale, paperSize, packing.marginMm, freeNotes).pageCount
   }, 0)
 }
 
@@ -694,6 +737,8 @@ export async function calculateEendraadSlices(
   scaleOverride?: number,
   paperSize: ExportPaperSize = 'A4',
   panelTitle?: string,
+  /** Text boxes of the project's free one-wire notes; the ones this board draws are kept whole on a page. */
+  allFreeNotes: readonly PaintRect[] = [],
 ): Promise<EendraadSlicingResult> {
   const sceneBounds = scene.bounds
   if (panelLayout.frameRole === 'supply') {
@@ -716,9 +761,10 @@ export async function calculateEendraadSlices(
     }
   }
   const blocks = getMainBusBlocks(panelLayout)
-  const packBounds = getPackBounds(panelLayout, sceneBounds)
+  const { packBounds, freeNotes } = getBoardPackBounds(panelLayout, sceneBounds, allFreeNotes)
+  const cutBans = getFreeNoteCutBans(freeNotes)
   const packing = chooseEendraadPacking(
-    panelLayout, packBounds, paperSize, panelTitle, scene.rootNode ? collectSceneInk(scene.rootNode) : null,
+    panelLayout, packBounds, paperSize, panelTitle, scene.rootNode ? collectSceneInk(scene.rootNode) : null, freeNotes,
   )
   const panelScale = packing.scale
   const schematicTopMm = scaleOverride == null ? packing.schematicTopMm : undefined
@@ -764,7 +810,7 @@ export async function calculateEendraadSlices(
   }
 
   const coreSlices = buildCoreSlices(
-    blocks, sliceBounds, globalScale, paperSize, compactPacked ? COMPACT_OVERLAP_RESERVE_MM : 0, marginMm
+    blocks, sliceBounds, globalScale, paperSize, compactPacked ? COMPACT_OVERLAP_RESERVE_MM : 0, marginMm, cutBans
   )
   const slices: FrameSlice[] = []
   const allCircuitIds = new Set(blocks.flatMap((b) => b.circuitIds))
@@ -799,7 +845,8 @@ export async function calculateEendraadSlices(
     })
   )
   exportLog(
-    `[Export] Eendraad slice result: scale=${globalScale.toFixed(6)} mm/px (use as reference for minimum scale), slices=${slices.length}`
+    `[Export] Eendraad slice result: scale=${globalScale.toFixed(6)} mm/px (use as reference for minimum scale), slices=${slices.length}, ` +
+      `widthsPx=${slices.map((slice) => Math.round(slice.width)).join('/')}`
   )
   return { slices, globalScale, mainBusY, ...(compactPacked && packing.trace ? { packingTrace: packing.trace } : {}) }
 }

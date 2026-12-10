@@ -527,20 +527,36 @@ export function compileElectricalImport(
       continue
     }
     const group = unit.group
-    const groupProtection = compileProtection(group.protection, group.ref)
-    const groupCircuit = compileCircuit(
-      {
-        ref: `${group.ref}-carrier`,
-        code: group.ref,
-        kind: 'other',
-        branches: [],
-        endpoints: [],
-      },
-      group.ref,
-      quantityByEndpointId
-    )
-    groupProtection.circuits = [groupCircuit]
-    panel.protections.push(groupProtection)
+    // Series devices above the group protection form a chain of single-child feeders:
+    // bus -> upstream[0] -> ... -> upstream[n-1] -> group protection -> circuits.
+    const feeders = [
+      ...(group.upstreamProtections ?? []).map((source, index) => ({
+        source,
+        code: `${group.ref}-up${index + 1}`,
+      })),
+      { source: group.protection, code: group.ref },
+    ]
+    let previousCarrier: Circuit | undefined
+    let groupCircuit!: Circuit
+    for (const feeder of feeders) {
+      const feederProtection = compileProtection(feeder.source, feeder.code)
+      const carrier = compileCircuit(
+        {
+          ref: `${feeder.code}-carrier`,
+          code: feeder.code,
+          kind: 'other',
+          branches: [],
+          endpoints: [],
+        },
+        feeder.code,
+        quantityByEndpointId
+      )
+      feederProtection.circuits = [carrier]
+      panel.protections.push(feederProtection)
+      if (previousCarrier) previousCarrier.subCircuitIds = [carrier.id]
+      previousCarrier = carrier
+      groupCircuit = carrier
+    }
 
     const childCircuitIds: string[] = []
     for (const sourceCircuit of [...group.circuits].sort(compareImportCircuits)) {

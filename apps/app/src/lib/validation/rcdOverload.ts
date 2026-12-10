@@ -1,3 +1,4 @@
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { findVirtualPanelOwner, isVirtualPanel } from '@/lib/supplyTaps/virtualPanel'
 import type { AcLinePhase, CircuitPhaseAssignment, EnergyConversionDeviceProps, TrunkDevice } from '@/types/schema'
 import { getProjectElectricalInstallation, getProjectElectricalPanels, selectProjectSupplyAssemblies } from '@/lib/projectV2/electrical'
@@ -240,7 +241,7 @@ export function assessRcdOverload(context: CheckContext): RcdOverloadAssessment[
         const locations = getTrunkRowLocations(circuit)
         const atShared = walk(at, trunk.filter(isSharedTrunkDevice), [{ index: -1, local: 0 }])
         for (const stem of new Set([0, ...[...locations.values()].map((location) => location.stem)])) {
-          const rows = (circuit.branches ?? []).flatMap((branch, index) => locations.get(branch.id)?.stem === stem && !branch.forkFrom ? [{ index, local: locations.get(branch.id)!.index }] : [])
+          const rows = (circuit.branches ?? []).flatMap((branch, index) => locations.get(branch.id)?.stem === stem && isOneWireRootRow(branch) ? [{ index, local: locations.get(branch.id)!.index }] : [])
           walk(atShared, trunk.filter((device) => !isSharedTrunkDevice(device) && getTrunkDeviceStem(device) === stem), rows.length ? rows : [{ index: -1, local: 0 }])
         }
       }

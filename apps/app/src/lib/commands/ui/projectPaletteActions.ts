@@ -15,9 +15,12 @@ import { getElectricalTrunkDevicePaletteActions } from './electricalTrunkDeviceP
 import { getElectricalTopologyPaletteActions } from './electricalTopologyPaletteActions'
 import { projectCommands } from '../project'
 import {
+  getProjectElectricalInstallation,
   getProjectElectricalPanels,
   selectProjectAuxiliaryElectricalEnclosures,
 } from '@/lib/projectV2/electrical'
+import { ONE_WIRE_CAPTION_KINDS } from '@/lib/eendraad/oneWireCaptionMask'
+import { supportsExplicitPhaseSelection } from '@/lib/wires/phaseAssignment'
 import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { collectCircuits, walkPanels } from '@/lib/panel/panelTree'
 import { getPanelGridModulesInProject } from '@/lib/panel/panelGridModules'
@@ -82,6 +85,50 @@ export function getProjectPaletteActions(
   activeFloorId: string | null
 ): ProjectPaletteAction[] {
   const actions: ProjectPaletteAction[] = [...getLibraryPresetPaletteActions(project, selection)]
+  const installation = getProjectElectricalInstallation(project)
+  const captionKinds = ONE_WIRE_CAPTION_KINDS.filter(
+    (kind) =>
+      kind !== 'phase' ||
+      (!!installation && supportsExplicitPhaseSelection(installation.nominalVoltage.system))
+  )
+  if (captionKinds.length) {
+    actions.push({
+      id: 'eendraad.displayCaptions',
+      labelKey: 'commandPalette.oneWireCaptionDisplay',
+      fields: [
+        {
+          name: 'caption',
+          labelKey: 'canvas.eendraadDisplay.caption',
+          value: captionKinds[0]!,
+          options: captionKinds.map((kind) => ({
+            value: kind,
+            labelKey: `canvas.eendraadDisplay.${kind}`,
+          })),
+        },
+        {
+          name: 'visible',
+          labelKey: 'canvas.eendraadDisplay.visibility',
+          value: 'true',
+          options: [
+            { value: 'true', labelKey: 'common.show' },
+            { value: 'false', labelKey: 'common.hide' },
+          ],
+        },
+      ],
+      invocation: (values) => ({
+        id: 'properties.edit',
+        input: {
+          actions: [
+            {
+              kind: 'oneWireCaptionDisplay',
+              caption: values.caption,
+              visible: values.visible === 'true',
+            },
+          ],
+        },
+      }),
+    })
+  }
   const panels = [...walkPanels(getProjectElectricalPanels(project))]
   const transformerPanels = panels.filter((panel) => panel.isMain !== false)
   if (transformerPanels.length) {

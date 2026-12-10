@@ -45,6 +45,7 @@ import {
 import { InstallerProperties } from '@/components/properties/editors/InstallerProperties'
 import { ProjectProperties } from './editors/ProjectProperties'
 import { PanelProperties } from './editors/PanelProperties'
+import { ClampCoilProperties } from './editors/ClampCoilProperties'
 import { ProtectionProperties } from './editors/ProtectionProperties'
 import { SupplyTapModeToggle } from './shared/SupplyTapModeToggle'
 import { CircuitProperties } from './editors/CircuitProperties'
@@ -183,9 +184,15 @@ export default function PropertiesPanel({
     [currentProject, selectedId, selection.type]
   )
   const isDrawingWall = activePlanTool === 'drawWall' || activePlanTool === 'drawWallRect'
+  const clampCoil =
+    (selection.type === 'endpoint' || selection.type === 'trunkDevice') && selection.ids.length === 1
+      ? selection.clampCoil
+      : undefined
   const panelTitle = React.useMemo(
     () =>
-      selection.type === 'junctionPanelTerminal'
+      clampCoil !== undefined
+        ? t('endpoints.energyMeter.clampCoil')
+        : selection.type === 'junctionPanelTerminal'
         ? t('terminalStrip.component', 'Terminal strip')
         : isDrawingWall
           ? t('wallProperties.drawingTitle', 'New wall')
@@ -203,6 +210,7 @@ export default function PropertiesPanel({
               t,
             }),
     [
+      clampCoil,
       selection,
       stairOnlyPointSelection,
       titleEndpoint,
@@ -245,6 +253,8 @@ export default function PropertiesPanel({
         isTemplate={isTemplate}
       />
     )
+  } else if (clampCoil !== undefined) {
+    content = <ClampCoilProperties key={`${selectedId}:${clampCoil}`} meterId={selectedId} coil={clampCoil} />
   } else if (
     selection.ids.length === 1 ||
     isSingleStairPointSelection ||

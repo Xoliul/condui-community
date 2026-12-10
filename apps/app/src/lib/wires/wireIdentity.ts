@@ -1,3 +1,4 @@
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { buildWireBusIndex } from './wireBusIndex'
 import { circuitIdFromWireAnchor, resolveConductorMarks } from './conductorMarks'
 import { isWireLabelVisibleForSegment } from '@/lib/wireLabelVisibility'
@@ -270,7 +271,7 @@ export function stampWireSegmentAnchors(
       const stems = circuitHasRootStems(circuit)
       const stem = segment.riserStem ?? 0
       const targets = (circuit.branches ?? [])
-        .filter((b) => !b.dcBusId && (!stems || (!b.forkFrom && getBranchStem(b) === stem)))
+        .filter((b) => !b.dcBusId && (!stems || (isOneWireRootRow(b) && getBranchStem(b) === stem)))
         .flatMap((b) => {
           const first = [
             ...(b.branchDevices ?? []).map((device) => `trunk-device:${device.id}`),

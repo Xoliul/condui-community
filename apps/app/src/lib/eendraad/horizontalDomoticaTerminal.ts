@@ -1,4 +1,5 @@
 import type { Branch, Circuit, Endpoint, Panel, ProtectionDevice } from '@/types/schema'
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { isChildOfDrawnHorizontalDomotica, isDrawnHorizontalDomotica, isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { getDomoticaOutputLegs } from '@/lib/eendraad/domoticaForkLegs'
 import { initializeBranchesIfNeeded } from '@/lib/layout/endpointChains'
@@ -207,13 +208,13 @@ function locateModule(circuit: CircuitShape, moduleId: string): ModuleSite | nul
   if (branchIndex < 0) return null
   const branch = branches[branchIndex]!
   // Rows are drawn trunk first, then each riser, each in stored order.
-  const roots = branches.filter((candidate) => !candidate.forkFrom)
+  const roots = branches.filter((candidate) => isOneWireRootRow(candidate))
     .map((candidate, index) => ({ candidate, index, stem: getBranchStem(candidate) }))
     .sort((a, b) => a.stem - b.stem || a.index - b.index)
   const own = roots.findIndex((item) => item.candidate === branch)
   const stem = getBranchStem(branch)
-  const rootIndex = branch.forkFrom ? -1 : own
-  const stemRootIndex = branch.forkFrom ? -1 : roots.slice(0, own).filter((item) => item.stem === stem).length
+  const rootIndex = !isOneWireRootRow(branch) ? -1 : own
+  const stemRootIndex = !isOneWireRootRow(branch) ? -1 : roots.slice(0, own).filter((item) => item.stem === stem).length
   return { branches, branch, branchIndex, rootIndex, stem, stemRootIndex, moduleIndex: branch.endpointIds.indexOf(moduleId) }
 }
 

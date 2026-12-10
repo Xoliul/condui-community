@@ -43,12 +43,7 @@ import type {
 import { CERTIFICATION_LISTING_VISIBILITY_KEY } from '@/lib/certificationLabels'
 import { isSymbolLabelVisible } from '@/lib/symbolLabels'
 
-import {
-  POLE_CONFIG_OPTIONS,
-  configFromPoles,
-  polesConfigToDisplay,
-  polesFromConfig,
-} from '@/constants/poleConfig'
+import { EnergyMeterFields } from './EnergyMeterFields'
 import { getVoltagePolesConfig } from '@/lib/protectionDefaults'
 import {
   getProtectionTypeChangePatch,
@@ -305,7 +300,6 @@ export function TrunkDeviceProperties({
   const derivedCircuitKind = circuit
     ? getDerivedCircuitKind(circuit, getProtectionForCircuit(circuit.id))
     : 'other'
-  const em = device.energyMeterProps || {}
   const conv = device.conversionProps || {}
   const inverterSupplyAssembly =
     isSupplyDevice && currentProject
@@ -2004,26 +1998,11 @@ export function TrunkDeviceProperties({
 
       {/* Energy meter pole configuration (skip for energy conversion symbols that may be stored as energy_meter in old data) */}
       {device.type === 'energy_meter' && !isConversionSymbol && (
-        <div>
-          <label className={labelClass}>{t('protections.polesConfig', 'Pole configuration')}</label>
-          <CustomDropdown
-            value={polesConfigToDisplay(em.polesConfig) || configFromPoles(em.poles) || ''}
-            onChange={(nextValue) => {
-              const config = nextValue as PolesConfig | ''
-              handleUpdate({
-                energyMeterProps: {
-                  polesConfig: config || undefined,
-                  poles: config ? polesFromConfig(config) : undefined,
-                },
-              })
-            }}
-            options={[
-              { value: '', label: '-' },
-              ...POLE_CONFIG_OPTIONS.map((opt) => ({ value: opt, label: opt })),
-            ]}
-            className={selectClass}
-          />
-        </div>
+        <EnergyMeterFields
+          meterId={device.id}
+          value={device.energyMeterProps ?? {}}
+          onChange={(patch) => handleUpdate({ energyMeterProps: patch })}
+        />
       )}
 
       {(device.symbol === 'inverter' || device.symbol === 'rectifier') && (

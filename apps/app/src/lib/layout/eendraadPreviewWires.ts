@@ -236,7 +236,12 @@ export function getAddedPreviewWireSegments(
         y: segment.startPoint.y + dy / length * 40,
       } }
     })
-    .flatMap((segment) => subtractDrawnWire(segment, currentSegments, options.translation ?? { x: 0, y: 0 }))
+    .flatMap((segment) => {
+      const isNewBranch = segment.type === 'branch' && connectsPreviewElement(segment)
+      const alreadyDrawn = currentSegments.some((current) => isSamePreviewWireSegment(segment, current))
+      if (isNewBranch && !alreadyDrawn) return [segment]
+      return subtractDrawnWire(segment, currentSegments, options.translation ?? { x: 0, y: 0 })
+    })
 }
 
 /**

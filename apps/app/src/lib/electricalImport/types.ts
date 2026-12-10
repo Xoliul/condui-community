@@ -115,6 +115,12 @@ export const importCircuitSchema = z
 export const importGroupSchema = z
   .object({
     ref: z.string().trim().min(1),
+    /**
+     * Devices in series above the group protection (a main switch or feeder breaker directly above
+     * the RCD), ordered from the panel bus down to the group protection. Optional; absent means
+     * the group protection hangs directly on the bus.
+     */
+    upstreamProtections: z.array(importProtectionSchema).max(4).optional(),
     protection: importProtectionSchema,
     circuits: z.array(importCircuitSchema).min(1).max(250),
   })

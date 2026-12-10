@@ -117,7 +117,10 @@ export function snapTerminalStripPlacementCol(
   if (forceTwelfths) return panelGridUnitsToModules(clampedRaw)
 
   const neighbours = placements.filter(
-    (placement) => placement.row === row && placement.terminalStripRail === terminalStripRail
+    (placement) =>
+      placement.terminalStripRail === terminalStripRail &&
+      // Rail placements are always row 0, whatever DIN row the cursor is over.
+      (terminalStripRail != null || placement.row === row)
   )
   const overlappingEdges: number[] = []
   for (const neighbour of neighbours) {
@@ -404,6 +407,26 @@ export function getPanelGridPlacements(
     terminalStripMemberRefs?: PanelGridModuleRef[]
     width: number
   }> = []
+
+  // Reserve every persisted rail slot first, so a strip auto-placed earlier in
+  // the list can never take a column that a later persisted strip owns.
+  for (const { ref, slot } of modules) {
+    const rail = slot?.terminalStripRail
+    const enabled =
+      rail === 'top'
+        ? config.terminalStripTopRail === true
+        : rail === 'bottom'
+          ? config.terminalStripBottomRail === true
+          : false
+    if (!slot || !rail || !enabled || !isTerminalStripModuleRef(ref, project)) continue
+    const w = widthOf(ref, slot)
+    const col = clampPanelGridStartToField(
+      fieldLayout,
+      clamp(panelModulesToGridUnits(slot.col), 0, colUnits - w),
+      w
+    )
+    mark(rail, 0, col, w)
+  }
 
   for (const { ref, slot, terminalStripMemberRefs } of modules) {
     const w = widthOf(ref, slot)

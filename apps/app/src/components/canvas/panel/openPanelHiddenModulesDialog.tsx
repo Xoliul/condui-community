@@ -16,6 +16,7 @@ export type { PanelHiddenDialogTarget } from '@/lib/panel/panelHiddenModules'
 interface OpenPanelHiddenModulesDialogOptions {
   showPanelName?: boolean
   title?: string
+  initialSelectedModuleRefs?: Array<{ panelId: string; moduleKey: string }>
 }
 
 export function openPanelHiddenModulesDialog(
@@ -36,12 +37,17 @@ export function openPanelHiddenModulesDialog(
       const selection = getPanelModuleSelection(ref)
       selectionByDialogId.set(dialogId, { panelId, moduleKey: item.key })
       const destinationName = isGridPanel ? t('panelCanvas.supplyPanel', 'Grid panel') : panelName
-      const subtitle = [item.typeLabel, options.showPanelName ? destinationName : undefined]
+      const displayLabel = item.displayLabel || item.label
+      const subtitle = [
+        item.typeLabel,
+        item.identifier,
+        options.showPanelName ? destinationName : undefined,
+      ]
         .filter(Boolean)
         .join(' · ')
       return {
         id: dialogId,
-        label: item.label,
+        label: displayLabel,
         subtitle: subtitle || undefined,
         icon: symbol ? (
           <img src={getSymbolIconPath(symbol)} alt="" className="h-7 w-7 object-contain dark:invert" />
@@ -52,10 +58,13 @@ export function openPanelHiddenModulesDialog(
           else useUIStore.getState().clearHover()
         },
         selectAriaLabel: t('hiddenItemsDialog.selectSymbol', 'Select {{symbol}}', {
-          symbol: item.label,
+          symbol: displayLabel,
         }),
       }
     })
+  const initialSelectedIds = options.initialSelectedModuleRefs?.map(
+    ({ panelId, moduleKey }) => `${panelId}\u0000${moduleKey}`
+  )
 
   const { openDialog, closeDialog } = useDialogStore.getState()
   openDialog({
@@ -64,6 +73,7 @@ export function openPanelHiddenModulesDialog(
     content: (
       <HiddenItemsDialog
         items={items}
+        initialSelectedIds={initialSelectedIds}
         description={t(
           'panelCanvas.showHiddenDescription',
           'Select one or more devices to show.'

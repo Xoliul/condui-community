@@ -245,7 +245,7 @@ export function toggleProtectionLabelVisibility(
   }
 }
 
-function getRawProtectionLabelParts(source: ProtectionLike): ProtectionLabelPart[] {
+export function getRawProtectionLabelParts(source: ProtectionLike): ProtectionLabelPart[] {
   const kind = getProtectionElectricalKind(source)
   const curve = displayedProtectionCurve(source)
   const ratingA =

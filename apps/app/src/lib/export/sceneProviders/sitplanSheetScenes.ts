@@ -17,15 +17,20 @@ import { A4_PORTRAIT, PAGE_MARGIN, resolvePageMarginMm } from '../pageSizes'
 import { planGraphicDescriptorBounds } from '../planGraphicSvgInject'
 import { createPreparedExportPage, type PreparedExportPage } from '../preparedExportPage'
 import { getPdfContentHeightMm } from '../pdfPageLayout'
-import { planSitplanSheets, SITPLAN_MIN_SYMBOL_MM, type PlannedSitplanSheet, type SitplanSheetPlan } from '../sitplanSheets/planSitplanSheets'
+import { choosePagePlacement, createFullOccupancyGrid, SITPLAN_COMPACT_CHROME_BELOW_MM, createOccupancyGrid, type OccupancyGrid } from '../sitplanPlacement'
+import { planSitplanSheets, type PlannedSitplanSheet, type SitplanSheetPlan } from '../sitplanSheets/planSitplanSheets'
 import type { PlanInkGrid, PlanRect, PlanSegment } from '../sitplanSheets/sheetTypes'
-import type { ExportScene, SceneBounds } from '../types'
+import type { ExportPageChrome, ExportScene, SceneBounds, SitplanPagePlacement } from '../types'
 import type { SymbolExportDescriptor } from '../symbolSvgInject'
 
 /** The ink raster has at most this many cells on its long side. */
 const MAX_INK_CELLS = 2000
 /** A cell is never smaller than this many metres of plan. */
 const MIN_INK_CELL_M = 0.25
+/** The placement grid has at most this many cells on its long side (about 1 mm of an A4 sheet). */
+const MAX_OCCUPANCY_CELLS = 240
+/** A placement cell is never smaller than this many metres of plan. */
+const MIN_OCCUPANCY_CELL_M = 0.05
 /** Raster samples per cell side; the cell takes the darkest sample. */
 const INK_SAMPLES_PER_CELL = 2
 const MAX_WIRE_SEGMENTS = 20000
@@ -77,24 +82,38 @@ function collectWireSegments(root: Konva.Container): PlanSegment[] {
   return segments
 }
 
+interface InkGridOptions {
+  /** Region to rasterise; defaults to the scene's bounds. */
+  bounds?: PlanRect
+  /** Keep wires, symbol placeholders and labels in the raster (the page's whole drawing). */
+  keepOverlays?: boolean
+  maxCells?: number
+  minCellM?: number
+}
+
 /**
- * Rasterises the building plan (no symbols, wires or labels) into an ink-density grid.
- * Ink is how much a pixel differs from the page: dark on a light page, bright on a dark one.
- * Returns undefined when the raster cannot be produced; the splitter then works without it.
+ * Rasterises the building plan (no symbols, wires or labels, unless `keepOverlays`) into an
+ * ink-density grid. Ink is how much a pixel differs from the page: dark on a light page, bright on
+ * a dark one. Returns undefined when the raster cannot be produced; the splitter then works without it.
  */
-function buildSitplanInkGrid(scene: ExportScene, unitsPerMeter: number): PlanInkGrid | undefined {
+function buildSitplanInkGrid(scene: ExportScene, unitsPerMeter: number, options: InkGridOptions = {}): PlanInkGrid | undefined {
   let stage: Konva.Stage | undefined
   try {
-    const { bounds } = scene
-    const cellSize = Math.max(Math.max(bounds.width, bounds.height) / MAX_INK_CELLS, MIN_INK_CELL_M * unitsPerMeter)
+    const bounds = options.bounds ?? scene.bounds
+    const cellSize = Math.max(
+      Math.max(bounds.width, bounds.height) / (options.maxCells ?? MAX_INK_CELLS),
+      (options.minCellM ?? MIN_INK_CELL_M) * unitsPerMeter
+    )
     const cols = Math.max(1, Math.ceil(bounds.width / cellSize))
     const rows = Math.max(1, Math.ceil(bounds.height / cellSize))
     stage = new Konva.Stage({ container: document.createElement('div'), width: 1, height: 1 })
     const layer = new Konva.Layer()
     stage.add(layer)
     const clone = scene.rootNode.clone({ deep: true }) as Konva.Group
-    for (const name of ['plan-wires-opacity', 'plan-symbols-opacity', 'plan-symbol-labels']) {
-      clone.find(`.${name}`).forEach((node) => node.destroy())
+    if (!options.keepOverlays) {
+      for (const name of ['plan-wires-opacity', 'plan-symbols-opacity', 'plan-symbol-labels']) {
+        clone.find(`.${name}`).forEach((node) => node.destroy())
+      }
     }
     layer.add(clone)
     const canvas = layer.toCanvas({
@@ -130,6 +149,17 @@ function buildSitplanInkGrid(scene: ExportScene, unitsPerMeter: number): PlanInk
   } finally {
     stage?.destroy()
   }
+}
+
+/**
+ * Occupancy of everything the page draws inside `bounds` (walls, wires, labels, symbols and catalog
+ * graphics); a full grid when the drawing cannot be rasterised, so the fit stays conservative.
+ */
+function buildPlacementGrid(scene: ExportScene, bounds: PlanRect, unitsPerMeter: number): OccupancyGrid {
+  const ink = buildSitplanInkGrid(scene, unitsPerMeter, { bounds, keepOverlays: true, maxCells: MAX_OCCUPANCY_CELLS, minCellM: MIN_OCCUPANCY_CELL_M })
+  if (!ink) return createFullOccupancyGrid(bounds)
+  const boxes = [...(scene.symbolExports ?? []).map(symbolBox), ...(scene.planGraphicExports ?? []).map(planGraphicDescriptorBounds)]
+  return createOccupancyGrid(ink, boxes)
 }
 
 /** Overview label of one sheet: the building name sits outside its frame, the lines (panels and pages) inside. */
@@ -218,27 +248,58 @@ export interface FloorSheetPlan {
   sheets: PlannedSitplanSheet[]
   /** Plan units of margin around each detail page. */
   margin: number
-  /** Page margin of the detail pages in mm (15, or 8 when the floor would print below the minimum symbol size). */
+  /** Page margin of the detail pages in mm (15, or 8 when the floor would print below the compact-chrome symbol size). */
   pageMarginMm: number
+  /** Info box size of the detail pages relative to the usual one (1, or the dense scale with the 8 mm margin). */
+  infoBlockScale: number
 }
 
 interface FloorDecision {
   pageMarginMm: number
+  infoBlockScale: number
   plan: FloorSheetPlan | null
+  /** What the floor's single page prints at; set when the plan could be measured. */
+  placement?: SitplanPagePlacement
 }
 
+/** One decision per scene (and page chrome): the raster behind it is made once. */
+const decisionCache = new WeakMap<ExportScene, { chrome: ExportPageChrome | undefined; decision: FloorDecision }>()
+
 /**
- * One decision per floor: the usual margin while its pages meet SITPLAN_MIN_SYMBOL_MM there, the
- * compact margin when the floor would need sheets or prints symbols below the minimum. The
- * larger printable area also feeds the sheet planner, so a floor may avoid splitting.
+ * One decision per floor, from the placement the page will print with (orientation and offset chosen
+ * for the larger plan, fitted around the real title, QR and info box): the usual margin while its
+ * symbols print at SITPLAN_COMPACT_CHROME_BELOW_MM or more there, the compact chrome (8 mm margin and
+ * the slimmer info box) when they do not. The
+ * floor needs sheets only when that same printed symbol size is below the splitter's hard floor.
  */
-function decideFloorLayout(scene: ExportScene, floorId: string): FloorDecision {
+function decideFloorLayout(scene: ExportScene, floorId: string, chrome?: ExportPageChrome): FloorDecision {
+  const cached = decisionCache.get(scene)
+  if (cached && cached.chrome === chrome) return cached.decision
+  const decision = computeFloorLayout(scene, floorId, chrome)
+  decisionCache.set(scene, { chrome, decision })
+  return decision
+}
+
+function computeFloorLayout(scene: ExportScene, floorId: string, chrome?: ExportPageChrome): FloorDecision {
   const usual = resolvePageMarginMm({ meetsMinimum: true })
   try {
     const floor = useProjectStore.getState().getFloorById(floorId)
     const unitsPerMeter = resolveFloorPxPerMeter(floor)
-    if (!unitsPerMeter || !scene.symbolExports?.length) return { pageMarginMm: usual, plan: null }
-    const symbolSizePlanUnits = (resolveSitplanSymbolSizeCm(floor) / 100) * unitsPerMeter
+    if (!unitsPerMeter) return { pageMarginMm: usual, infoBlockScale: 1, plan: null }
+    const hasSymbols = Boolean(scene.symbolExports?.length)
+    const symbolSizePlanUnits = hasSymbols ? (resolveSitplanSymbolSizeCm(floor) / 100) * unitsPerMeter : 0
+    const placement = choosePagePlacement({
+      bounds: scene.bounds,
+      grid: buildPlacementGrid(scene, scene.bounds, unitsPerMeter),
+      symbolSizePlanUnits,
+      minSymbolMm: SITPLAN_COMPACT_CHROME_BELOW_MM,
+      title: scene.metadata?.exportTitle,
+      chrome,
+      scaleRuler: true,
+    })
+    const pageMarginMm = placement.marginMm
+    const infoBlockScale = placement.infoBlockScale
+    if (!hasSymbols) return { pageMarginMm, infoBlockScale, plan: null, placement }
     const inputAt = (marginMm: number) => ({
       bounds: { x: scene.bounds.x, y: scene.bounds.y, width: scene.bounds.width, height: scene.bounds.height },
       symbolBoxes: scene.symbolExports!.map(symbolBox),
@@ -249,36 +310,43 @@ function decideFloorLayout(scene: ExportScene, floorId: string): FloorDecision {
         height: getPdfContentHeightMm('portrait', { hasInfoBlock: true, hasPanelTitle: true, marginMm }),
       },
     })
-    // Cheap decision first; the raster is only worth building for floors that need sheets.
-    const undersizedAt = (marginMm: number) =>
-      planSitplanSheets(inputAt(marginMm)).split ||
-      symbolSizePlanUnits * estimateMmPerUnit(scene.bounds, marginMm) < SITPLAN_MIN_SYMBOL_MM
-    const pageMarginMm = undersizedAt(usual) ? resolvePageMarginMm({ meetsMinimum: false }) : usual
-    const input = inputAt(pageMarginMm)
+    const input = { ...inputAt(pageMarginMm), printedSymbolMm: placement.symbolMm }
     floorInkCache.delete(floorId)
-    if (!planSitplanSheets(input).split) return { pageMarginMm, plan: null }
+    if (!planSitplanSheets(input).split) return { pageMarginMm, infoBlockScale, plan: null, placement }
     const ink = buildSitplanInkGrid(scene, unitsPerMeter)
     const plan: SitplanSheetPlan = planSitplanSheets({ ...input, ink, wires: collectWireSegments(scene.rootNode) })
-    if (!plan.split) return { pageMarginMm, plan: null }
+    if (!plan.split) return { pageMarginMm, infoBlockScale, plan: null, placement }
     if (ink) floorInkCache.set(floorId, ink)
-    return { pageMarginMm, plan: { sheets: plan.sheets, margin: SHEET_BOUNDS_MARGIN_M * unitsPerMeter, pageMarginMm } }
+    return { pageMarginMm, infoBlockScale, plan: { sheets: plan.sheets, margin: SHEET_BOUNDS_MARGIN_M * unitsPerMeter, pageMarginMm, infoBlockScale }, placement }
   } catch (error) {
     logger.warn('[Export] Sheet splitting failed; exporting the plan on one page', error)
-    return { pageMarginMm: usual, plan: null }
+    return { pageMarginMm: usual, infoBlockScale: 1, plan: null }
   }
 }
 
 /** Page margin of a floor's single (unsplit) page; see `decideFloorLayout`. */
-export function resolveFloorPageMarginMm(scene: ExportScene, floorId: string): number {
-  return decideFloorLayout(scene, floorId).pageMarginMm
+export function resolveFloorPageMarginMm(scene: ExportScene, floorId: string, chrome?: ExportPageChrome): number {
+  return decideFloorLayout(scene, floorId, chrome).pageMarginMm
+}
+
+/**
+ * Gives a floor's single page the margin, orientation, scale and offset its decision computed; the
+ * composer draws exactly that.
+ */
+export function applyFloorPagePlacement(scene: ExportScene, floorId: string, chrome?: ExportPageChrome): void {
+  const { pageMarginMm, placement } = decideFloorLayout(scene, floorId, chrome)
+  scene.pageMarginMm = pageMarginMm
+  if (!placement) return
+  scene.sitplanPlacement = placement
+  scene.preferredOrientation = placement.orientation
 }
 
 /**
  * Plans the buildings (sheets) of a floor from its complete scene, or returns null when the floor
  * keeps its single page (or anything about the split fails).
  */
-export function planFloorSheets(scene: ExportScene, floorId: string): FloorSheetPlan | null {
-  return decideFloorLayout(scene, floorId).plan
+export function planFloorSheets(scene: ExportScene, floorId: string, chrome?: ExportPageChrome): FloorSheetPlan | null {
+  return decideFloorLayout(scene, floorId, chrome).plan
 }
 
 /** The overview page: the whole floor with every sheet outlined and labelled (one label line list per sheet). */
@@ -345,8 +413,32 @@ function fitAreaToContent(scene: ExportScene, area: PlanRect, symbols: SymbolExp
   }
 }
 
+/** The orientation, scale and offset of a detail page at the floor's page margin; undefined when the plan cannot be measured. */
+function placeSheetPage(detail: ExportScene, area: PlanRect, title: string, pageMarginMm: number, infoBlockScale: number, chrome?: ExportPageChrome): SitplanPagePlacement | undefined {
+  try {
+    const floorId = detail.metadata?.floorId
+    const floor = floorId ? useProjectStore.getState().getFloorById(floorId) : undefined
+    const unitsPerMeter = resolveFloorPxPerMeter(floor)
+    if (!floor || !unitsPerMeter) return undefined
+    return choosePagePlacement({
+      bounds: area,
+      grid: buildPlacementGrid(detail, area, unitsPerMeter),
+      symbolSizePlanUnits: detail.symbolExports?.length ? (resolveSitplanSymbolSizeCm(floor) / 100) * unitsPerMeter : 0,
+      minSymbolMm: SITPLAN_COMPACT_CHROME_BELOW_MM,
+      marginMm: pageMarginMm,
+      infoBlockScale,
+      title,
+      chrome,
+      scaleRuler: true,
+    })
+  } catch (error) {
+    logger.warn('[Export] Could not place the sheet page; using the usual placement', error)
+    return undefined
+  }
+}
+
 /** One detail page: the part of the scene inside a sheet, titled `title`. Takes ownership of `scene`. */
-export function createSitplanSheetPage(scene: ExportScene, rect: PlanRect, margin: number, title: string, pageMarginMm = PAGE_MARGIN): PreparedExportPage {
+export function createSitplanSheetPage(scene: ExportScene, rect: PlanRect, margin: number, title: string, pageMarginMm = PAGE_MARGIN, chrome?: ExportPageChrome, infoBlockScale = 1): PreparedExportPage {
   const sheetArea: PlanRect = { x: rect.x - margin, y: rect.y - margin, width: rect.width + 2 * margin, height: rect.height + 2 * margin }
   const symbolExports = scene.symbolExports?.filter((desc) => intersects(symbolBox(desc), sheetArea))
   const area = fitAreaToContent(scene, sheetArea, symbolExports, margin)
@@ -359,6 +451,11 @@ export function createSitplanSheetPage(scene: ExportScene, rect: PlanRect, margi
     symbolExports: symbolExports?.length ? symbolExports : undefined,
     planGraphicExports: planGraphicExports?.length ? planGraphicExports : undefined,
     metadata: { ...scene.metadata, exportTitle: title },
+  }
+  const placement = placeSheetPage(detail, area, title, pageMarginMm, infoBlockScale, chrome)
+  if (placement) {
+    detail.sitplanPlacement = placement
+    detail.preferredOrientation = placement.orientation
   }
   return createPreparedExportPage(1, () => detail, () => scene.rootNode.destroy())
 }

@@ -3,6 +3,7 @@ export type { SwitchDeviceProps } from './switchDeviceProps'
 import type { CircuitDcBusSource, CircuitSupplySource, SupplyTapAnchor, VirtualPanelMarker } from './supplySources'
 import type { ProtectionCalculationInputs } from './protectionCalculation'
 import type { EndpointProtectionProps } from './endpointProtection'
+import type { EnergyMeterDeviceProps } from './energyMeter'
 import type { ViewportLayout } from './ui'
 import type { WireSegmentDerivedFields } from './wireSegmentDerived'
 
@@ -315,6 +316,11 @@ export interface Branch {
   endpointIds: string[] // Endpoint IDs in series order along the branch (authoritative)
   /** Cable fan-out at this endpoint's downstream connection, within this circuit. */
   forkFrom?: { afterEndpointId: string }
+  /**
+   * Leg branch of contacts in parallel (OR) with a contiguous run of contacts in another branch of this circuit.
+   * A leg is never a root row and has no `forkFrom`, `stem`, `dcBusId` or `branchDevices`. See `lib/eendraad/parallelSwitching.ts`.
+   */
+  parallelTo?: { firstEndpointId: string; lastEndpointId: string }
   /** Root branches only: cable run leaving the protection (omitted/0 trunk, 1..k manual risers); legs follow their root. */
   stem?: number
   /** An explicitly created empty branch must survive normalization and reopen. */
@@ -529,13 +535,7 @@ export interface MotionDetectorDeviceProps {
   type?: MotionDetectorType
 }
 
-/** Device-specific props when symbol is 'energy_meter' */
-export interface EnergyMeterDeviceProps {
-  /** Human-readable pole configuration (same as protection devices) */
-  polesConfig?: PolesConfig
-  /** Numeric pole count (derived from polesConfig for backward compat) */
-  poles?: number
-}
+export type { EnergyMeterDeviceProps }
 
 /**
  * A device that sits on the vertical trunk of a circuit (between MCB and branches)
@@ -1565,6 +1565,8 @@ export interface EarthingPlacement {
 export type InstallationProfile = 'household' | 'non_household'
 
 export interface Installation {
+  /** Captions hidden on every circuit wire of the one-wire; display only, absent shows all. */
+  oneWireHiddenCaptions?: Array<'cableSpec' | 'fireClass' | 'cableLength' | 'phase'>
   /** Installation use category. Missing values are interpreted as household for backward compatibility. */
   installationProfile?: InstallationProfile
   /** Rated connection current per phase in amperes. Missing means unspecified, not 40 A. */
@@ -1664,9 +1666,7 @@ export interface Installation {
    * without sub-circuits keep the letter visible.
    */
   eendraadAutoNamingHideFeederLetters?: boolean
-  /**
-   * @deprecated Use {@link eendraadAutoNamingHideFeederLetters}. Kept for migration only.
-   */
+  /** @deprecated Use {@link eendraadAutoNamingHideFeederLetters}. Kept for migration only. */
   eendraadAutoNamingSkipParentCircuits?: boolean
   /**
    * How automatic labels are formatted (circuits, branches, domotica outputs, panel numbers).

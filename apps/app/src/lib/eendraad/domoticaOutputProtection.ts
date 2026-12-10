@@ -11,6 +11,7 @@ import type { EndpointProtectionProps } from '@/types/endpointProtection'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 import { getDefaultTrunkDeviceProtectionProps, getVoltagePolesConfig } from '@/lib/protectionDefaults'
 import { PROTECTION_SYMBOL_ID_TO_TYPE } from '@/lib/protectionKind'
+import { isClampMeter } from '@/lib/eendraad/clampMeter'
 import { resolveDomoticaConversionDropTarget } from '@/lib/eendraad/domoticaOutputOrdering'
 import type { ProjectWithOptionalV2Electrical } from '@/lib/projectV2/electrical'
 
@@ -150,7 +151,7 @@ export function resolveDomoticaOutputProtectionTarget(circuit: Circuit, target: 
   const chain = getDomoticaOutputChain(circuit, ref.parentEndpointId, ref.outputIndex)
   const anchorIndex = chain.findIndex((entry) => entry.id === anchor.id)
   if (anchorIndex < 0) return target
-  const firstLoad = chain.findIndex((entry) => !PASS_THROUGH_SYMBOL_IDS.has(entry.symbol ?? ''))
+  const firstLoad = chain.findIndex((entry) => !PASS_THROUGH_SYMBOL_IDS.has(entry.symbol ?? '') || isClampMeter(entry))
   const wanted = target.domoticaChildDropIntent === 'insertAfter' ? anchorIndex + 1 : anchorIndex
   const position = firstLoad >= 0 ? Math.min(wanted, firstLoad) : wanted
   const branchIds = circuit.branches?.find((branch) => branch.endpointIds.includes(anchor.id))?.endpointIds

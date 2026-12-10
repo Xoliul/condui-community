@@ -14,6 +14,7 @@ import {
   canRemoveProjectDocument,
   getCategoryAfterLinking,
   getProjectDocumentSizeBytes,
+  projectDocumentCategoryLabelKey,
   isProjectDocumentLinkedTo,
   PROJECT_DOCUMENT_CATEGORIES,
   addProjectDocumentLinks,
@@ -217,8 +218,9 @@ function StoredDocumentProperties({ documentId }: { documentId: string }) {
             ariaLabel={t('projectDocuments.category')}
             options={PROJECT_DOCUMENT_CATEGORIES.map((category) => ({
               value: category,
-              label: t(`projectDocuments.categories.${category}`),
+              label: t(`projectDocuments.categories.${projectDocumentCategoryLabelKey(category)}`),
             }))}
+            disabled={document.kind === 'sourceFile'}
             onChange={(value) =>
               updateProjectDocument(document.id, { category: value as ProjectDocumentCategory })
             }

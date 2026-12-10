@@ -11,6 +11,13 @@ import { runProjectCommand } from '@/stores/liveProjectCommandSession'
 import i18n from '@/i18n'
 import { restoreHiddenSituationPlanPlacementsToActiveView } from '@/lib/plan/restoreHiddenSituationPlanPlacements'
 import { hasCustomPlacement } from '@/lib/plan/customPlacement'
+import {
+  collectPanelHiddenModuleEntries,
+  getGlobalPanelHiddenDialogTargets,
+} from '@/lib/panel/panelHiddenModules'
+import { panelGridModuleRefKey } from '@/lib/panel/panelGridLayout'
+import { openPanelHiddenModulesDialog } from '@/components/canvas/panel/openPanelHiddenModulesDialog'
+import type { Selection } from '@/types/ui'
 
 const REPAIRABLE_SITPLAN_SYMBOLS = new Set([
   'junction_box',
@@ -174,10 +181,41 @@ function revealHiddenSelectedPlacement(): boolean {
   return true
 }
 
+/** When the selected panel module is hidden, opens Show hidden with that module selected. */
+function revealHiddenSelectedPanelModule(selection: Selection): boolean {
+  if (selection.type !== 'endpoint' || selection.ids.length === 0) return false
+  const store = useProjectStore.getState()
+  const project = store.currentProject
+  if (!project) return false
+
+  const selectedEndpointIds = new Set(selection.ids)
+  const hiddenModules = collectPanelHiddenModuleEntries(
+    project,
+    getGlobalPanelHiddenDialogTargets(project),
+    store.getPanelHiddenModuleRefs
+  ).filter(
+    (entry) => entry.ref.kind === 'domotica' && selectedEndpointIds.has(entry.ref.endpointId)
+  )
+  if (hiddenModules.length === 0) return false
+
+  const targets = new Map(
+    hiddenModules.map(({ panelId, panelName }) => [panelId, { panelId, panelName }])
+  )
+  openPanelHiddenModulesDialog([...targets.values()], i18n.t, {
+    title: i18n.t('contextMenu.showHidden', { defaultValue: 'Show hidden…' }),
+    showPanelName: true,
+    initialSelectedModuleRefs: hiddenModules.map(({ panelId, ref }) => ({
+      panelId,
+      moduleKey: panelGridModuleRefKey(ref),
+    })),
+  })
+  return true
+}
+
 /**
  * Fits the canvas of the given panel; without a pointer panel (touch, the palette with
- * the pointer elsewhere, several panels), fits them all. On the situation plan a hidden selected placement is offered for
- * showing again instead.
+ * the pointer elsewhere, several panels), fits them all. Hidden selections on the plan or
+ * panel canvas open their corresponding Show hidden chooser instead.
  */
 export function fitView({
   viewport,
@@ -199,6 +237,11 @@ export function fitView({
         ? layout.panels[0]
         : null
   if (targetPanel?.canvas === 'plan' && canEditProject && revealHiddenSelectedPlacement()) return
+  if (targetPanel?.canvas === 'panel' && canEditProject) {
+    const selectionIndex = panelIndex ?? pointerPanelIndex ?? 0
+    const selection = viewport?.getPanelUI(selectionIndex)?.getState().selection ?? ui.getState().selection
+    if (revealHiddenSelectedPanelModule(selection)) return
+  }
   const canvasesToFit =
     targetPanel && (layout.panels.length === 1 || pointerPanelIndex != null)
       ? [targetPanel.canvas]

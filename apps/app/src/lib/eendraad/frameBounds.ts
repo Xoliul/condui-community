@@ -71,7 +71,8 @@ function supplyDeviceLabelPosition(
   return device.symbolLabelDisplay?.position ?? 'bottom'
 }
 
-function protectionLikeLabelExtents(
+/** Painted extents of a protection's (or protection-like device's) one-wire text around its symbol centre. */
+export function protectionLikeLabelExtents(
   device: ProtectionDevice | TrunkDevice | undefined,
   x: number,
   y: number,

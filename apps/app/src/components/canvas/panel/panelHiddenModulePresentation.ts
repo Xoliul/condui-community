@@ -13,8 +13,10 @@ import { panelGridModuleRefKey } from '@/lib/panel/panelGridLayout'
 export interface PanelHiddenModulePresentation {
   key: string
   label: string
+  displayLabel?: string
   symbolId?: string
   typeLabel?: string
+  identifier?: string
 }
 
 export function getPanelModuleSelection(ref: PanelGridModuleRef): Selection {
@@ -106,10 +108,24 @@ export function getPanelHiddenModulePresentation(
     localizedSymbolName(symbolId, t) ||
     endpoint?.label?.trim() ||
     t('hiddenItemsDialog.domoticaFallback', 'Domotica module')
+  const circuitCode = circuit?.code?.trim()
+  const branchLabel = circuit?.branches
+    ?.find((branch) => branch.endpointIds.includes(ref.endpointId))
+    ?.label.trim()
+  const endpointLabel = endpoint?.label?.trim()
+  const customLabel =
+    endpointLabel && endpointLabel !== branchLabel && endpointLabel !== circuitCode
+      ? endpointLabel
+      : undefined
+  const identifier = [circuitCode, customLabel ? branchLabel : undefined]
+    .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index)
+    .join(' · ')
   return {
     key,
     label: withCircuit(deviceName, circuit?.code, t),
+    displayLabel: customLabel || branchLabel || deviceName,
     symbolId,
     typeLabel: deviceName,
+    identifier: identifier || undefined,
   }
 }

@@ -2,7 +2,7 @@ import type { ControlSystem, Panel } from '@/types/schema'
 import { findPanelContainingCircuit } from '@/lib/eendraad/projectElectricalDomain'
 import { getElectricalLookupIndex } from '@/lib/projectV2/electricalLookupIndex'
 import { addressKey } from './controlAddress'
-import { getControlButtonCount } from './buttonAddressing'
+import { controlConnectionId, getControlButtonAddress, getControlButtonCount } from './buttonAddressing'
 import { getOutputChannelOptions } from './controlDevicePicker'
 import {
   buildControlDeviceIndex,
@@ -108,7 +108,27 @@ export function buildAddressTable(panels: Panel[], filter: AddressTableFilter = 
     if (device.kind === 'relay' && (filter.hideRelays || device.connections.length === 0)) continue
     const deviceId = device.endpoint.id
     const panel = findOwningPanel(panels, device.circuit.id)
-    const rows = device.connections
+    const expandedButtons = new Set<string>()
+    const tableConnections = device.connections.flatMap((entry) => {
+      const count = entry.direction === 'input' ? getControlButtonCount(entry.endpoint) : 1
+      // Keep malformed imported multipliers bounded while showing every physical button
+      // for normal pushbuttons, including buttons that do not have an address yet.
+      if (count <= 1 || count > 1000) return [entry]
+      if (expandedButtons.has(entry.endpoint.id)) return []
+      expandedButtons.add(entry.endpoint.id)
+      const addressing = entry.source === 'linked' ? entry.endpoint.controlLink : entry.endpoint.domoticaChildProps
+      return Array.from({ length: count }, (_, buttonIndex) => {
+        const address = getControlButtonAddress(addressing, buttonIndex)
+        return {
+          ...entry,
+          buttonIndex,
+          connectionId: controlConnectionId(entry.endpoint.id, buttonIndex),
+          channel: address.channel,
+          groups: address.groups,
+        }
+      })
+    })
+    const rows = tableConnections
       .map(
         (entry): AddressTableRow => ({
           endpointId: entry.endpoint.id,

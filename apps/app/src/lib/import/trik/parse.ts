@@ -20,6 +20,7 @@ import type {
   TrikVectorLine,
   TrikVectorRect,
 } from '@/lib/import/trik/shared'
+import { findTrikSupplySpineStart, nextTrikSupplySpineElement } from '@/lib/import/trik/supplySpine'
 import {
   parseJaNeeBoolean,
   parseNumber,
@@ -464,7 +465,7 @@ function buildTrikCircuitFromBreaker(
   }
   // A clamp ahead of the first Leiding is the first device on the shared trunk.
   const seedTrunkDevices = () => {
-    if (trunkClamp) trunkDevices.push({ id: trunkClamp.id, kind: 'terminal_strip' })
+    if (trunkClamp) trunkDevices.push({ id: trunkClamp.id, kind: 'terminal_strip', ...(trunkClamp.terminalNumber ? { terminalNumber: trunkClamp.terminalNumber } : {}) })
   }
 
   if (walkRoot) {
@@ -936,12 +937,9 @@ function findIncomingFeederAboveBoard(board: Element): TrikCircuit | undefined {
 
 /** True when `element` is one of the supply devices that collectSupplyInfo already imports. */
 function isOnTrikSupplySpine(element: Element): boolean {
-  let cursor: Element | null =
-    element.ownerDocument.querySelector('RootNodes > StartNode > Children > Leiding')
+  let cursor: Element | null = findTrikSupplySpineStart(element.ownerDocument).start
   while (cursor) {
-    const next: Element | undefined = Array.from(cursor.querySelector(':scope > Children')?.children ?? []).find(
-      (child) => isTrikProtectionElement(child) || child.tagName === 'Teller' || child.tagName === 'Verdeelbord',
-    )
+    const next: Element | undefined = nextTrikSupplySpineElement(cursor)?.element
     if (!next || next.tagName === 'Verdeelbord') return false
     if (next === element) return true
     cursor = next
@@ -1246,30 +1244,27 @@ export function mergePlanNodeMaps(byFloor: TrikPlanNodesByFloor): Map<string, Tr
   return merged
 }
 
+type TrikSupplyDeviceFields = {
+  label?: string
+  protectionType?: ProtectionDevice['type']
+  ratingA?: number
+  sensitivityMa?: number
+  residualCurrentType?: ResidualCurrentType
+  polesConfig?: ProtectionDevice['polesConfig']
+  poles?: number
+  curve?: 'B' | 'C' | 'D'
+  breakingCapacityKa?: number
+}
+
 export type TrikSupplyInfo = {
-  trunkDevices: Array<{
-    kind: 'protection' | 'energy_meter'
-    label?: string
-    protectionType?: ProtectionDevice['type']
-    ratingA?: number
-    sensitivityMa?: number
-    residualCurrentType?: ResidualCurrentType
-    polesConfig?: ProtectionDevice['polesConfig']
-    poles?: number
-    curve?: 'B' | 'C' | 'D'
-    breakingCapacityKa?: number
-  }>
-  protections: Array<{
-    label?: string
-    protectionType?: ProtectionDevice['type']
-    ratingA?: number
-    sensitivityMa?: number
-    residualCurrentType?: ResidualCurrentType
-    polesConfig?: ProtectionDevice['polesConfig']
-    poles?: number
-    curve?: 'B' | 'C' | 'D'
-    breakingCapacityKa?: number
-  }>
+  trunkDevices: Array<TrikSupplyDeviceFields & { kind: 'protection' | 'energy_meter' }>
+  protections: TrikSupplyDeviceFields[]
+} & TrikSupplyCableFields & {
+  /** Cables between two consecutive supply devices; `fromDeviceIndex` is the upstream device in `trunkDevices`. */
+  deviceCables: Array<TrikSupplyCableFields & { fromDeviceIndex: number }>
+}
+
+type TrikSupplyCableFields = {
   cableKind?: string
   cableSectionMm2?: number
   cableConductors?: number
@@ -1277,16 +1272,30 @@ export type TrikSupplyInfo = {
   cableNotes?: string
 }
 
+function readSupplyCable(leiding: Element | null | undefined): TrikSupplyCableFields {
+  return {
+    cableKind: leiding?.getAttribute('GeleiderType') ?? undefined,
+    cableSectionMm2: parseNumber(leiding?.getAttribute('GeleiderDoorsnede')),
+    cableConductors: parseNumber(leiding?.getAttribute('AantalGeleiders')),
+    cableHasPe: parseBooleanJaNee(leiding?.getAttribute('Beschermingsgeleider')),
+    cableNotes: leiding?.getAttribute('NaamKring') ?? undefined,
+  }
+}
+
 export function collectSupplyInfo(doc: Document): TrikSupplyInfo {
-  const supplyLeiding = doc.querySelector('RootNodes > StartNode > Children > Leiding')
+  const { start: spineStart, cable: supplyLeiding } = findTrikSupplySpineStart(doc)
   const trunkDevices: TrikSupplyInfo['trunkDevices'] = []
   const protections: TrikSupplyInfo['protections'] = []
-  if (supplyLeiding) {
-    let cursor: Element | null = supplyLeiding
+  const deviceCables: TrikSupplyInfo['deviceCables'] = []
+  if (spineStart) {
+    let cursor: Element | null = spineStart
     while (cursor) {
-      const nextChild: Element | undefined = Array.from(cursor.querySelector(':scope > Children')?.children ?? [])
-        .find((child): child is Element => isTrikProtectionElement(child) || child.tagName === 'Teller' || child.tagName === 'Verdeelbord')
+      const step = nextTrikSupplySpineElement(cursor)
+      const nextChild: Element | undefined = step?.element
       if (!nextChild || nextChild.tagName === 'Verdeelbord') break
+      if (step?.cable && trunkDevices.length > 0) {
+        deviceCables.push({ fromDeviceIndex: trunkDevices.length - 1, ...readSupplyCable(step.cable) })
+      }
       if (isTrikProtectionElement(nextChild)) {
         const nextProtection: Element = nextChild
         const curveRaw = nextProtection.getAttribute('Uitschakelcurve')
@@ -1333,11 +1342,8 @@ export function collectSupplyInfo(doc: Document): TrikSupplyInfo {
   return {
     trunkDevices,
     protections,
-    cableKind: supplyLeiding?.getAttribute('GeleiderType') ?? undefined,
-    cableSectionMm2: parseNumber(supplyLeiding?.getAttribute('GeleiderDoorsnede')),
-    cableConductors: parseNumber(supplyLeiding?.getAttribute('AantalGeleiders')),
-    cableHasPe: parseBooleanJaNee(supplyLeiding?.getAttribute('Beschermingsgeleider')),
-    cableNotes: supplyLeiding?.getAttribute('NaamKring') ?? undefined,
+    deviceCables,
+    ...readSupplyCable(supplyLeiding),
   }
 }
 
@@ -1382,8 +1388,6 @@ export function collectGroundInfo(doc: Document): TrikGroundInfo {
     earthLabel: earth?.getAttribute('NaamKring') ?? undefined,
   }
 }
-
-
 
 export function parseFigures(scope: Element): TrikFigure[] {
   const out: TrikFigure[] = []

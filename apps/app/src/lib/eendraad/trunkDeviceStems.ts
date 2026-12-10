@@ -9,6 +9,7 @@
  * On a circuit without root stems this is exactly the classic reading (p = number of root rows below the device),
  * so consumers keep their old arithmetic there and only switch to these helpers when `circuitHasRootStems`.
  */
+import { getBranchParentEndpointId, isOneWireRootRow } from './parallelSwitching'
 import type { Branch, Circuit, TrunkDevice } from '@/types/schema'
 import { circuitHasRootStems } from '@/lib/wires/riserStems'
 
@@ -45,7 +46,7 @@ export function hasRiserCircuitMidTrunkDevice(circuit: Pick<Circuit, 'branches' 
   return circuitHasRootStems(circuit) && !!circuit.trunkDevices?.some((device) => !isConverterOutputDevice(device) && isTrunkDeviceBeyondSharedPart(device))
 }
 
-const isRoot = (branch: Branch): boolean => !branch.forkFrom && !branch.dcBusId
+const isRoot = (branch: Branch): boolean => isOneWireRootRow(branch) && !branch.dcBusId
 
 /** Root rows of one stem in stored order (legs and DC rails excluded): the rows `trunkPosition` counts. */
 export function getStemRootBranches(circuit: Rows, stem: number): Branch[] {
@@ -76,14 +77,15 @@ export function getTrunkRowLocations(circuit: Rows): Map<string, TrunkRowLocatio
   }
   const owner = new Map(branches.flatMap((branch) => branch.endpointIds.map((id) => [id, branch] as const)))
   for (const branch of branches) {
-    if (result.has(branch.id) || !branch.forkFrom) continue
+    if (result.has(branch.id) || isOneWireRootRow(branch)) continue
     const seen = new Set<string>()
     let cursor: Branch | undefined = branch
-    while (cursor?.forkFrom && !seen.has(cursor.id)) {
+    while (cursor && !isOneWireRootRow(cursor) && !seen.has(cursor.id)) {
       seen.add(cursor.id)
-      cursor = owner.get(cursor.forkFrom.afterEndpointId)
+      const parent = getBranchParentEndpointId(cursor)
+      cursor = parent ? owner.get(parent) : undefined
     }
-    const location = cursor && !cursor.forkFrom ? result.get(cursor.id) : undefined
+    const location = cursor && isOneWireRootRow(cursor) ? result.get(cursor.id) : undefined
     if (location) result.set(branch.id, location)
   }
   return result
@@ -134,8 +136,8 @@ export function clampTrunkPositionToStem(circuit: Rows, stem: number, position: 
 }
 
 /** Layout rows of one stem: root rows (no legs) whose stem matches; `stemOf` reads it from a layout row. */
-export function filterStemLayoutRoots<T extends { forkFrom?: unknown }>(rows: readonly T[], stem: number, stemOf: (row: T) => number): T[] {
-  return rows.filter((row) => !row.forkFrom && stemOf(row) === stem)
+export function filterStemLayoutRoots<T extends { forkFrom?: unknown; parallelTo?: unknown }>(rows: readonly T[], stem: number, stemOf: (row: T) => number): T[] {
+  return rows.filter((row) => !row.forkFrom && !row.parallelTo && stemOf(row) === stem)
 }
 
 /** Root rows of the stems below `stem`: the offset of a stem in the single-stack numbering of drop slots. */

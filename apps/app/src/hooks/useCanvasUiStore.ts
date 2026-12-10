@@ -144,6 +144,27 @@ export function useIsTypeAndIdSelected(
   )
 }
 
+/** Whether a clamp meter's coil is selected: the meter is, and no other coil of it was picked. */
+export function useIsClampCoilSelected(
+  type: 'endpoint' | 'trunkDevice',
+  meterId: string,
+  coil: number,
+): boolean {
+  return useStoreWithEqualityFn(
+    useUIStore,
+    (s) =>
+      s.selection.type === type &&
+      s.selection.ids.includes(meterId) &&
+      (s.selection.clampCoil === undefined || s.selection.clampCoil === coil),
+    selectionBoolEqual,
+  )
+}
+
+/** The coil picked on a selected clamp meter, or undefined when none was. */
+export function useSelectedClampCoil(meterId: string): number | undefined {
+  return useUIStore((s) => (s.selection.ids.includes(meterId) ? s.selection.clampCoil : undefined))
+}
+
 export function useIsWireSelected(wireId: string): boolean {
   return useStoreWithEqualityFn(
     useUIStore,
@@ -155,7 +176,8 @@ export function useIsWireSelected(wireId: string): boolean {
 export function useEndpointSelected(endpoint: Endpoint): boolean {
   return useStoreWithEqualityFn(
     useUIStore,
-    (s) => endpointSelectionMatches(s.selection, endpoint),
+    // A picked clamp coil selects its meter in the store, but only the coil is drawn selected.
+    (s) => s.selection.clampCoil === undefined && endpointSelectionMatches(s.selection, endpoint),
     selectionBoolEqual,
   )
 }
@@ -163,7 +185,7 @@ export function useEndpointSelected(endpoint: Endpoint): boolean {
 export function useTrunkDeviceSelected(device: TrunkDevice): boolean {
   return useStoreWithEqualityFn(
     useUIStore,
-    (s) => trunkDeviceSelectionMatches(s.selection, device),
+    (s) => s.selection.clampCoil === undefined && trunkDeviceSelectionMatches(s.selection, device),
     selectionBoolEqual,
   )
 }

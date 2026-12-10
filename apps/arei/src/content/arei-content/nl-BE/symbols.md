@@ -1,7 +1,7 @@
 ---
 title: Symbolen voor eendraadschema en situatieplan
 description: Elektrische symbolen voor je eendraadschema en situatieplan met korte uitleg per symbool, van stopcontact en wisselschakelaar tot differentieel en aardingsonderbreker.
-updated: 2026-11-04
+updated: 2026-12-08
 ---
 
 Hieronder staan de elektrische symbolen die je op een eendraadschema en situatieplan tegenkomt, met een korte uitleg per symbool. De meeste komen overeen met tabel 2.23 van AREI Boek 1 (hoofdstuk 2.13), een niet-limitatieve lijst. Voor onderdelen die daar ontbreken, zoals een thuisbatterij of een overspanningsbeveiliging, gebruikt {{brand}} een eigen symbool.
@@ -235,7 +235,7 @@ Een domotica-sturing teken je als rechthoek in twee delen: onderaan het basissym
 Meters die het verbruik of de productie registreren.
 
 ### [energy_meter]
-Een kWh-teller, voor de meter van de netbeheerder of een tussenmeter, bijvoorbeeld voor een laadpaal.
+Een kWh-teller, voor de meter van de netbeheerder of een tussenmeter, bijvoorbeeld voor een laadpaal. Een meter met stroomklem (CT) staat niet in de stroomweg, maar meet via een klem rond een kabel, bijvoorbeeld rond de voeding om een laadpaal te laten terugregelen. Teken de klem rond de kabel die gemeten wordt, met een dunne lijn naar de meter.
 
 ## [energyConversion] Bronnen en omvorming
 Zonnepanelen, batterijen en toestellen die spanning of stroomsoort omzetten. De kenmerken van een bron vermeld je op het eendraadschema of in het dossier.

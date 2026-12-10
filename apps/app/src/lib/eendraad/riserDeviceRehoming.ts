@@ -3,13 +3,14 @@
  * that only feeds rows moving to a new riser moves with them, a device that feeds staying rows stays, and a join
  * is refused when it would change which devices feed a row.
  */
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import type { Branch, Circuit, TrunkDevice } from '@/types/schema'
 import { isRiserConverterDevice } from './oneWireRiserDevices'
 import { getTrunkDevicePosition, getTrunkDeviceStem, getTrunkDevicesFeedingBranch, isSharedTrunkDevice } from './trunkDeviceStems'
 
 export interface RehomeFailure { ok: false; code: string; message: string }
 
-const isRoot = (branch: Branch): boolean => !branch.forkFrom && !branch.dcBusId
+const isRoot = (branch: Branch): boolean => isOneWireRootRow(branch) && !branch.dcBusId
 
 /**
  * `branches` are the circuit's branches before the rows in `moved` take stem `next`. Devices fed only by moved rows

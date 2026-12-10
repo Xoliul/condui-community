@@ -189,7 +189,8 @@
     "cloudSyncPendingMessage": "Ihre Änderungen sind auf diesem Gerät gespeichert. Die Cloud-Synchronisierung wird weiter versucht.",
     "cloudSyncConflictTitle": "Nicht synchronisiert: Version wählen",
     "browserStorageFullTitle": "Festplatte voll",
-    "browserStorageFullMessage": "Die Festplatte dieses Computers ist voll. Ihre Änderungen werden nur in der Cloud gespeichert."
+    "browserStorageFullMessage": "Die Festplatte dieses Computers ist voll. Ihre Änderungen werden nur in der Cloud gespeichert.",
+    "browserStorageFullLocalMessage": "Die Festplatte dieses Computers ist voll, daher wird dieses lokale Projekt nicht mehr gespeichert. Schaffen Sie Platz oder exportieren Sie Ihr Projekt und bewahren Sie es anderswo auf."
   },
   "diagnostics": {
     "anonymousProjectName": "Diagnoseprojekt ({{idShort}})",
@@ -315,6 +316,7 @@
       "pdf": "PDF",
       "labels": "Etiketten",
       "dxf": "DXF",
+      "trik": "TRiK-Datei",
       "project": "Projektdatei"
     }
   },
@@ -433,6 +435,7 @@
     "placeExistingOnPlan": "Auf Plan platzieren",
     "hideAllPanelModules": "Alle Schaltschrankmodule ausblenden",
     "showAllPanelModules": "Alle Schaltschrankmodule anzeigen",
+    "oneWireCaptionDisplay": "Einliniendiagramm-Beschriftungen einstellen",
     "showAuxiliaryEnclosures": "Zusatzgehäuse auf Plan anzeigen",
     "hideAuxiliaryEnclosures": "Zusatzgehäuse auf Plan ausblenden",
     "importPlanBackground": "Planhintergrund importieren",
@@ -753,6 +756,7 @@
     "workflow": {
       "title": "Methode",
       "placePlanSymbolsManually": "Platzieren Sie selbst Symbole auf dem Plan",
+      "printPinOnQrLabels": "PIN auf QR-Etiketten drucken",
       "defaultLayout": "Standardlayout"
     },
     "navigation": {
@@ -918,6 +922,8 @@
       "closedDelimiters": "Fehlende schließende Haken am Ende hinzugefügt."
     },
     "openExampleProject": "Beispielprojekt öffnen",
+    "openDemo": "Demo öffnen",
+    "chooseDemo": "Demo auswählen",
     "exampleTitle": "Probieren Sie ein Beispielprojekt aus",
     "exampleDescription": "Sehen Sie, wie ein fertiges Projekt aussieht.",
     "examples": {
@@ -1337,7 +1343,23 @@
       "type_generic": "Allgemein"
     },
     "energyMeter": {
-      "poles": "Polen"
+      "poles": "Polen",
+      "connection": "Messung",
+      "connection_direct": "Direkt",
+      "connection_clamp": "Klappwandler",
+      "clampEndOnly": "Nur am Ende eines Stromkreises oder Abzweigs",
+      "clampCable": "Leitungstyp des Wandlers",
+      "clampCableShow": "Kabel im Plan anzeigen",
+      "clampDetach": "Klappwandler lösen",
+      "clampMoved": "Klappwandler verschieben",
+      "clampCoils": "Anzahl Klappwandler",
+      "clampRemove": "Klappwandler entfernen",
+      "clampConductor": "Leiter",
+      "clampCoil": "Stromwandler",
+      "clampLeads": "Wandlerleitungen anzeigen",
+      "clampLeadsShow": "Leitungen im Plan anzeigen",
+      "clampLeadSupply": "Einspeisung",
+      "clampDetachAll": "Alle Wandler lösen"
     },
     "trunkDevice": {
       "title": "Gerät am Stamm",
@@ -1681,6 +1703,21 @@
       "title": "Netzteil",
       "supplyLabel": "Netzteil",
       "mainPanelLabel": "Kopfteil"
+    },
+    "eendraadDisplay": {
+      "title": "Anzeige",
+      "caption": "Beschriftung",
+      "visibility": "Sichtbarkeit",
+      "phase": "Phasen",
+      "cableSpec": "Kabeldaten",
+      "fireClass": "Brandklasse",
+      "cableLength": "Kabellänge",
+      "apply": "Bei allen Stromkreisen anzeigen",
+      "applied_one": "{{count}} Stromkreis geändert",
+      "applied_few": "{{count}} Stromkreise geändert",
+      "applied_many": "{{count}} Stromkreise geändert",
+      "applied_other": "{{count}} Stromkreise geändert",
+      "undo": "Rückgängig"
     },
     "eendraadNaming": {
       "menuTitle": "Bezeichnung",
@@ -3239,6 +3276,20 @@
     },
     "limited": {
       "notice": "Dieses PDF erhält ein Wasserzeichen und eine niedrige Auflösung."
+    },
+    "trik": {
+      "noticeTitle": "Nach TRiK exportieren",
+      "notice": "Dokumente und Verbindungen zwischen Verteilern werden nicht übernommen. Geräte, die TRiK nicht kennt, werden weggelassen und anschließend aufgelistet.",
+      "layout": "Verteiler",
+      "layoutFiles": "Eine Datei pro Verteiler",
+      "layoutSingle": "Eine Datei mit allen Verteilern",
+      "exportButton": "Exportieren",
+      "droppedTitle": "Nicht alles wurde exportiert",
+      "droppedMessage": "Diese Geräte haben noch keine TRiK-Entsprechung und wurden nicht geschrieben: {{symbols}}.",
+      "simplifiedMessage": "Einige Abzweige, Schutzorgane oder Kabel wurden für TRiK vereinfacht.",
+      "error": "TRiK-Export fehlgeschlagen. Bitte versuche es erneut.",
+      "upgradeMessage": "Der TRiK-Export erfordert ein Premium-Abonnement.",
+      "signInRequired": "Melde dich an, um eine TRiK-Datei zu exportieren."
     }
   },
   "labelStripExport": {
@@ -3314,6 +3365,7 @@
     "multiSelectSame": "Mehrere Elemente ausgewählt. Gruppenbearbeitung folgt in Kürze.",
     "selectedCount": "{{count}} Artikel ausgewählt",
     "mixedValue": "Gemischt",
+    "terminalStripNumber": "Reihenklemmennummer",
     "multiSelectUnsupported": "Diese Elemente können nicht zusammen bearbeitet werden.",
     "notes": "Hinweise"
   },
@@ -3589,6 +3641,36 @@
     "inverterUnit": "Wechselrichter",
     "nameLabelOnDiagramHint": "Falls sichtbar: erscheint über dem Symbol auf dem horizontalen Stromkabel."
   },
+  "oneWireLink": {
+    "tool": "Verknüpfen",
+    "toolDescription": "Ziehen Sie ein Symbol auf ein anderes, um sie zu verknüpfen",
+    "linked": "Parallel geschaltet",
+    "linkedIdentity": "Als eins verknüpft",
+    "linkedChangeover": "Umschalter hinzugefügt",
+    "searchAliases": "verknüpfen parallel Schalter Kontakte ODER",
+    "refusal": {
+      "default": "Hier nicht verknüpfbar",
+      "no_branches": "Keine Reihen zum Verknüpfen",
+      "unknown_endpoint": "Nicht gefunden",
+      "endpoint_not_found": "Nicht gefunden",
+      "different_circuit": "Anderer Stromkreis",
+      "not_a_contact": "Nur Schalter, Taster und Melder",
+      "source_not_first": "Etwas vor diesem Schalter liegt mit ihm in Reihe",
+      "target_downstream": "Würde auf die eigene Einspeisung zurückführen",
+      "nested_leg": "Bereits in einer Parallelgruppe",
+      "source_hosts_leg": "Hat bereits einen parallelen Schalter",
+      "no_contact_before_target": "Kein Schalter direkt vor diesem Verbraucher",
+      "not_ac_final_branch": "Nur Reihen eines normalen AC-Stromkreises",
+      "source_on_riser": "Würde eine Steigleitung leeren",
+      "overlapping_run": "Überschneidet eine Parallelgruppe",
+      "different_junction_kind": "Nur mit einem anderen derselben Art",
+      "already_same_identity": "Bereits dasselbe",
+      "junction_panel_in_circuit": "Dieser Stromkreis ist bereits mit diesem Verteiler verbunden",
+      "not_linkable": "Diese können nicht verknüpft werden",
+      "already_changeover": "Diese Einspeisung hat bereits einen Umschalter",
+      "not_this_supply": "Nur auf die Einspeisung des eigenen Verteilers"
+    }
+  },
   "installDates": {
     "tool": "Installationsdatum",
     "toolDescription": "Markieren Sie ausgewählte Elemente im Einliniendiagramm nach Datum",
@@ -3657,8 +3739,13 @@
     "add": "Dokumente hinzufügen",
     "emptyTitle": "Noch keine Dokumente",
     "drop": "Ziehen Sie PDFs oder Bilder hierher",
+    "dropWithTrik": "Ziehen Sie PDFs, Bilder oder TRiK-Dateien hierher",
     "rejected_one": "{{count}}-Datei übersprungen: Nur PDF und Bilder",
     "rejected_other": "{{count}}-Dateien: nur PDF und Bilder",
+    "rejectedWithTrik_one": "{{count}}-Datei übersprungen: Nur PDFs, Bilder und TRiK-Dateien",
+    "rejectedWithTrik_few": "{{count}} Dateien übersprungen: Nur PDFs, Bilder und TRiK-Dateien",
+    "rejectedWithTrik_many": "{{count}} Dateien übersprungen: Nur PDFs, Bilder und TRiK-Dateien",
+    "rejectedWithTrik_other": "{{count}}-Dateien übersprungen: Nur PDFs, Bilder und TRiK-Dateien",
     "back": "Alle Dokumente",
     "categories": {
       "inspection": "Inspektion und Konformität",
@@ -3669,6 +3756,8 @@
     },
     "category": "Kategorie",
     "name": "Name",
+    "downloadOriginal": "Originaldatei herunterladen",
+    "originalSourceHint": "Importierte Originaldatei",
     "pages_one": "{{count}} Seite",
     "pages_other": "{{count}} Seiten",
     "includeInExport": "Beim Export einbeziehen",
@@ -4032,6 +4121,14 @@
     "expandModule": "Modul ausklappen",
     "empty": "Keine Module entsprechen den Filtern.",
     "emptyGroups": "Noch keine Gruppen zugewiesen.",
+    "search": "Adressen suchen",
+    "noResults": "Keine Treffer gefunden.",
+    "sortBy": "Sortieren nach",
+    "focusSelected": "Auswahl zentrieren",
+    "collapsePanel": "Verteiler einklappen",
+    "expandPanel": "Verteiler ausklappen",
+    "collapsePushbutton": "Taster einklappen",
+    "expandPushbutton": "Taster ausklappen",
     "view": "Ansicht",
     "viewModules": "Module",
     "filters": "Filter",
@@ -4047,6 +4144,7 @@
     "feed": "Versorgt von",
     "feedSupply": "Hauptversorgung",
     "add": "Hinzufügen",
+    "appendToProject": "Zum Projekt hinzufügen",
     "error": "Die TRiK-Datei konnte nicht hinzugefügt werden."
   },
   "wheelBehaviorHint": {

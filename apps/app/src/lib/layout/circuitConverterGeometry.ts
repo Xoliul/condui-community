@@ -1,4 +1,5 @@
 import type { Circuit, Endpoint, TrunkDevice } from '@/types/schema'
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import { getConverterStem } from '@/lib/eendraad/stemConverters'
 
@@ -185,7 +186,7 @@ export function getCircuitConverterPrimaryBranch(circuit: Circuit, device: Trunk
   const stem = circuitHasRootStems(circuit) ? getConverterStem(device) : null
   return (circuit.branches ?? []).find((branch) => {
     if (branch.dcBusId) return false
-    if (stem !== null && (!!branch.forkFrom || (branch.stem ?? 0) !== stem)) return false
+    if (stem !== null && (!isOneWireRootRow(branch) || (branch.stem ?? 0) !== stem)) return false
     const endpoints = branch.endpointIds
       .map((endpointId) => endpointById.get(endpointId))
       .filter((endpoint): endpoint is Endpoint => endpoint !== undefined)

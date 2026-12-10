@@ -1,12 +1,17 @@
 import type { usePlanCanvasMarqueeSelection } from '@/hooks/plan/usePlanCanvasMarqueeSelection'
 import type { usePlanCanvasGeometry } from '@/hooks/plan/usePlanCanvasGeometry'
 import type React from 'react'
-import { useCallback, useState, useEffect } from 'react'
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { logger } from '@/lib/logger'
 import { useProjectStore } from '@/stores/projectStore'
 import { runProjectCommand } from '@/stores/liveProjectCommandSession'
-import { canSymbolBeAddedFromSituationPlanLibrary } from '@/lib/plan/situationPlanSymbolEligibility'
+import { canDropLibrarySymbolOnSituationPlan } from '@/lib/plan/situationPlanSymbolEligibility'
+import {
+  nextRefusedPlanDropFlash,
+  REFUSED_PLAN_DROP_FLASH_MS,
+  type RefusedPlanDropFlash,
+} from '@/lib/plan/planLibraryDropFeedback'
 import { getSymbolById, type SymbolMetadata } from '@/lib/symbols'
 import type { CanvasDropMeta, Point } from '@/types/ui'
 import { usePendingImportStore } from '@/stores/pendingImportStore'
@@ -97,6 +102,31 @@ export function usePlanLibraryDropController({
   applyAddElementDropPosition,
   getPlacementWorldBoundsMemo,
 }: PlanLibraryDropControllerOptions) {
+  // A drop the plan refuses (known only on drop) shows a brief red mark, no text.
+  const [libraryDropRefusal, setLibraryDropRefusal] = useState<RefusedPlanDropFlash | null>(null)
+  const refusalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const flashRefusedDrop = useCallback((pos: Point) => {
+    setLibraryDropRefusal((previous) => nextRefusedPlanDropFlash(previous, pos))
+    if (refusalTimerRef.current) clearTimeout(refusalTimerRef.current)
+    refusalTimerRef.current = setTimeout(() => {
+      refusalTimerRef.current = null
+      setLibraryDropRefusal(null)
+    }, REFUSED_PLAN_DROP_FLASH_MS)
+  }, [])
+  useEffect(
+    () => () => {
+      if (refusalTimerRef.current) clearTimeout(refusalTimerRef.current)
+    },
+    []
+  )
+  const hasBoard = useMemo(
+    () =>
+      currentProject
+        ? flattenBoardPanels(selectProjectElectricalPanels(currentProject)).length > 0
+        : false,
+    [currentProject]
+  )
+
   const handleDrop = useCallback(
     (position: Point, symbolData: unknown, meta?: CanvasDropMeta) => {
       if (!currentProject) {
@@ -117,8 +147,9 @@ export function usePlanLibraryDropController({
         return
       }
 
-      if (!canSymbolBeAddedFromSituationPlanLibrary(symbol.id)) {
-        logger.warn('PlanCanvas: Symbol is unavailable on the situation plan:', symbol.id)
+      if (!canDropLibrarySymbolOnSituationPlan(symbol.id, { hasBoard })) {
+        logger.warn('PlanCanvas: Symbol cannot be dropped on the situation plan:', symbol.id)
+        flashRefusedDrop(snappedPosition)
         return
       }
 
@@ -136,6 +167,7 @@ export function usePlanLibraryDropController({
           { source: 'plan-library-drop' }
         )
         if (outcome) applySelection({ type: 'ground', ids: ['ground'] })
+        else flashRefusedDrop(snappedPosition)
         return
       }
 
@@ -151,6 +183,7 @@ export function usePlanLibraryDropController({
         )
         const noteId = outcome?.results[0]?.created[0]?.id
         if (noteId) applySelection({ type: 'note', ids: [noteId] })
+        else flashRefusedDrop(snappedPosition)
         return
       }
 
@@ -163,6 +196,7 @@ export function usePlanLibraryDropController({
         })
         const panelId = outcome?.results[0]?.select?.[0]?.id
         if (panelId) applySelection({ type: 'panel', ids: [panelId] })
+        else flashRefusedDrop(snappedPosition)
         return
       }
 
@@ -196,7 +230,10 @@ export function usePlanLibraryDropController({
         },
         proj.getProtectionForCircuit
       )
-      if (!assignment) return
+      if (!assignment) {
+        flashRefusedDrop(snappedPosition)
+        return
+      }
 
       // An armed placement can land while the previous drop's picker is still open: close it
       // first so its unmount collapses only its own undo entries, not this drop's.
@@ -215,7 +252,10 @@ export function usePlanLibraryDropController({
         circuitChoice: assignment.circuitChoice,
         setSelection: applySelection,
       })
-      if (!committed) return
+      if (!committed) {
+        flashRefusedDrop(snappedPosition)
+        return
+      }
 
       const cid = useProjectStore.getState().lastWorkedCircuitId
       if (cid) {
@@ -255,6 +295,8 @@ export function usePlanLibraryDropController({
       activeFloorId,
       currentProject,
       eendraadIsInLayout,
+      flashRefusedDrop,
+      hasBoard,
       getFloorById,
       requestFitToView,
       applySelection,
@@ -272,22 +314,25 @@ export function usePlanLibraryDropController({
     symbolId: string
     searchPreset?: string
     pos: Point
+    /** The drop would be refused: the canvas shows a red not-allowed mark instead of the ghost. */
+    blocked?: boolean
   } | null>(null)
   const handleLibraryDragOver = useCallback(
     (position: Point, symbolData: unknown | null) => {
       const symbol = symbolData as SymbolMetadata | null
-      if (
-        !symbol?.id ||
-        !Number.isFinite(position.x) ||
-        !Number.isFinite(position.y) ||
-        !canSymbolBeAddedFromSituationPlanLibrary(symbol.id)
-      ) {
+      if (!symbol?.id || !Number.isFinite(position.x) || !Number.isFinite(position.y)) {
         setLibraryDropPreview(null)
-        return
+        return undefined
       }
-      setLibraryDropPreview({ symbolId: symbol.id, searchPreset: symbol.searchPreset, pos: snapPlacementPosition(position) })
+      const pos = snapPlacementPosition(position)
+      if (!canDropLibrarySymbolOnSituationPlan(symbol.id, { hasBoard })) {
+        setLibraryDropPreview({ symbolId: symbol.id, pos, blocked: true })
+        return { blocked: true }
+      }
+      setLibraryDropPreview({ symbolId: symbol.id, searchPreset: symbol.searchPreset, pos })
+      return undefined
     },
-    [snapPlacementPosition]
+    [snapPlacementPosition, hasBoard]
   )
 
   const handlePlanFilesDrop = useCallback(
@@ -445,7 +490,7 @@ export function usePlanLibraryDropController({
 
   return {
     handleDrop,
-    libraryDropPreview,
+    libraryDropPreview: { preview: libraryDropPreview, refusal: libraryDropRefusal },
     handleLibraryDragOver,
     handlePlanFilesDrop,
     closeImportDialog,

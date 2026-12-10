@@ -1,4 +1,5 @@
 import type { Branch, Circuit } from '@/types/schema'
+import { getBranchParentEndpointId, isOneWireRootRow } from './parallelSwitching'
 import { getStemConverters } from './stemConverters'
 import { hasOnlyRiserModelDevices, isRiserConverterDevice } from './oneWireRiserDevices'
 import { getTrunkDeviceStem } from './trunkDeviceStems'
@@ -7,7 +8,7 @@ import { resolveOneWireBranchTopology } from './oneWireBranchTopology'
 import { isEndpointInOneWireConverterTree } from './oneWireConverterBranches'
 
 export function hasOneWireForks(circuit: Pick<Circuit, 'branches'>): boolean {
-  return !!circuit.branches?.some((branch) => branch.forkFrom || branch.keepEmpty || (branch.stem ?? 0) > 0)
+  return !!circuit.branches?.some((branch) => branch.forkFrom || branch.parallelTo || branch.keepEmpty || (branch.stem ?? 0) > 0)
 }
 
 /** One contract for command checks, readers and the ordinary AC layout. */
@@ -80,8 +81,8 @@ export function getOneWireBranchRoots(branches: readonly Branch[]): Map<string, 
       if (result.has(cursor.id)) { root = result.get(cursor.id)!; break }
       if (seen.has(cursor.id)) break
       seen.add(cursor.id); pending.push(cursor)
-      if (!cursor.forkFrom) { root = cursor.id; break }
-      cursor = owner.get(cursor.forkFrom.afterEndpointId)
+      if (isOneWireRootRow(cursor)) { root = cursor.id; break }
+      cursor = owner.get(getBranchParentEndpointId(cursor)!)
     }
     for (const item of pending) result.set(item.id, root)
   }

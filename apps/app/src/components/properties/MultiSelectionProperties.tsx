@@ -51,6 +51,7 @@ import type {
   ProtectionDevice,
   ProtectionType,
   SymbolKey,
+  TrunkDevice,
   WireSegment,
 } from '@/types/schema'
 import type { Selection } from '@/types/ui'
@@ -73,6 +74,13 @@ import {
   type SharedValue,
 } from './multiSelectionPropertiesUtils'
 import { isModularSocket, STANDARD_SOCKET_COUNTS } from '@/lib/socket/modularSocket'
+import { findTrunkDeviceInProject } from '@/lib/eendraad/findTrunkDeviceInProject'
+import {
+  getTerminalStripId,
+  getTerminalStripPin,
+  normalizeTerminalStripId,
+  terminalStripOccurrenceId,
+} from '@/lib/terminalStrip/labels'
 
 function MixedDropdown({
   shared,
@@ -196,6 +204,38 @@ function BatchHeader({ count }: { count: number }) {
     <p className="text-xs text-gray-500 dark:text-gray-400">
       {t('properties.selectedCount', '{{count}} items selected', { count })}
     </p>
+  )
+}
+
+type SelectedTerminalStrip = Pick<Endpoint | TrunkDevice, 'id' | 'symbol' | 'type'> & {
+  label?: string
+  junctionIdentity?: string
+  terminalStripPin?: number
+}
+
+function TerminalStripMultiEditor({ strips }: { strips: SelectedTerminalStrip[] }) {
+  const { t } = useTranslation()
+  const sharedNumber = resolveSharedValue(strips.map((strip) => `X${getTerminalStripId(strip)}`))
+  return (
+    <div className="space-y-4">
+      <BatchHeader count={strips.length} />
+      <MixedTextField
+        label={t('properties.terminalStripNumber', 'Terminal strip number')}
+        shared={sharedNumber}
+        onCommit={(value) => {
+          const stripId = normalizeTerminalStripId(value)
+          if (!stripId) return
+          editProperties({
+            actions: strips.map((strip) => ({
+              kind: 'terminalStripPin' as const,
+              occurrenceId: terminalStripOccurrenceId(strip.id, 'incoming'),
+              stripId,
+              pin: getTerminalStripPin(strip) ?? 1,
+            })),
+          })
+        }}
+      />
+    </div>
   )
 }
 
@@ -1106,6 +1146,31 @@ export function UnsupportedMultiSelection({ count }: { count: number }) {
 }
 
 export function MultiSelectionPropertiesEditor({ selection }: { selection: Selection }) {
+  const terminalStripTargets = useProjectStore(
+    useShallow((state: ProjectState) => {
+      const items = selection.items ??
+        (selection.type
+          ? selection.ids.map((id) => ({ id, type: selection.type! }))
+          : [])
+      if (items.length < 2) return []
+      const targets: SelectedTerminalStrip[] = []
+      for (const item of items) {
+        const target =
+          item.type === 'endpoint'
+            ? state.getEndpointById(item.id)
+            : item.type === 'trunkDevice' && state.currentProject
+              ? findTrunkDeviceInProject(state.currentProject, item.id)
+              : undefined
+        if (
+          !target ||
+          (target.symbol !== 'terminal_strip' && target.type !== 'terminal_strip')
+        )
+          return []
+        targets.push(target)
+      }
+      return targets
+    })
+  )
   const protections = useProjectStore(
     useShallow((state: ProjectState) =>
       selection.type === 'protection'
@@ -1136,6 +1201,8 @@ export function MultiSelectionPropertiesEditor({ selection }: { selection: Selec
       return [...byId.values()]
     })
   )
+  if (selection.ids.length > 1 && terminalStripTargets.length === selection.ids.length)
+    return <TerminalStripMultiEditor strips={terminalStripTargets} />
   if (selection.type === 'protection' && protections.length === selection.ids.length)
     return <ProtectionMultiEditor protections={protections} />
   if (selection.type === 'endpoint' && endpoints.length === selection.ids.length) {

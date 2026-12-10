@@ -1,3 +1,4 @@
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { circuitWireNodeKind } from '@/lib/wires/circuitWireIdentity'
 import { controlCableConductors, isControlCable } from '@/lib/wires/controlCableCores'
 import { getBranchStem } from '@/lib/wires/riserStems'
@@ -246,7 +247,7 @@ function anchorForSectionOverride(
   // A manual riser's own section leaves the protection: it is the wire into the riser's first symbol, or an open end while empty.
   const riserStem = (override as { riserStem?: number }).riserStem ?? 0
   if (riserStem > 0 && override.fromElementId && !override.toElementId) { // from the protection, or from the topmost device of the shared part
-    const first = circuit.branches?.find((branch) => !branch.forkFrom && getBranchStem(branch) === riserStem)?.endpointIds[0]
+    const first = circuit.branches?.find((branch) => isOneWireRootRow(branch) && getBranchStem(branch) === riserStem)?.endpointIds[0]
     return first
       ? { kind: 'circuit-section', circuitId: circuit.id, nodeRef: `${circuitWireNodeKind(circuit, first)}:${first}`, domain: override.domain ?? 'AC' }
       : { kind: 'circuit-section', circuitId: circuit.id, nodeRef: `open-end:protection:${encodeURIComponent(override.fromElementId)}:riser-${riserStem}`, domain: override.domain ?? 'AC' }

@@ -1,5 +1,6 @@
 import { getSymbolById } from '@/lib/symbols'
 import { symbolCanAppearInPanelGrid } from '@/lib/panel/panelGridSymbolEligibility'
+import { getEndpointTypeFromSymbol } from '@/utils/symbolMapping'
 
 const SITUATION_PLAN_EXCLUDED_SYMBOLS = new Set(['domotica', 'energy_meter', 'contact'])
 // These symbols may have plan placements when created from their electrical context, but the
@@ -34,6 +35,25 @@ export function canSymbolBeAddedFromSituationPlanLibrary(symbolId: string | unde
     canSymbolAppearOnSituationPlan(symbolId) &&
     !SITUATION_PLAN_LIBRARY_DROP_EXCLUDED_SYMBOLS.has(symbolId)
   )
+}
+
+/** Library symbols the plan drop places without a circuit assignment. */
+const PLAN_DROP_WITHOUT_CIRCUIT_SYMBOLS = new Set(['earthing', 'note', 'panel_distribution'])
+
+/**
+ * Cheap, pure check for "can this library symbol be dropped on the situation plan right now":
+ * used while dragging to show the not-allowed state before the drop. It mirrors the early exits of
+ * the plan drop (symbol excluded, no endpoint type, no board to assign a circuit on); refusals
+ * that depend on the target circuit's contents can only be known on drop.
+ */
+export function canDropLibrarySymbolOnSituationPlan(
+  symbolId: string | undefined,
+  context: { hasBoard: boolean }
+): boolean {
+  if (!canSymbolBeAddedFromSituationPlanLibrary(symbolId)) return false
+  if (PLAN_DROP_WITHOUT_CIRCUIT_SYMBOLS.has(symbolId!)) return true
+  const symbol = getSymbolById(symbolId!)
+  return !!symbol && !!getEndpointTypeFromSymbol(symbol) && context.hasBoard
 }
 
 /** Whether `plan.placeSymbol` can add this symbol as a circuit endpoint. */

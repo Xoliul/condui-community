@@ -37,6 +37,7 @@ const bindings = [
   ['electrical.addBreakerAtDomoticaOutput', 'addBreakerAtDomoticaOutput'],
   ['electrical.addFuseAtDomoticaOutput', 'addFuseAtDomoticaOutput'],
   ['electrical.addDomoticaHorizontal', 'addDomoticaHorizontal'],
+  ['eendraad.displayCaptions', 'oneWireCaptionDisplay'],
   ['electrical.assignEndpoints', 'moveToCircuit'],
   ['electrical.reorderBranch', 'reorderBranch'],
   ['electrical.moveProtectionOnBus', 'moveOnBus'],
@@ -184,6 +185,8 @@ export function createProjectPaletteCommands(): CommandDefinition[] {
               ? 'commandPalette.rewire'
               : id === 'electrical.addDomoticaHorizontal'
                 ? 'commandPalette.addDomoticaHorizontalSearch'
+                : id === 'eendraad.displayCaptions'
+                  ? 'canvas.eendraadDisplay.title'
                 : undefined,
           isEnabled: (ctx) =>
             ctx.capabilities.canEditProject &&

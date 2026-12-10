@@ -444,7 +444,8 @@ export function isInBetweenEndpoint(ep: Endpoint): boolean {
  * Whether an existing endpoint is an actual endpoint (must be at end of branch).
  */
 export function isActualEndpoint(ep: Endpoint): boolean {
-  return !isInBetweenEndpoint(ep)
+  // A clamp meter carries no power onward, so nothing goes after it, as after a load.
+  return !isInBetweenEndpoint(ep) || ep.energyMeterProps?.connection === 'clamp'
 }
 
 /**

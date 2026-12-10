@@ -189,7 +189,8 @@
     "cloudSyncPendingMessage": "Vos modifications sont enregistrées sur cet appareil. La synchronisation cloud réessaie automatiquement.",
     "cloudSyncConflictTitle": "Non synchronisé : choisissez une version",
     "browserStorageFullTitle": "Disque plein",
-    "browserStorageFullMessage": "Le disque de cet ordinateur est plein. Vos modifications sont enregistrées uniquement dans le cloud."
+    "browserStorageFullMessage": "Le disque de cet ordinateur est plein. Vos modifications sont enregistrées uniquement dans le cloud.",
+    "browserStorageFullLocalMessage": "Le disque de cet ordinateur est plein, ce projet local n'est donc plus enregistré. Libérez de l'espace, ou exportez votre projet et conservez-le ailleurs."
   },
   "diagnostics": {
     "anonymousProjectName": "Projet diagnostics ({{idShort}})",
@@ -315,6 +316,7 @@
       "pdf": "PDF",
       "labels": "Étiquettes",
       "dxf": "DXF",
+      "trik": "Fichier TRiK",
       "project": "Fichier de projet"
     }
   },
@@ -433,6 +435,7 @@
     "placeExistingOnPlan": "Placer sur le plan",
     "hideAllPanelModules": "Masquer tous les modules du tableau",
     "showAllPanelModules": "Afficher tous les modules du tableau",
+    "oneWireCaptionDisplay": "Régler les légendes du schéma unifilaire",
     "showAuxiliaryEnclosures": "Afficher les coffrets auxiliaires sur le plan",
     "hideAuxiliaryEnclosures": "Masquer les coffrets auxiliaires sur le plan",
     "importPlanBackground": "Importer un fond de plan",
@@ -753,6 +756,7 @@
     "workflow": {
       "title": "Méthode de travail",
       "placePlanSymbolsManually": "Placer moi-même les symboles sur le plan",
+      "printPinOnQrLabels": "Imprimer le PIN sur les étiquettes QR",
       "defaultLayout": "Disposition par défaut"
     },
     "navigation": {
@@ -918,6 +922,8 @@
       "closedDelimiters": "Crochets de fermeture manquants ajoutés à la fin."
     },
     "openExampleProject": "Ouvrir le projet d'exemple",
+    "openDemo": "Ouvrir la démo",
+    "chooseDemo": "Choisir une démo",
     "exampleTitle": "Essayer un projet d'exemple",
     "exampleDescription": "Voyez a quoi ressemble un projet termine.",
     "examples": {
@@ -1337,7 +1343,23 @@
       "type_generic": "Général"
     },
     "energyMeter": {
-      "poles": "Pôles"
+      "poles": "Pôles",
+      "connection": "Mesure",
+      "connection_direct": "Directe",
+      "connection_clamp": "Pince (TC)",
+      "clampEndOnly": "Uniquement au bout d’un circuit ou d’une dérivation",
+      "clampCable": "Type de fil de la pince",
+      "clampCableShow": "Afficher le câble sur le schéma",
+      "clampDetach": "Détacher la pince",
+      "clampMoved": "Déplacer la pince",
+      "clampCoils": "Nombre de pinces",
+      "clampRemove": "Supprimer la pince",
+      "clampConductor": "Conducteur",
+      "clampCoil": "Pince de mesure",
+      "clampLeads": "Afficher les fils des pinces",
+      "clampLeadsShow": "Afficher les fils sur le schéma",
+      "clampLeadSupply": "Alimentation",
+      "clampDetachAll": "Détacher toutes les pinces"
     },
     "trunkDevice": {
       "title": "Appareil sur tronc",
@@ -1682,6 +1704,21 @@
       "title": "Alimentation",
       "supplyLabel": "Alimentation",
       "mainPanelLabel": "Tableau principal"
+    },
+    "eendraadDisplay": {
+      "title": "Affichage",
+      "caption": "Légende",
+      "visibility": "Visibilité",
+      "phase": "Phases",
+      "cableSpec": "Données du câble",
+      "fireClass": "Classe de réaction au feu",
+      "cableLength": "Longueur de câble",
+      "apply": "Afficher sur tous les circuits",
+      "applied_one": "{{count}} circuit modifié",
+      "applied_few": "{{count}} circuits modifiés",
+      "applied_many": "{{count}} circuits modifiés",
+      "applied_other": "{{count}} circuits modifiés",
+      "undo": "Annuler"
     },
     "eendraadNaming": {
       "menuTitle": "Dénomination",
@@ -3240,6 +3277,20 @@
     },
     "limited": {
       "notice": "Ce PDF aura un filigrane et une résolution réduite."
+    },
+    "trik": {
+      "noticeTitle": "Exporter vers TRiK",
+      "notice": "Les documents et les liaisons entre tableaux ne sont pas repris. Les appareils inconnus de TRiK sont omis puis listés.",
+      "layout": "Tableaux",
+      "layoutFiles": "Un fichier par tableau",
+      "layoutSingle": "Un fichier avec tous les tableaux",
+      "exportButton": "Exporter",
+      "droppedTitle": "Tout n'a pas été exporté",
+      "droppedMessage": "Ces appareils n'ont pas encore d'équivalent TRiK et n'ont pas été écrits : {{symbols}}.",
+      "simplifiedMessage": "Certaines dérivations, protections ou câbles ont été simplifiés pour TRiK.",
+      "error": "L'export TRiK a échoué. Veuillez réessayer.",
+      "upgradeMessage": "L'export TRiK nécessite un abonnement Premium.",
+      "signInRequired": "Connectez-vous pour exporter un fichier TRiK."
     }
   },
   "labelStripExport": {
@@ -3314,6 +3365,7 @@
     "multiSelectSame": "Plusieurs éléments sélectionnés. L'édition groupée arrive bientôt.",
     "selectedCount": "{{count}} élément(s) sélectionné(s)",
     "mixedValue": "Mixte",
+    "terminalStripNumber": "Numéro de bornier",
     "multiSelectUnsupported": "Ces éléments ne peuvent pas être modifiés ensemble.",
     "notes": "Notes"
   },
@@ -3589,6 +3641,36 @@
     "inverterUnit": "Onduleur",
     "nameLabelOnDiagramHint": "Si affiché, apparaît au-dessus du symbole sur le fil d'alimentation horizontal."
   },
+  "oneWireLink": {
+    "tool": "Lier",
+    "toolDescription": "Glissez un symbole sur un autre pour les lier",
+    "linked": "Mis en parallèle",
+    "linkedIdentity": "Liés en un seul",
+    "linkedChangeover": "Inverseur ajouté",
+    "searchAliases": "lier parallèle interrupteur contacts OU",
+    "refusal": {
+      "default": "Impossible de lier ici",
+      "no_branches": "Aucune rangée à lier",
+      "unknown_endpoint": "Introuvable",
+      "endpoint_not_found": "Introuvable",
+      "different_circuit": "Autre circuit",
+      "not_a_contact": "Uniquement interrupteurs, boutons-poussoirs et détecteurs",
+      "source_not_first": "Un élément avant cet interrupteur est en série avec lui",
+      "target_downstream": "Bouclerait sur sa propre alimentation",
+      "nested_leg": "Déjà dans un groupe parallèle",
+      "source_hosts_leg": "A déjà un interrupteur en parallèle",
+      "no_contact_before_target": "Aucun interrupteur juste avant cette charge",
+      "not_ac_final_branch": "Uniquement les rangées d'un circuit AC ordinaire",
+      "source_on_riser": "Viderait une colonne montante",
+      "overlapping_run": "Chevauche un groupe parallèle",
+      "different_junction_kind": "Uniquement vers un autre du même type",
+      "already_same_identity": "Déjà le même",
+      "junction_panel_in_circuit": "Ce circuit est déjà raccordé à ce tableau de jonction",
+      "not_linkable": "Impossible de lier ces éléments",
+      "already_changeover": "Cette alimentation a déjà un inverseur",
+      "not_this_supply": "Uniquement sur l'alimentation de son propre tableau"
+    }
+  },
   "installDates": {
     "tool": "Date d'installation",
     "toolDescription": "Marquer les éléments unifilaires sélectionnés par date",
@@ -3657,8 +3739,13 @@
     "add": "Ajouter des documents",
     "emptyTitle": "Aucun document",
     "drop": "Déposez des PDF ou des images",
+    "dropWithTrik": "Déposez des PDF, des images ou des fichiers TRiK",
     "rejected_one": "{{count}} fichier ignoré : uniquement PDF et images",
     "rejected_other": "{{count}} fichiers ignorés : uniquement PDF et images",
+    "rejectedWithTrik_one": "{{count}} fichier ignoré : PDF, images et fichiers TRiK uniquement",
+    "rejectedWithTrik_few": "{{count}} fichiers ignorés : PDF, images et fichiers TRiK uniquement",
+    "rejectedWithTrik_many": "{{count}} fichiers ignorés : PDF, images et fichiers TRiK uniquement",
+    "rejectedWithTrik_other": "{{count}} fichiers ignorés : PDF, images et fichiers TRiK uniquement",
     "back": "Tous les documents",
     "categories": {
       "inspection": "Contrôle & conformité",
@@ -3669,6 +3756,8 @@
     },
     "category": "Catégorie",
     "name": "Nom",
+    "downloadOriginal": "Télécharger l’original",
+    "originalSourceHint": "Fichier d’origine importé",
     "pages_one": "{{count}} page",
     "pages_other": "{{count}} pages",
     "includeInExport": "Inclure dans l'export",
@@ -4032,6 +4121,14 @@
     "expandModule": "Déplier le module",
     "empty": "Aucun module ne correspond aux filtres.",
     "emptyGroups": "Aucun groupe attribué.",
+    "search": "Rechercher des adresses",
+    "noResults": "Aucun résultat trouvé.",
+    "sortBy": "Trier par",
+    "focusSelected": "Centrer sur la sélection",
+    "collapsePanel": "Replier le tableau",
+    "expandPanel": "Déplier le tableau",
+    "collapsePushbutton": "Replier le bouton-poussoir",
+    "expandPushbutton": "Déplier le bouton-poussoir",
     "view": "Affichage",
     "viewModules": "Modules",
     "filters": "Filtres",
@@ -4047,6 +4144,7 @@
     "feed": "Alimenté depuis",
     "feedSupply": "Alimentation principale",
     "add": "Ajouter",
+    "appendToProject": "Ajouter au projet",
     "error": "Impossible d'ajouter le fichier TRiK."
   },
   "wheelBehaviorHint": {

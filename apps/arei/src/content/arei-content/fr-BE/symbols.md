@@ -1,7 +1,7 @@
 ---
 title: Symboles pour schéma unifilaire et plan de situation
 description: Symboles électriques pour votre schéma unifilaire et plan de situation avec une courte explication par symbole, de la prise et l'interrupteur va-et-vient au différentiel et à la barrette de coupure.
-updated: 2026-11-04
+updated: 2026-12-08
 ---
 
 Voici les symboles électriques que vous rencontrez sur un schéma unifilaire et un plan de situation, avec une courte explication par symbole. La plupart correspondent au tableau 2.23 du RGIE Livre 1 (chapitre 2.13), une liste non limitative. Pour les éléments qui n'y figurent pas, comme une batterie domestique ou un parafoudre, {{brand}} utilise son propre symbole.
@@ -235,7 +235,7 @@ Une commande domotique se dessine comme un rectangle en deux parties : en bas le
 Compteurs qui enregistrent la consommation ou la production.
 
 ### [energy_meter]
-Un compteur kWh, pour le compteur du gestionnaire de réseau ou un compteur intermédiaire, par exemple pour une borne de recharge.
+Un compteur kWh, pour le compteur du gestionnaire de réseau ou un compteur intermédiaire, par exemple pour une borne de recharge. Un compteur avec pince (TC) n’est pas dans le circuit de puissance : il mesure au moyen d’une pince autour d’un câble, par exemple autour de l’alimentation pour qu’une borne de recharge réduise sa puissance. Dessinez la pince autour du câble mesuré, avec un trait fin vers le compteur.
 
 ## [energyConversion] Sources et conversion
 Panneaux solaires, batteries et appareils qui convertissent la tension ou la nature du courant. Indiquez les caractéristiques d'une source sur le schéma unifilaire ou dans le dossier.

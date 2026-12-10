@@ -2,6 +2,7 @@ import type {
   AssetModelV2,
   OneWireReferenceV2,
   ProjectDocumentMetadataV2,
+  ProjectV2Meta,
   RoomScanDocumentMetadataV2,
 } from '@/types/projectV2'
 import {
@@ -14,19 +15,27 @@ import {
   getFloorsShowingPlanAssets,
 } from '@/lib/projectV2/floorPlanAssets'
 
-/** Display order of document groups in the Documents canvas and export annex. */
-export const PROJECT_DOCUMENT_CATEGORIES = [
-  'inspection',
-  'datasheet',
-  'sourcePlan',
-  'schematic',
-  'other',
-] as const
+/** The single registry for project document categories and their display order. */
+export const PROJECT_DOCUMENT_CATEGORY_REGISTRY = {
+  inspection: { labelKey: 'inspection' },
+  datasheet: { labelKey: 'datasheet' },
+  sourcePlan: { labelKey: 'sourcePlan' },
+  schematic: { labelKey: 'schematic' },
+  other: { labelKey: 'other' },
+} as const
+
+export const PROJECT_DOCUMENT_CATEGORIES = Object.keys(
+  PROJECT_DOCUMENT_CATEGORY_REGISTRY
+) as (keyof typeof PROJECT_DOCUMENT_CATEGORY_REGISTRY)[]
+
+export function projectDocumentCategoryLabelKey(category: ProjectDocumentCategory): string {
+  return PROJECT_DOCUMENT_CATEGORY_REGISTRY[category].labelKey
+}
 
 export type ProjectDocumentCategory = (typeof PROJECT_DOCUMENT_CATEGORIES)[number]
 
-/** File documents the viewer renders; generated documents render their own editor. */
-export type ProjectFileKind = 'pdf' | 'image'
+/** File documents render in a viewer or download view; generated documents render their editor. */
+export type ProjectFileKind = 'pdf' | 'image' | 'sourceFile'
 export type ProjectDocumentKind =
   | ProjectFileKind
   | 'externalInfluences'
@@ -416,9 +425,13 @@ function uploadedDocumentFromAsset(
 export function getProjectDocuments(
   assets: readonly AssetModelV2[] | null | undefined,
   addedAt = '',
-  floors: ReadonlyArray<{ planAssetId?: string; processedPlanAssetId?: string }> = []
+  floors: ReadonlyArray<{ planAssetId?: string; processedPlanAssetId?: string }> = [],
+  importSources?: ProjectV2Meta['importSources']
 ): ProjectDocument[] {
-  if (!assets) return []
+  if (!assets) {
+    const trikSource = trikSourceDocument(importSources?.trik, addedAt)
+    return trikSource ? [trikSource] : []
+  }
   const placedAssetIds = new Set(
     floors.flatMap((floor) =>
       [floor.planAssetId, floor.processedPlanAssetId].filter(
@@ -506,7 +519,30 @@ export function getProjectDocuments(
   for (const asset of assets) {
     if (asset.kind === 'import-source') pushAssetDocument(asset, 'schematic', 'importSource')
   }
-  return [...documents, ...userDocuments]
+  const trikSource = trikSourceDocument(importSources?.trik, addedAt)
+  return [...documents, ...userDocuments, ...(trikSource ? [trikSource] : [])]
+}
+
+function trikSourceDocument(
+  source: NonNullable<ProjectV2Meta['importSources']>['trik'] | undefined,
+  addedAt: string
+): ProjectDocument | null {
+  if (!source?.dataUrl?.startsWith('data:')) return null
+  return {
+    id: 'project-import-source:trik',
+    name: source.originalFilename || 'Original TRiK file.trik',
+    category: 'schematic',
+    kind: 'sourceFile',
+    mimeType: source.mimeType || 'application/octet-stream',
+    url: source.dataUrl,
+    origin: 'projectAsset',
+    sourceKind: 'importSource',
+    visibleToViewers: false,
+    includeInExport: false,
+    links: [],
+    sizeBytes: source.sizeBytes,
+    addedAt: source.importedAt || addedAt,
+  }
 }
 
 /** A persisted asset for an uploaded file. */
@@ -695,6 +731,7 @@ export function canExportProjectDocument(
   document: Pick<ProjectDocument, 'sourceKind'> &
     Partial<Pick<ProjectDocument, 'kind' | 'origin'>>
 ): boolean {
+  if (document.kind === 'sourceFile') return false
   if (document.kind === 'roomScanModel' || document.kind === 'roomScanPlacements') return false
   if (document.kind === 'shortCircuitCalculation') return false
   if (document.origin === 'builtIn') {
@@ -709,9 +746,10 @@ export function canExportProjectDocument(
  */
 export function canMoveProjectDocument(
   document: Pick<ProjectDocument, 'sourceKind' | 'visibleToViewers'> &
-    Partial<Pick<ProjectDocument, 'origin'>>
+    Partial<Pick<ProjectDocument, 'origin' | 'kind'>>
 ): boolean {
   if (document.origin === 'builtIn') return false
+  if (document.kind === 'sourceFile') return false
   return !(document.sourceKind === 'floorPlan' && document.visibleToViewers)
 }
 

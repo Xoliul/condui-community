@@ -14,6 +14,10 @@ import { linkTrikControlAddresses } from '@/lib/import/trik/linkControlAddresses
 import { getEditableProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { buildFloorPlan } from '@/lib/import/trik/planGeometry'
 import { buildTrikPlanReference } from '@/lib/import/trik/planReference'
+import { parsePdfFile } from '@/lib/plan/pdfImport'
+import { logger } from '@/lib/logger'
+import { processPdfRasterBackground } from '@/utils/planImageProcessing'
+import type { ImportedPlanAsset } from '@/types/schema'
 import {
   collectGroundInfo,
   collectPlacedPlanPanels,
@@ -35,6 +39,7 @@ import {
   applyGroundInfo,
   applyPlacedPanelMapping,
   applySupplyInfo,
+  applyTrikSupplyDeviceCables,
   applyTrikSitplanNotes,
   computeDefaultPanelPlacementOrigin,
   computeFallbackPlacementOrigin,
@@ -55,6 +60,107 @@ import type {
   Project,
 } from '@/lib/import/trik/shared'
 import { sha256Hex, TRIK_TO_PLAN_SCALE, utf8ToBase64 } from '@/lib/import/trik/shared'
+
+type ParsedTrikPdf = Awaited<ReturnType<typeof parsePdfFile>>
+
+function parseTrikPdfLayout(pdfElement: Element): number {
+  const layout = Number(pdfElement.getAttribute('Layout'))
+  return Number.isInteger(layout) && layout > 0 ? layout : 1
+}
+
+function planImageOffsetFromCenter(
+  center: { x: number; y: number },
+  width: number,
+  height: number,
+  rotationDeg: number,
+): { x: number; y: number } {
+  const radians = (rotationDeg * Math.PI) / 180
+  const halfWidth = width / 2
+  const halfHeight = height / 2
+  return {
+    x: center.x - (halfWidth * Math.cos(radians) - halfHeight * Math.sin(radians)),
+    y: center.y - (halfWidth * Math.sin(radians) + halfHeight * Math.cos(radians)),
+  }
+}
+
+async function buildTrikPdfPlanAsset(
+  pageElement: Element,
+  fileName: string,
+  parsedPdfs: Map<string, Promise<ParsedTrikPdf>>,
+): Promise<{ asset: ImportedPlanAsset; offset: { x: number; y: number }; rotationDeg: number } | undefined> {
+  const pdfElement = pageElement.querySelector(':scope > GrondplanElementen > Pdf')
+  if (!pdfElement) return undefined
+
+  const embeddedContentId = pdfElement.getAttribute('EmbeddedFileContentId')
+  const embeddedContent = embeddedContentId
+    ? Array.from(pageElement.ownerDocument?.getElementsByTagName('PdfFileContent') ?? []).find(
+        (content) => content.getAttribute('Id') === embeddedContentId,
+      )
+    : undefined
+  const base64 =
+    pdfElement.getAttribute('FileAsBase64')?.trim() ||
+    embeddedContent?.getAttribute('FileAsBase64')?.trim()
+  if (!base64) return undefined
+
+  const pageIndex = parseTrikPdfLayout(pdfElement) - 1
+  let parsed = parsedPdfs.get(base64)
+  if (!parsed) {
+    parsed = (async () => {
+      const binary = atob(base64)
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+      return parsePdfFile(new File([bytes], `${fileName}.pdf`, { type: 'application/pdf' }))
+    })()
+    parsedPdfs.set(base64, parsed)
+  }
+
+  try {
+    const pdf = await parsed
+    const renderedPage = pdf.pages[pageIndex]
+    if (!renderedPage) return undefined
+
+    let processedDataUrl: string | undefined
+    let hasWhiteBackground = false
+    try {
+      const processed = await processPdfRasterBackground(renderedPage.rasterDataUrl)
+      hasWhiteBackground = processed.hasWhiteBackground
+      if (hasWhiteBackground) processedDataUrl = processed.processedDataUrl
+    } catch (error) {
+      logger.warn('Failed to process embedded TRiK PDF background for dark mode:', error)
+    }
+
+    const width = Number(pdfElement.getAttribute('Breedte')) * TRIK_TO_PLAN_SCALE
+    const height = Number(pdfElement.getAttribute('Hoogte')) * TRIK_TO_PLAN_SCALE
+    const centerElement = pdfElement.querySelector(':scope > Center')
+    const centerX = Number(centerElement?.getAttribute('X')) * TRIK_TO_PLAN_SCALE
+    const centerY = Number(centerElement?.getAttribute('Y')) * TRIK_TO_PLAN_SCALE
+    const rotationDeg = Number(pdfElement.getAttribute('Hoek')) || 0
+    if (![width, height, centerX, centerY].every(Number.isFinite) || width <= 0 || height <= 0) {
+      return undefined
+    }
+
+    const asset: ImportedPlanAsset = {
+      id: generateId(),
+      kind: 'pdf-raster',
+      sourceName: `${fileName} (TRiK Plan PDF)`,
+      pageIndex,
+      pageCount: pdf.pageCount,
+      width,
+      height,
+      dataUrl: renderedPage.rasterDataUrl,
+      processedDataUrl,
+      hasWhiteBackground,
+      darkModeAware: true,
+    }
+    return {
+      asset,
+      offset: planImageOffsetFromCenter({ x: centerX, y: centerY }, width, height, rotationDeg),
+      rotationDeg,
+    }
+  } catch {
+    // Keep a malformed embedded PDF from preventing electrical and vector-plan import.
+    return undefined
+  }
+}
 import { normalizeStoredProjectToV2 } from '@/lib/projectV2/migration'
 import { assignTrikTerminalStripPins } from './terminalStrips'
 import type { ProjectV2 } from '@/types/projectV2'
@@ -235,6 +341,7 @@ export async function importProjectFromTrikLocal(
   }
   applyGroundInfo(project, groundInfo)
 
+  const parsedTrikPdfs = new Map<string, Promise<ParsedTrikPdf>>()
   for (let pageIndex = 0; pageIndex < grondplanPages.length; pageIndex += 1) {
     const floor = project.floors[pageIndex]
     const page = grondplanPages[pageIndex]
@@ -318,6 +425,16 @@ export async function importProjectFromTrikLocal(
       floor.planAssetProcessed = undefined
       floor.planAssetHasWhiteBackground = undefined
       floor.planImageOffset = importedFigureAsset.offset
+    } else {
+      const importedPdf = await buildTrikPdfPlanAsset(page.pageElement, file.name, parsedTrikPdfs)
+      if (importedPdf) {
+        floor.planImportAsset = importedPdf.asset
+        floor.planAsset = importedPdf.asset.dataUrl
+        floor.planAssetProcessed = undefined
+        floor.planAssetHasWhiteBackground = undefined
+        floor.planImageOffset = importedPdf.offset
+        floor.planImageRotationDeg = importedPdf.rotationDeg
+      }
     }
 
     applyTrikSitplanNotes(project, floor.id, page.planNodes, [
@@ -338,6 +455,7 @@ export async function importProjectFromTrikLocal(
   project.project.updatedAt = importedAt
 
   const normalized = normalizeStoredProjectToV2(project)
+  applyTrikSupplyDeviceCables(normalized, supplyInfo)
   linkTrikControlAddresses(getEditableProjectElectricalPanels(normalized))
   assignTrikTerminalStripPins(normalized)
   const electricalDevices = normalized.disciplines.electrical?.devices ?? []

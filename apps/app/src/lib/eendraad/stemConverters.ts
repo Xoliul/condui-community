@@ -3,6 +3,7 @@
  * stem's rows are that converter's DC outputs. Without root stems the circuit keeps its single converter and the
  * circuit-wide lookups (`circuitConverterGeometry.ts`).
  */
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import type { Branch, Circuit, TrunkDevice } from '@/types/schema'
 import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import { isRiserConverterDevice } from './oneWireRiserDevices'
@@ -32,7 +33,7 @@ export function getConverterOutputRootIds(circuit: Rows): Set<string> {
   const result = new Set<string>()
   for (const device of getStemConverters(circuit)) {
     if (dcCount(device) < 2) continue
-    for (const branch of circuit.branches ?? []) if (!branch.forkFrom && !branch.dcBusId && (branch.stem ?? 0) === getConverterStem(device)) result.add(branch.id)
+    for (const branch of circuit.branches ?? []) if (isOneWireRootRow(branch) && !branch.dcBusId && (branch.stem ?? 0) === getConverterStem(device)) result.add(branch.id)
   }
   return result
 }
@@ -41,6 +42,6 @@ export function getConverterOutputRootIds(circuit: Rows): Set<string> {
 export function getStemConverterPrimaryBranch(circuit: Pick<Circuit, 'branches' | 'endpoints'>, device: TrunkDevice): Branch | undefined {
   const stem = getConverterStem(device)
   const converterChildren = new Set(circuit.endpoints.filter((endpoint) => !!endpoint.converterDcConnection).map((endpoint) => endpoint.id))
-  return (circuit.branches ?? []).find((branch) => !branch.forkFrom && !branch.dcBusId && (branch.stem ?? 0) === stem &&
+  return (circuit.branches ?? []).find((branch) => isOneWireRootRow(branch) && !branch.dcBusId && (branch.stem ?? 0) === stem &&
     branch.endpointIds.length > 0 && !branch.endpointIds.some((id) => converterChildren.has(id)))
 }

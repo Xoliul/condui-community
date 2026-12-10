@@ -9,12 +9,12 @@ import { getTrunkDevicePosition, getTrunkDeviceStem } from '@/lib/eendraad/trunk
 import type { BranchLayout } from './wireSegments'
 
 /** Root rows of one stem, in drawing order; a row without run data is on the trunk's own stack. */
-export function getStemLayoutRoots<T extends Pick<BranchLayout, 'forkFrom' | 'column'>>(rows: readonly T[], stem: number): T[] {
-  return rows.filter((row) => !row.forkFrom && (row.column?.stem ?? 0) === stem)
+export function getStemLayoutRoots<T extends Pick<BranchLayout, 'forkFrom' | 'parallelTo' | 'column'>>(rows: readonly T[], stem: number): T[] {
+  return rows.filter((row) => !row.forkFrom && !row.parallelTo && (row.column?.stem ?? 0) === stem)
 }
 
 /** The row the device sits directly above (`p - 1` of its stem); `undefined` on the shared part. */
-export function getLayoutRowAboveDevice<T extends Pick<BranchLayout, 'forkFrom' | 'column'>>(
+export function getLayoutRowAboveDevice<T extends Pick<BranchLayout, 'forkFrom' | 'parallelTo' | 'column'>>(
   circuit: Pick<Circuit, 'branches'>, rows: readonly T[], device: Pick<TrunkDevice, 'trunkPosition'>,
 ): T | undefined {
   const position = getTrunkDevicePosition(device)

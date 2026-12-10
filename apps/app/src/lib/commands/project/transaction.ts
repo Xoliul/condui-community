@@ -1,5 +1,6 @@
 import { current, produce } from 'immer'
 import { assertForkEditsPreserveTopology, reconcileForkTrunkPositions } from './forkIntegrity'
+import { healProjectParallelLegs } from './parallelIntegrity'
 import { assertRiserEditsStayEligible, normalizeRiserStems } from './riserIntegrity'
 import { preserveWireRuns } from '@/lib/wires/preserveWireRuns'
 import type { ProjectV2 } from '@/types/projectV2'
@@ -18,9 +19,11 @@ import { resolveCreatedReferences } from './batchReferences'
 import { assertNoNewDuplicateIds, assertNoNewPlanPlacementConflicts } from './planPlacementIntegrity'
 import { assertNoNewHorizontalDomoticaViolations } from './horizontalDomoticaIntegrity'
 import { assertNoNewLooseOutputProtections } from './outputProtectionIntegrity'
+import { assertNoNewClampMeterViolations } from './clampMeterIntegrity'
 import { assertDirectTrunkFeedersCarryNoLoads, assertStripLedSupplyTapsCarryNoLoads, assertBackupTapsKeepTheirLine } from './directTrunkFeederIntegrity'
 import { hasDirectBackupRail, reconcileDirectBackupRailFeeds } from '@/lib/supplyAssembly/directBackupRailFeed'
 import { followBackupLineTaps } from '@/lib/supplyTaps/followBackupLine'
+import { clearClampTargets, findStaleClampTargets } from '@/lib/eendraad/clampMeterTargets'
 
 /**
  * Domain repairs that must hold after any change, whoever made it. They used to run only as
@@ -41,7 +44,14 @@ function finalizeProjectDomain(base: ProjectV2, edited: ProjectV2): ProjectV2 {
         followWireAnchorDomains(draft as ProjectV2)
       })
     : rewired
-  return raiseSchemaVersionFromContent(followed)
+  // A duplicated or pasted clamp meter starts with its own coil beside it.
+  const stale = findStaleClampTargets(base, followed)
+  const unlinked = stale.length
+    ? produce(followed, (draft) => {
+        clearClampTargets(draft as ProjectV2, stale)
+      })
+    : followed
+  return raiseSchemaVersionFromContent(unlinked)
 }
 
 /**
@@ -110,6 +120,8 @@ export function applyCommandBatch(
             try {
               const wireBefore = current(draft) as ProjectV2
               const applied = command.apply(draft, input, env)
+              for (const id of healProjectParallelLegs(draft as ProjectV2))
+                if (!applied.changed.some((ref) => ref.kind === 'circuit' && ref.id === id)) applied.changed.push({ kind: 'circuit', id })
               normalizeRiserStems(draft as ProjectV2)
               reconcileForkTrunkPositions(wireBefore, draft as ProjectV2)
               assertForkEditsPreserveTopology(wireBefore, current(draft) as ProjectV2)
@@ -148,6 +160,7 @@ export function applyCommandBatch(
   assertNoNewDuplicateIds(base, project)
   assertNoNewHorizontalDomoticaViolations(base, project)
   assertNoNewLooseOutputProtections(base, project)
+  assertNoNewClampMeterViolations(base, project)
   assertDirectTrunkFeedersCarryNoLoads(base, project)
   assertStripLedSupplyTapsCarryNoLoads(base, project)
   assertBackupTapsKeepTheirLine(base, project)

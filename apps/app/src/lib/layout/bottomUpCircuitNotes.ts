@@ -8,6 +8,8 @@ import type { TrunkDevice } from '@/types/schema'
 
 import { getRiserTrunkDevicePlacement, getTrunkDeviceBranchGapY } from './bottomUpBranchPass'
 import { getTrunkOwnBranches } from './circuitColumns'
+import { getHorizontalDomoticaUpwardReach } from './domoticaHorizontalColumns'
+import { isHorizontalDomotica } from './domoticaHorizontalGeometry'
 
 import {
   CIRCUIT_NOTES_HORIZONTAL_SLICE_CLEARANCE,
@@ -41,6 +43,8 @@ import { getLayoutRowAboveDevice } from './trunkDeviceRows'
 import type { BottomUpCircuitLayoutPass } from './bottomUpCircuitLayout'
 
 import type { BottomUpSupplyMetadataPass } from './bottomUpSupplyMetadata'
+import type { SupplyTopLabelPlacement } from './supplyTopLabelLayout'
+import { getCircuitNoteConverterWireClearanceLift } from './circuitNoteConverterWireClearance'
 
 type PlacePanelCircuitNotesInput =
   Pick<BottomUpPanelLayoutInput, 'installation'> &
@@ -52,7 +56,9 @@ type PlacePanelCircuitNotesInput =
     | 'branches'
   > &
   Pick<BottomUpSupplyMetadataPass, 'minY'> &
-  Pick<BottomUpSupplyElements, 'elements'>
+  Pick<BottomUpSupplyElements, 'elements'> & {
+    supplyTopLabelPlacements: SupplyTopLabelPlacement[]
+  }
 
 export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
   const {
@@ -62,6 +68,7 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
     trunks,
     branches,
     elements,
+    supplyTopLabelPlacements,
   } = input
   let {
     minY,
@@ -249,6 +256,16 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
 
       const hasSubPanelAtLineEnd = !!cl.protection?.subPanelId
       let topY = getCircuitLineTopY(circuitBranches, mcbY, hasSubPanelAtLineEnd)
+      for (const branch of circuitBranches) {
+        for (const module of branch.endpoints.filter(isHorizontalDomotica)) {
+          topY = Math.min(
+            topY,
+            branch.branchY -
+              getHorizontalDomoticaUpwardReach(module, branch.endpoints) -
+              LAYOUT_CONSTANTS.SYMBOL_SIZE / 2
+          )
+        }
+      }
       const topBranchWireY =
         getTopmostCircuitBranch(circuitBranches)?.branchY ??
         mcbY - LAYOUT_CONSTANTS.BRANCH_START_OFFSET
@@ -449,7 +466,11 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
         let cursorX = group[0]!.trunkX + totalWidth / 2
         for (const [index, n] of group.entries()) {
           const blockWidth = blockWidths[index] ?? CIRCUIT_NOTES_LINE_HEIGHT
-          const desiredY = n.topY - CIRCUIT_NOTES_VERTICAL_OFFSET
+          const converterNoteLift = getCircuitNoteConverterWireClearanceLift(
+            layoutByCircuitId.get(n.circuitId)?.circuit,
+            groupOrientation
+          )
+          const desiredY = n.topY - CIRCUIT_NOTES_VERTICAL_OFFSET - converterNoteLift
           const notesX = cursorX - blockWidth / 2
           cursorX -= blockWidth + NOTES_BLOCK_GAP
           notesPositionMap.set(n.circuitId, {
@@ -476,6 +497,44 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
           })
         }
       }
+
+      if (groupOrientation === 'vertical' && supplyTopLabelPlacements.length > 0) {
+        const noteBounds = group.flatMap((note) => {
+          const position = notesPositionMap.get(note.circuitId)
+          if (!position) return []
+          const bounds = getCircuitNotesPaintBounds(position.label, 'vertical')
+          return [{
+            left: position.x + bounds.left,
+            right: position.x + bounds.right,
+            top: position.y + bounds.top,
+            bottom: position.y + bounds.bottom,
+          }]
+        })
+        const verticallyOverlappingLabels = noteBounds.flatMap((note) =>
+          supplyTopLabelPlacements
+            .filter((label) => note.top < label.y + label.height && note.bottom > label.y)
+            .map((label) => ({ note, label }))
+        )
+        const hasCollision = verticallyOverlappingLabels.some(
+          ({ note, label }) => note.left < label.x + label.width && note.right > label.x
+        )
+        if (hasCollision) {
+          const leftShift = Math.min(
+            ...verticallyOverlappingLabels.map(({ note, label }) => label.x - 4 - note.right)
+          )
+          const rightShift = Math.max(
+            ...verticallyOverlappingLabels.map(
+              ({ note, label }) => label.x + label.width + 4 - note.left
+            )
+          )
+          const shift = Math.abs(leftShift) <= Math.abs(rightShift) ? leftShift : rightShift
+          for (const note of group) {
+            const position = notesPositionMap.get(note.circuitId)
+            if (position) position.x += shift
+          }
+        }
+      }
+
     }
 
     // Materialize once so consumers don't depend on elements array shape/order.

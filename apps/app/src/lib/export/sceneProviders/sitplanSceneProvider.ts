@@ -12,6 +12,8 @@ import { findContentLayer, findCanvasContentGroup, calculateSceneBounds } from '
 import { EXPORT_STAGE_WAIT_MS, waitForExportStage } from './waitForExportStage'
 import { describeMissingExportStage } from './exportStageDiagnostics'
 import { useUIStore } from '@/stores/uiStore'
+import { useProjectStore } from '@/stores/projectStore'
+import { resolveFloorPxPerMeter } from '@/lib/plan/planScale'
 import { useCanvasRegistryStore } from '@/stores/canvasRegistryStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { applyExportThemeToKonvaNodes } from '../konvaThemeExport'
@@ -245,6 +247,8 @@ export async function prepareSitplanScene(
       preferredOrientation: 'portrait', // Will be determined by bounds
       planGraphicExports: planGraphicExports.length > 0 ? planGraphicExports : undefined,
       symbolExports: symbolExports.length > 0 ? symbolExports : undefined,
+      // Unknown (imported plan, calibration skipped) leaves it out: the page prints no scale ruler.
+      planUnitsPerMeter: resolveFloorPxPerMeter(useProjectStore.getState().getFloorById(floorId)) ?? undefined,
     }
   })
 }

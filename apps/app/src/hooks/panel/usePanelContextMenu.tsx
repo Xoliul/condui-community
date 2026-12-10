@@ -20,7 +20,6 @@ import { createLinkedProtectionDeleteDialog } from '@/lib/panel/linkedProtection
 import { isEendraadDeleteKey } from '@/lib/eendraad/deleteKeyboardKey'
 import { isKeyboardTypingTarget } from '@/lib/ui/keyboardTypingTarget'
 import { panelGridModuleRefKey } from '@/lib/panel/panelGridLayout'
-import { openPanelHiddenModulesDialog } from '@/components/canvas/panel/openPanelHiddenModulesDialog'
 import { getSharedSupplyFrameDevices, SHARED_SUPPLY_FRAME_ID } from '@/lib/panel/sharedSupplyFrame'
 import { isModularSocket } from '@/lib/socket/modularSocket'
 import type { Panel, PanelGridModuleRef } from '@/types/schema'
@@ -60,6 +59,7 @@ type UsePanelContextMenuOptions = {
   getProtectionById: ProjectState['getProtectionById']
   getTrunkDeviceById: ProjectState['getTrunkDeviceById']
   hideModuleFromPanel: ProjectState['hideModuleFromPanel']
+  openVisibilityMenu: () => void
   modules: ModuleItem[]
   openDialog: (config: DialogConfig) => void
   panel: Panel | null
@@ -79,6 +79,7 @@ export function usePanelContextMenu({
   getPanelHiddenModuleRefs,
   getTrunkDeviceById,
   hideModuleFromPanel,
+  openVisibilityMenu,
   modules,
   openDialog,
   panel,
@@ -107,13 +108,7 @@ export function usePanelContextMenu({
       const showHiddenItem: ContextMenuItem = {
         label: t('contextMenu.showHidden', 'Show hidden…'),
         icon: getContextMenuIcon('showHidden'),
-        onClick: () => {
-          const current = useProjectStore.getState().currentProject
-          if (current) openPanelHiddenModulesDialog(getGlobalPanelHiddenDialogTargets(current), t, {
-            showPanelName: true,
-            title: t('contextMenu.showHidden', 'Show hidden…'),
-          })
-        },
+        onClick: openVisibilityMenu,
       }
       if (selection.type === 'supplyPanel' && selection.ids.includes(SHARED_SUPPLY_FRAME_ID)) {
         const items: ContextMenuItem[] = [{
@@ -423,6 +418,7 @@ export function usePanelContextMenu({
       ejectToSupplyPanel,
       returnFromSupplyPanel,
       hideModuleFromPanel,
+      openVisibilityMenu,
       setSupplyPanelVisible,
       getPanelHiddenModuleRefs,
       getTrunkDeviceById,

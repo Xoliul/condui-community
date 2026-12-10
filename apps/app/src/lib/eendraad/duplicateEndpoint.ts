@@ -12,7 +12,7 @@ import { endpointSupportsMultiplier } from '@/utils/endpointMultipliers'
 import type { Branch, Circuit, Endpoint, Panel } from '@/types/schema'
 import { generateId } from '@/utils'
 import { initializeBranchesIfNeeded } from '@/lib/layout/endpointChains'
-import { isInBetweenEndpoint } from '@/utils/symbolMapping'
+import { isActualEndpoint } from '@/utils/symbolMapping'
 import { resolvePanelSupplyLinksForSourcePanel } from '@/lib/eendraad/panelSupplyLink'
 import { clamp } from '@/lib/geometry'
 import { assignNextTerminalStripPins } from '@/lib/terminalStrip/labels'
@@ -100,7 +100,7 @@ export function resolveDefaultEndpointDuplicatePlacement(
   endpoint: Endpoint,
   _context: EndpointDuplicateContext
 ): EndpointDuplicatePlacement {
-  if (isInBetweenEndpoint(endpoint)) {
+  if (!isActualEndpoint(endpoint)) {
     return { mode: 'same_branch_after_anchor', anchorEndpointId: endpoint.id }
   }
   return { mode: 'new_branch', order: 'append' }

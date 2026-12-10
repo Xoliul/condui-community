@@ -114,6 +114,7 @@ export function cloneCircuitContent(
         label: branch.label,
         ...(branch.keepEmpty ? { keepEmpty: true as const } : {}),
         ...(branch.stem ? { stem: branch.stem } : {}),
+        ...(branch.parallelTo ? { parallelTo: { firstEndpointId: endpointIdMap.get(branch.parallelTo.firstEndpointId) ?? branch.parallelTo.firstEndpointId, lastEndpointId: endpointIdMap.get(branch.parallelTo.lastEndpointId) ?? branch.parallelTo.lastEndpointId } } : {}),
         ...(branch.forkFrom ? { forkFrom: { afterEndpointId: endpointIdMap.get(branch.forkFrom.afterEndpointId) ?? branch.forkFrom.afterEndpointId } } : {}),
         endpointIds: branch.endpointIds
           .map((eid) => endpointIdMap.get(eid))

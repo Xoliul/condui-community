@@ -4,6 +4,7 @@ import {
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
 import { findPanelById } from '@/lib/panel/panelTree'
+import { getTrunkClampMeter } from '@/lib/eendraad/clampMeter'
 
 export interface PanelSupplyLink {
   sourcePanel: Panel
@@ -22,6 +23,11 @@ export function isTerminalPanelFeederCircuit(
   return !!protection.subPanelId &&
     !(circuit.subCircuitIds?.length) &&
     circuit.endpoints.every((endpoint) => endpoint.symbol === 'panel_distribution')
+}
+
+/** Circuits that get no drop-zone hints: dedicated board feeders and circuits ending in a clamp meter. */
+export function isCircuitClosedToDropHints(protection: ProtectionDevice, circuit: Circuit): boolean {
+  return isTerminalPanelFeederCircuit(protection, circuit) || !!getTrunkClampMeter(circuit)
 }
 
 /** A board fed from one precise module output, rather than the whole protection. */

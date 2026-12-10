@@ -220,7 +220,7 @@ function circuitCableSpecifications(
     ? missingCableSpecificationSegments(cables, circuit.id, fireClass ? 'fireClass' : 'placement').length > 0
     : segments.length > 0
       ? false // This circuit has only internal rails or DC wiring.
-      : fireClass ? !circuit.cable.fireClass : circuit.wireRoute == null && !circuit.inTube
+      : fireClass ? !circuit.cable?.fireClass : circuit.wireRoute == null && !circuit.inTube
   if (!missing) return { passed: true, coverage: { status: 'passed' } }
   return {
     ...finding(

@@ -1,4 +1,5 @@
 import type { Branch, Circuit } from '@/types/schema'
+import { isOneWireRootRow, getBranchParentEndpointId } from '@/lib/eendraad/parallelSwitching'
 import { canEditOneWireForks } from './oneWireForkProject'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
 import { hasOnlyRiserModelDevices, isRiserConverterDevice } from './oneWireRiserDevices'
@@ -8,7 +9,7 @@ type BranchesOnly = Pick<Circuit, 'branches'>
 
 /** Root branch (never a leg) that feeds a second cable run from the protection. */
 export function hasOneWireRisers(circuit: BranchesOnly): boolean {
-  return !!circuit.branches?.some((branch) => !branch.forkFrom && (branch.stem ?? 0) > 0)
+  return !!circuit.branches?.some((branch) => isOneWireRootRow(branch) && (branch.stem ?? 0) > 0)
 }
 
 /** Raw check used before eligibility: any branch carries a stem field at all. */
@@ -45,8 +46,8 @@ export function getBranchStems(branches: readonly Branch[]): Map<string, number>
       if (known !== undefined) { stem = known; break }
       if (seen.has(cursor.id)) return null
       seen.add(cursor.id); path.push(cursor)
-      if (!cursor.forkFrom) { stem = cursor.stem ?? 0; break }
-      cursor = owner.get(cursor.forkFrom.afterEndpointId)
+      if (isOneWireRootRow(cursor)) { stem = cursor.stem ?? 0; break }
+      cursor = owner.get(getBranchParentEndpointId(cursor)!)
     }
     if (stem === null) return null
     for (const item of path) result.set(item.id, stem)
@@ -56,7 +57,7 @@ export function getBranchStems(branches: readonly Branch[]): Map<string, number>
 
 /** Highest stem in use (0 without risers). */
 export function getMaxStem(circuit: BranchesOnly): number {
-  return (circuit.branches ?? []).reduce((max, branch) => Math.max(max, branch.forkFrom ? 0 : branch.stem ?? 0), 0)
+  return (circuit.branches ?? []).reduce((max, branch) => Math.max(max, branch.forkFrom || branch.parallelTo ? 0 : branch.stem ?? 0), 0)
 }
 
 /**
@@ -68,7 +69,7 @@ export function getMaxStem(circuit: BranchesOnly): number {
 export function normalizeCircuitStems(circuit: Circuit): boolean {
   const branches = circuit.branches
   if (!branches || !hasStemFields(circuit)) return false
-  if (branches.some((branch) => branch.stem !== undefined && (!Number.isSafeInteger(branch.stem) || branch.stem < 0 || !!branch.forkFrom))) return false
+  if (branches.some((branch) => branch.stem !== undefined && (!Number.isSafeInteger(branch.stem) || branch.stem < 0 || !isOneWireRootRow(branch)))) return false
   if (!canEditOneWireRisers(circuit)) return false
   const stems = getBranchStems(branches)
   if (!stems) return false
@@ -102,11 +103,11 @@ export function stemAtInsertIndex(branches: readonly Branch[], index: number, re
 
 /** Insert a new root branch carrying `stem`; `newRiser` appends the next stem to the right. A new row replaces the empty row of its riser. */
 export function insertRootBranch(branches: readonly Branch[], branch: Branch, index: number, options: { stem?: number; newRiser?: boolean; stemStart?: boolean } = {}): Branch[] {
-  const max = branches.reduce((value, item) => Math.max(value, item.forkFrom ? 0 : item.stem ?? 0), 0)
+  const max = branches.reduce((value, item) => Math.max(value, item.forkFrom || item.parallelTo ? 0 : item.stem ?? 0), 0)
   const stem = options.newRiser ? max + 1 : stemAtInsertIndex(branches, index, options.stem)
   const next = [...branches]
   // A drop on a riser's lead or vertical (a stem without a slot) joins the riser at the row nearest the breaker.
-  const first = options.stemStart && !options.newRiser ? next.findIndex((item) => !item.forkFrom && (item.stem ?? 0) === stem) : -1
+  const first = options.stemStart && !options.newRiser ? next.findIndex((item) => isOneWireRootRow(item) && (item.stem ?? 0) === stem) : -1
   const position = options.newRiser ? next.length : first >= 0 ? first : Math.max(0, Math.min(index, next.length))
   next.splice(position, 0, stem > 0 ? { ...branch, stem } : branch)
   // A riser that only held its empty row takes the new row in its place, so no empty sibling stays behind.

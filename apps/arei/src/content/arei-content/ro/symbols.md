@@ -1,7 +1,7 @@
 ---
 title: Simboluri pentru schema monofilară și planul de poziție
 description: Simboluri electrice pentru schema monofilară belgiană și planul de poziție, cu o scurtă explicație pentru fiecare simbol, de la priză și comutator cap-scară la dispozitivul diferențial și piesa de separație a prizei de pământ.
-updated: 2026-11-04
+updated: 2026-12-08
 ---
 
 Mai jos găsești simbolurile electrice care apar pe o schemă monofilară belgiană (eendraadschema) și pe planul de poziție, cu o scurtă explicație pentru fiecare. Cele mai multe corespund tabelului 2.23 din AREI belgian, Cartea 1 (capitolul 2.13), o listă neexhaustivă. Pentru componentele care lipsesc de acolo, de exemplu o baterie de acasă sau un descărcător de supratensiune, {{brand}} folosește un simbol propriu.
@@ -235,7 +235,7 @@ O comandă de automatizare se desenează ca un dreptunghi în două părți: jos
 Contoare care înregistrează consumul sau producția.
 
 ### [energy_meter]
-Un contor kWh, pentru contorul operatorului de rețea sau un contor intermediar, de exemplu pentru un punct de încărcare.
+Un contor kWh, pentru contorul operatorului de rețea sau un contor intermediar, de exemplu pentru un punct de încărcare. Un contor cu clește (TC) nu se află în circuitul de putere, ci măsoară printr-un clește în jurul unui cablu, de exemplu în jurul alimentării, pentru ca o stație de încărcare să își reducă puterea. Desenați cleștele în jurul cablului măsurat, cu o linie subțire până la contor.
 
 ## [energyConversion] Surse și conversie
 Panouri solare, baterii și aparate care schimbă tensiunea sau felul curentului. Caracteristicile unei surse le indici pe schema monofilară sau în dosarul instalației.

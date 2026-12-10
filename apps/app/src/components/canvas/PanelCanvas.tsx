@@ -222,13 +222,11 @@ export default function PanelCanvas({
   const syncSitplanFilterWithPanelView = useCanvasUIStore((s) => s.syncSitplanFilterWithPanelView)
   const setSitplanPanelFilterId = useCanvasUIStore((s) => s.setSitplanPanelFilterId)
   const {
-    closePanelOptionsMenu,
-    feedSideDirection,
-    panelOptionsMenuOpen,
-    setFeedSideDirection,
-    setPanelOptionsMenuOpen,
+    closePanelOptionsMenu, feedSideDirection,
+    openPanelVisibilityMenu, panelOptionsMenuOpen,
+    panelVisibilityMenuOpen, setFeedSideDirection,
+    setPanelOptionsMenuOpen, setPanelVisibilityMenuOpen,
   } = usePanelOptionsMenuState()
-  const [panelVisibilityMenuOpen, setPanelVisibilityMenuOpen] = useState(false)
 
   // Register canvas for export
   // Always return stage if available - export will handle switching panels as needed
@@ -724,6 +722,7 @@ export default function PanelCanvas({
     getProtectionById,
     getTrunkDeviceById,
     hideModuleFromPanel,
+    openVisibilityMenu: openPanelVisibilityMenu,
     modules,
     openDialog,
     panel,

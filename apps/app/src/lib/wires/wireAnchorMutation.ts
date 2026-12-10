@@ -5,6 +5,7 @@ import {
 } from '@/lib/projectV2/planWiring'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { walkPanels, collectCircuits } from '@/lib/panel/panelTree'
+import { followClampTargetAnchors } from '@/lib/eendraad/clampMeterTargets'
 
 function renameKey<T>(record: Record<string, T> | undefined, from: string, to: string): void {
   if (!record || !(from in record)) return
@@ -26,6 +27,7 @@ export function followProjectWireAnchorReferences(
   before?: ProjectV2
 ): void {
   if (!replacements.size) return
+  followClampTargetAnchors(project, replacements)
   const follow = (anchor: string) => replacements.get(anchor) ?? anchor
   const panelsByCircuit = new Map(
     [...walkPanels(getProjectElectricalPanels(project))].flatMap((panel) =>

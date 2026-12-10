@@ -399,7 +399,7 @@ export default function CommunityHome() {
                     }}
                     className="w-full px-4 py-2.5 text-left text-sm text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
                   >
-                    {t('project.openExampleProject', { defaultValue: 'Open Example project' })}
+                    {t('project.openDemo', { defaultValue: 'Open demo' })}
                   </button>
                   <button
                     type="button"
@@ -538,7 +538,7 @@ export default function CommunityHome() {
                   onClick={() => navigate('/demo')}
                   className={`inline-flex items-center gap-2 px-6 py-3 text-sm ${communityPrimaryButtonClass}`}
                 >
-                  {t('project.openExampleProject', { defaultValue: 'Open Example project' })}
+                  {t('project.openDemo', { defaultValue: 'Open demo' })}
                 </button>
               </div>
             </div>

@@ -10,6 +10,7 @@ import type {
   TrunkDevice,
 } from '@/types/schema'
 import { createLegacyEmptyProject } from '@/lib/import/createLegacyEmptyProject'
+import type { TrikTerminalNumber } from '@/lib/import/trik/trikTerminalNumber'
 
 export type Project = ReturnType<typeof createLegacyEmptyProject>
 
@@ -41,10 +42,14 @@ export type TrikNode = {
   symbol: Endpoint['symbol']
   branchKey?: string
   endpointNote?: string
+  /** Connection clamp only: the terminal its `Tekst` names. */
+  terminalNumber?: TrikTerminalNumber
   socketCount?: number
   socketWaterproof?: boolean
   switchVerklikkerlamp?: boolean
   switchPoles?: 1 | 2 | 3 | 4
+  /** Push button: buttons on one plate (`AantalKnoppen`). */
+  switchingCount?: number
   relayProps?: Endpoint['relayProps']
   smokeDetectorProps?: Endpoint['smokeDetectorProps']
   motionDetectorProps?: Endpoint['motionDetectorProps']
@@ -155,6 +160,8 @@ export type TrikBranchDevice = {
 export type TrikCircuitTrunkDevice = {
   id: string
   kind: 'transformer' | 'energy_meter' | 'protection' | 'converter' | 'terminal_strip'
+  /** Terminal strip only: the terminal the clamp's `Tekst` names. */
+  terminalNumber?: TrikTerminalNumber
   label?: string
   /** Converter only: symbol and number of DC outputs (TRiK output leidingen, max 4). */
   converterSymbol?: 'inverter' | 'rectifier' | 'dc_dc_converter'

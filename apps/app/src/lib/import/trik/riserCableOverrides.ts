@@ -11,7 +11,7 @@ export function applyTrikRiserCables(
   circuit: Circuit,
   protectionId: string,
   cables: Readonly<Record<number, TrikRiserCable>>,
-  normalizeCableKind: (kind: string | undefined) => Circuit['cable']['kind'],
+  trikCableKind: (kind: string | undefined) => Pick<Circuit['cable'], 'kind' | 'customKind'>,
 ): void {
   const topDevice = [...(circuit.trunkDevices ?? [])].sort((a, b) => (b.trunkPosition ?? 0) - (a.trunkPosition ?? 0))[0]
   const overrides = Object.entries(cables).map(([stem, own]): NonNullable<Circuit['sectionWireOverrides']>[number] => ({
@@ -22,7 +22,7 @@ export function applyTrikRiserCables(
     riserStem: Number(stem),
     cable: {
       ...circuit.cable,
-      ...(own.kind ? { kind: normalizeCableKind(own.kind) } : {}),
+      ...(own.kind ? trikCableKind(own.kind) : {}),
       ...(own.conductors !== undefined ? { conductors: own.conductors } : {}),
       ...(own.sectionMm2 !== undefined ? { sectionMm2: own.sectionMm2 } : {}),
       ...(own.hasPe !== undefined ? { hasPE: own.hasPe } : {}),

@@ -89,7 +89,7 @@ function runCaption(run: WireRun, anchor: string, shownByDefault: boolean): stri
   return lines
 }
 
-/** Symbols fed by a wire that fans out of a junction: each is a cable of its own, so it shows its type unless hidden. */
+/** Symbols fed by a wire that fans out of a junction: each is a cable of its own, so it shows its type unless it or its circuit hides it. */
 const fanned = new Set<string>()
 
 function registerFannedWires(circuit: Circuit): void {
@@ -101,6 +101,8 @@ function registerFannedWires(circuit: Circuit): void {
     const key = `${ref.parentEndpointId}:${ref.outputIndex}`
     outputs.set(key, [...(outputs.get(key) ?? []), endpoint])
   }
+  // A circuit with its cable hidden hides these too; a setting on one wire can still show it.
+  if (circuit.hideWireLabel === true) return
   for (const members of outputs.values()) {
     const [main, ...legs] = getDomoticaOutputLegs(members)
     const taps = new Set(legs.map((leg) => leg.afterEndpointId))

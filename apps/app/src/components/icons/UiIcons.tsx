@@ -374,3 +374,13 @@ export function QuickPlacerFastIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+/** Two wires joining into one: the one-wire Link tool. Shared by the editor button and the docs `:ui-icon[link-tool]`. */
+export function OneWireLinkIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 22 22" className={className ?? 'h-5 w-5'} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 5H6C10 5 10 11 14 11M2 17H6C10 17 10 11 14 11H20" />
+      <circle cx="14" cy="11" r="1.6" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}

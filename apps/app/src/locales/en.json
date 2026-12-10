@@ -189,7 +189,8 @@
     "cloudSyncPendingMessage": "Your changes are saved on this device. Cloud sync keeps retrying.",
     "cloudSyncConflictTitle": "Not synced: choose a version",
     "browserStorageFullTitle": "Disk full",
-    "browserStorageFullMessage": "This computer's disk is full. Your changes are saved to the cloud only."
+    "browserStorageFullMessage": "This computer's disk is full. Your changes are saved to the cloud only.",
+    "browserStorageFullLocalMessage": "This computer's disk is full, so this local project is no longer being saved. Free up space, or export your project and keep it somewhere else."
   },
   "diagnostics": {
     "anonymousProjectName": "Diagnostics project ({{idShort}})",
@@ -315,6 +316,7 @@
       "pdf": "PDF",
       "labels": "Labels",
       "dxf": "DXF",
+      "trik": "TRiK file",
       "project": "Project file"
     }
   },
@@ -433,6 +435,7 @@
     "placeExistingOnPlan": "Place on plan",
     "hideAllPanelModules": "Hide all panel modules",
     "showAllPanelModules": "Show all panel modules",
+    "oneWireCaptionDisplay": "Set one-wire captions",
     "showAuxiliaryEnclosures": "Show auxiliary enclosures on plan",
     "hideAuxiliaryEnclosures": "Hide auxiliary enclosures on plan",
     "importPlanBackground": "Import plan background",
@@ -753,6 +756,7 @@
     "workflow": {
       "title": "Workflow",
       "placePlanSymbolsManually": "Place symbols on the plan myself",
+      "printPinOnQrLabels": "Print PIN on QR labels",
       "defaultLayout": "Default layout"
     },
     "navigation": {
@@ -918,6 +922,8 @@
       "closedDelimiters": "Added missing closing brackets at the end."
     },
     "openExampleProject": "Open Example project",
+    "openDemo": "Open demo",
+    "chooseDemo": "Choose a demo",
     "exampleTitle": "Try an example project",
     "exampleDescription": "See how a finished setup looks.",
     "examples": {
@@ -1337,7 +1343,23 @@
       "type_generic": "Generic"
     },
     "energyMeter": {
-      "poles": "Poles"
+      "poles": "Poles",
+      "connection": "Measurement",
+      "connection_direct": "Direct",
+      "connection_clamp": "Current clamp (CT)",
+      "clampEndOnly": "Only at the end of a circuit or branch",
+      "clampCable": "Clamp wire type",
+      "clampCableShow": "Show cable on diagram",
+      "clampDetach": "Take clamp off",
+      "clampMoved": "Move clamp",
+      "clampCoils": "Coils",
+      "clampRemove": "Remove clamp",
+      "clampConductor": "Conductor",
+      "clampCoil": "Clamp coil",
+      "clampLeads": "Show clamp wires",
+      "clampLeadsShow": "Show leads on diagram",
+      "clampLeadSupply": "Supply",
+      "clampDetachAll": "Release all clamps"
     },
     "trunkDevice": {
       "title": "Trunk Device",
@@ -1681,6 +1703,21 @@
       "title": "Supply",
       "supplyLabel": "Supply",
       "mainPanelLabel": "Main panel"
+    },
+    "eendraadDisplay": {
+      "title": "Display",
+      "caption": "Caption",
+      "visibility": "Visibility",
+      "phase": "Phases",
+      "cableSpec": "Cable specs",
+      "fireClass": "Fire class",
+      "cableLength": "Cable length",
+      "apply": "Show on all feeders",
+      "applied_one": "{{count}} circuit updated",
+      "applied_few": "{{count}} circuits updated",
+      "applied_many": "{{count}} circuits updated",
+      "applied_other": "{{count}} circuits updated",
+      "undo": "Undo"
     },
     "eendraadNaming": {
       "menuTitle": "Naming",
@@ -3239,6 +3276,20 @@
     },
     "limited": {
       "notice": "This PDF will be watermarked and low-resolution."
+    },
+    "trik": {
+      "noticeTitle": "Export to TRiK",
+      "notice": "Documents and links between panels are not included. Devices TRiK does not have are left out and listed afterwards.",
+      "layout": "Boards",
+      "layoutFiles": "One file per board",
+      "layoutSingle": "One file with all boards",
+      "exportButton": "Export",
+      "droppedTitle": "Not everything was exported",
+      "droppedMessage": "These devices have no TRiK equivalent yet and were not written: {{symbols}}.",
+      "simplifiedMessage": "Some branches, breakers or cables were simplified for TRiK.",
+      "error": "TRiK export failed. Please try again.",
+      "upgradeMessage": "TRiK export requires a Premium subscription.",
+      "signInRequired": "Sign in to export a TRiK file."
     }
   },
   "labelStripExport": {
@@ -3314,6 +3365,7 @@
     "multiSelectSame": "Multiple items selected. Batch editing coming soon.",
     "selectedCount": "{{count}} items selected",
     "mixedValue": "Mixed",
+    "terminalStripNumber": "Terminal strip number",
     "multiSelectUnsupported": "These items cannot be edited together.",
     "notes": "Notes"
   },
@@ -3589,6 +3641,36 @@
     "inverterUnit": "Inverter",
     "nameLabelOnDiagramHint": "When shown, appears above the symbol on the horizontal supply wire."
   },
+  "oneWireLink": {
+    "tool": "Link",
+    "toolDescription": "Drag a symbol onto another to link them",
+    "linked": "Put in parallel",
+    "linkedIdentity": "Linked as one",
+    "linkedChangeover": "Changeover added",
+    "searchAliases": "link parallel switch contacts OR",
+    "refusal": {
+      "default": "Cannot link here",
+      "no_branches": "No rows to link",
+      "unknown_endpoint": "Not found",
+      "endpoint_not_found": "Not found",
+      "different_circuit": "Other circuit",
+      "not_a_contact": "Only switches, pushbuttons and detectors",
+      "source_not_first": "Something before this switch is in series with it",
+      "target_downstream": "Would loop back into its own feed",
+      "nested_leg": "Already in a parallel group",
+      "source_hosts_leg": "Already has a switch in parallel",
+      "no_contact_before_target": "No switch directly in front of this load",
+      "not_ac_final_branch": "Only rows of an ordinary AC circuit",
+      "source_on_riser": "Would empty a riser",
+      "overlapping_run": "Overlaps a parallel group",
+      "different_junction_kind": "Only to another of the same kind",
+      "already_same_identity": "Already the same one",
+      "junction_panel_in_circuit": "This circuit already connects to that junction panel",
+      "not_linkable": "Cannot link these",
+      "already_changeover": "This supply already has a changeover",
+      "not_this_supply": "Only onto the supply of its own board"
+    }
+  },
   "installDates": {
     "tool": "Install date",
     "toolDescription": "Mark selected one-wire items by date",
@@ -3657,8 +3739,13 @@
     "add": "Add documents",
     "emptyTitle": "No documents yet",
     "drop": "Drop PDFs or images",
+    "dropWithTrik": "Drop PDFs, images or TRiK files",
     "rejected_one": "{{count}} file skipped: only PDF and images",
     "rejected_other": "{{count}} files skipped: only PDF and images",
+    "rejectedWithTrik_one": "{{count}} file skipped: only PDF, images and TRiK files",
+    "rejectedWithTrik_few": "{{count}} files skipped: only PDF, images and TRiK files",
+    "rejectedWithTrik_many": "{{count}} files skipped: only PDF, images and TRiK files",
+    "rejectedWithTrik_other": "{{count}} files skipped: only PDF, images and TRiK files",
     "back": "All documents",
     "categories": {
       "inspection": "Inspection & compliance",
@@ -3669,6 +3756,8 @@
     },
     "category": "Category",
     "name": "Name",
+    "downloadOriginal": "Download original",
+    "originalSourceHint": "Original imported file",
     "pages_one": "{{count}} page",
     "pages_other": "{{count}} pages",
     "includeInExport": "Include in export",
@@ -4032,6 +4121,14 @@
     "expandModule": "Expand module",
     "empty": "No modules match the filters.",
     "emptyGroups": "No groups assigned yet.",
+    "search": "Find addresses",
+    "noResults": "No matches found.",
+    "sortBy": "Sort by",
+    "focusSelected": "Focus selected",
+    "collapsePanel": "Collapse panel",
+    "expandPanel": "Expand panel",
+    "collapsePushbutton": "Collapse pushbutton",
+    "expandPushbutton": "Expand pushbutton",
     "view": "View",
     "viewModules": "Modules",
     "filters": "Filters",
@@ -4047,6 +4144,7 @@
     "feed": "Fed from",
     "feedSupply": "Main supply",
     "add": "Add",
+    "appendToProject": "Append to project",
     "error": "Could not add the TRiK file."
   },
   "wheelBehaviorHint": {

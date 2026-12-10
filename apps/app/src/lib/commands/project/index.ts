@@ -5,6 +5,7 @@ import { panelRewire } from './commands/panelRewire'
 import { ProjectCommandRegistry } from './registry'
 import { electricalPlaceSymbol } from './commands/electricalPlaceSymbol'
 import { electricalCreateFork, electricalDeleteEmptyFork } from './commands/electricalFork'
+import { electricalLinkParallel, electricalUnlinkParallel } from './commands/electricalParallel'
 import { electricalCreateRiser, electricalDeleteEmptyRiser, electricalJoinRisers } from './commands/electricalRiser'
 import { eendraadMoveEndpoints } from './commands/eendraadMoveEndpoints'
 import { electricalAssignEndpoints } from './commands/electricalAssignEndpoints'
@@ -54,6 +55,8 @@ import {
   cableAcceptLengthEstimates,
 } from './commands/planFinishing'
 import { electricalDuplicateProtection } from './commands/electricalDuplicateProtection'
+import { electricalSetClampTarget } from './commands/electricalSetClampTarget'
+import { electricalSetClampCoils } from './commands/electricalSetClampCoils'
 import { electricalDuplicateElements } from './commands/electricalDuplicateElements'
 import { panelMoveSupply } from './commands/panelMoveSupply'
 import { endpointResizeDomoticaOutputs } from './commands/endpointResizeDomoticaOutputs'
@@ -139,6 +142,8 @@ export function createProjectCommandRegistry(): ProjectCommandRegistry {
     .register(electricalPlaceSymbol)
     .register(electricalCreateFork)
     .register(electricalDeleteEmptyFork)
+    .register(electricalLinkParallel)
+    .register(electricalUnlinkParallel)
     .register(electricalCreateRiser)
     .register(electricalJoinRisers)
     .register(electricalDeleteEmptyRiser)
@@ -173,6 +178,8 @@ export function createProjectCommandRegistry(): ProjectCommandRegistry {
     .register(junctionEdit)
     .register(junctionEnsureAsset)
     .register(electricalDuplicateProtection)
+    .register(electricalSetClampTarget)
+    .register(electricalSetClampCoils)
     .register(electricalDuplicateElements)
     .register(panelMoveSupply)
     .register(endpointResizeDomoticaOutputs)

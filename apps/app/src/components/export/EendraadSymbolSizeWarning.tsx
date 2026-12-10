@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { BottomUpLayoutResult } from '@/lib/layout/bottomUpLayout'
 import type { ExportPaperSize } from '@/lib/export/pageSizes'
 import { getEendraadPackingTitle } from '@/lib/export/eendraadPackingTitle'
+import { getEendraadPackingFreeNotes } from '@/lib/export/slicing/eendraadFreeNotes'
 import { getUndersizedEendraadBoards } from '@/lib/export/slicing/eendraadSymbolSize'
 
 type WarningProject = Parameters<typeof getEendraadPackingTitle>[0]
@@ -24,7 +25,8 @@ export function EendraadSymbolSizeWarning({
   const boards = useMemo(() => {
     if (!enabled || !project || !layout) return []
     return getUndersizedEendraadBoards(layout.panels, paperSize, (panelLayout) =>
-      getEendraadPackingTitle(project, panelLayout.panel)
+      getEendraadPackingTitle(project, panelLayout.panel),
+      (panelLayout) => getEendraadPackingFreeNotes(project, panelLayout)
     )
   }, [enabled, project, layout, paperSize])
   if (boards.length === 0) return null

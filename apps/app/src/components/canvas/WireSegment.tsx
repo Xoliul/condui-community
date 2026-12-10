@@ -54,8 +54,10 @@ import {
 import { getWireLengthLabel } from '@/lib/wires/wireFingerprint'
 import {
   getVerticalRouteIndicatorEndY,
+  getVerticalRouteTubeOffset,
   getVerticalWallRouteSymbolOffsets,
 } from '@/lib/wires/wireRouteIndicatorGeometry'
+import { getCircuitConverterDcConnectionCount } from '@/lib/layout/circuitConverterGeometry'
 import { getDomainForSymbol, getSymbolById } from '@/lib/symbols'
 import { DomainMarker } from '@/components/canvas/eendraad/DomainMarker'
 import { ConductorMarks } from '@/components/canvas/shared/ConductorMarks'
@@ -238,6 +240,7 @@ function SupplyWireRouteIndicators({
 const LocalizedWireTextLabel = memo(function LocalizedWireTextLabel({
   wireSegment,
   wireLabelOffsetAlongWire,
+  labelDistanceFromWire,
   fontFamily,
   color,
   onLabelClick,
@@ -246,6 +249,7 @@ const LocalizedWireTextLabel = memo(function LocalizedWireTextLabel({
 }: {
   wireSegment: WireSegment
   wireLabelOffsetAlongWire: number
+  labelDistanceFromWire: number
   fontFamily: string
   color: string
   onLabelClick: (event: unknown) => void
@@ -254,8 +258,6 @@ const LocalizedWireTextLabel = memo(function LocalizedWireTextLabel({
 }) {
   const { t } = useTranslation()
   const translateWire = t as unknown as WireTranslateFn
-  const labelDistanceFromWire =
-    WIRE_LABEL_DISTANCE_FROM_WIRE + (wireSegment.wireRoute === 'air' ? 2 : 0)
 
   return (
     <WireTextLabel
@@ -604,6 +606,18 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
   const routeIndicatorEndY = getVerticalRouteIndicatorEndY(wireSegment)
   const routeIndicatorDeltaY = routeIndicatorEndY - wireSegment.startPoint.y
   const centeredIndicatorY = routeIndicatorDeltaY / 2 + 10
+  const isMultiOutputCircuitConverterLead =
+    !!fromTrunkDevice &&
+    !fromTrunkDevice.supplyPath &&
+    wireSegment.converterDcConnection?.converterId === fromTrunkDevice.id &&
+    getCircuitConverterDcConnectionCount(fromTrunkDevice) > 1
+  const usesConverterWallRoutePlacement =
+    isMultiOutputCircuitConverterLead &&
+    (effectiveRoute === 'inWall' || effectiveRoute === 'onWall')
+  const tubeIndicatorY = getVerticalRouteTubeOffset(
+    routeIndicatorDeltaY,
+    usesConverterWallRoutePlacement ? 'converterOutput' : 'ends'
+  )
   const fromDeviceSymbolId = fromTrunkDevice?.symbol ?? fromEndpoint?.symbol
   const fromDeviceSymbol = fromDeviceSymbolId ? getSymbolById(fromDeviceSymbolId) : null
   const fromDeviceDomainInfo = fromDeviceSymbol ? getDomainForSymbol(fromDeviceSymbol.id) : null
@@ -613,7 +627,6 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
     ? fromTrunkDevice.showDomainChangeLabel !== false
     : true
   const domainLabelText: 'AC' | 'DC' = wireSegment.domain === 'DC' ? 'DC' : 'AC'
-  const isTrunkConversionOutput = !!fromTrunkDevice
   const isBranchConversionOutput = !!fromEndpoint
   const shouldDrawDomainLabelOnWire = shouldShowDomainChangeMarker(
     wireSegment,
@@ -680,11 +693,14 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
   const protectionPhaseLabelWidth = 48
   const protectionPhaseLabelOffsetY = targetProtectionType === 'SPD' ? 14 : 4
 
-  const domainLabelOffsetX = isTrunkConversionOutput && isWireLabelVisible ? 10 : 0
+  const wireLabelDistanceFromWire =
+    WIRE_LABEL_DISTANCE_FROM_WIRE +
+    (wireSegment.wireRoute === 'air' ? 2 : 0) +
+    (wireSegment.wireLabelOffsetFromWire ?? 0) +
+    (isMultiOutputCircuitConverterLead ? 10 : 0)
   const domainLabelX =
-    wireSegment.startPoint.x + (isBranchConversionOutput ? 7 : 10) + domainLabelOffsetX
+    wireSegment.startPoint.x + (isBranchConversionOutput ? 7 : 10)
   const domainLabelY = wireSegment.startPoint.y - 4
-
   const conductorMarkLayout = wireSegment.conductorMarks
     ? layoutOneWireConductorMarks(wireSegment, {
         cableLabel: showCableLabel
@@ -702,11 +718,13 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
               labelEndPoint:
                 wireSegment.wireLabelBaseEndPoint ?? wireSegment.wireLabelEndPoint ?? wireSegment.endPoint,
               fontFamily,
-              distanceFromWire: WIRE_LABEL_DISTANCE_FROM_WIRE + (wireSegment.wireRoute === 'air' ? 2 : 0),
+              distanceFromWire: wireLabelDistanceFromWire,
               offsetAlongWire: wireLabelOffsetAlongWire,
             }
           : undefined,
         verticalRoute: showVerticalRouteIndicators ? effectiveRoute : undefined,
+        verticalConverterOutputRoute:
+          showVerticalRouteIndicators && isMultiOutputCircuitConverterLead,
         verticalTube: showVerticalRouteIndicators && wireSegment.inTube === true,
         supplyRouteGlyphs:
           showSupplyRouteIndicators && (wireSegment.inTube === true || !!effectiveRoute),
@@ -865,6 +883,7 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
         <LocalizedWireTextLabel
           wireSegment={wireSegment}
           wireLabelOffsetAlongWire={wireLabelOffsetAlongWire + (conductorMarkLayout?.labelShift ?? 0)}
+          labelDistanceFromWire={wireLabelDistanceFromWire}
           fontFamily={fontFamily}
           color={colors.wireColor}
           onLabelClick={handleClick}
@@ -951,7 +970,7 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
             {wireSegment.inTube && (
               <Circle
                 x={effectiveRoute === 'air' ? -8 : -6}
-                y={effectiveRoute === 'ground' ? centeredIndicatorY + 7 : centeredIndicatorY}
+                y={effectiveRoute === 'ground' ? centeredIndicatorY + 7 : tubeIndicatorY}
                 radius={3}
                 stroke={colors.wireColor}
                 strokeWidth={1}
@@ -1020,7 +1039,8 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
                 const [firstSymbolY, secondSymbolY] =
                   getVerticalWallRouteSymbolOffsets(
                     routeIndicatorDeltaY,
-                    conductorMarkLayout?.wallSymbolMargin
+                    conductorMarkLayout?.wallSymbolMargin,
+                    isMultiOutputCircuitConverterLead ? 'converterOutput' : 'ends'
                   )
                 const wallLines = WALL_ROUTE_LINES.map((points, i) => (
                   <Line

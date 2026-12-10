@@ -3,6 +3,7 @@
  * A drop there creates the next riser with the placed or moved content. Series and trunk hits win over the zone,
  * and the zone sits at the split height, below the cable captions and clear of the breaker label.
  */
+import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import type { BottomUpLayoutResult } from './bottomUpLayout'
 import { getPanelDiagramId } from './bottomUpLayout'
 import type { BranchDropTargets } from './branchDropInteraction'
@@ -37,7 +38,7 @@ export function collectNewRiserDropTargets(
       if (!circuit || (tapCircuitIds && !tapCircuitIds.has(circuit.id))) continue
       if (!hasRiserTrunkContent(circuit) || !canEditOneWireRisers(circuit) || panel.panel.protections.some((protection) =>
         isTerminalPanelFeederCircuit(protection, circuit) && protection.circuits?.some((entry) => entry.id === circuit.id))) continue
-      const roots = panel.branches.filter((branch) => branch.circuitId === circuitId && !branch.forkFrom)
+      const roots = panel.branches.filter((branch) => branch.circuitId === circuitId && isOneWireRootRow(branch))
       if (!roots.length) continue
       const trunkX = Math.min(...roots.map((branch) => branch.trunkX))
       const lastX = Math.max(...roots.map((branch) => branch.trunkX))

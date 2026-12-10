@@ -5,6 +5,7 @@
 import type { BottomUpLayoutResult } from '@/lib/layout/bottomUpLayout'
 import { buildSitplanExportTargets } from './sitplanExportPlan'
 import { estimateEendraadPageCount } from './slicing/eendraadSlicing'
+import { getEendraadPackingFreeNotes } from './slicing/eendraadFreeNotes'
 import type { ProjectWithOptionalV2Building } from '@/lib/projectV2/buildingFloors'
 import {
   getProjectElectricalPanels,
@@ -75,7 +76,8 @@ export function calculatePageCounts(
       eendraad = estimateEendraadPageCount(
         layout.panels,
         options.eendraadPaperSize,
-        (panelLayout) => getEendraadPackingTitle(project, panelLayout.panel)
+        (panelLayout) => getEendraadPackingTitle(project, panelLayout.panel),
+        (panelLayout) => getEendraadPackingFreeNotes(project, panelLayout)
       )
     } else {
       // No layout available - estimate based on number of panels

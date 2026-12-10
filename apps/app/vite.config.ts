@@ -291,6 +291,7 @@ const aliases = {
   '@/hooks/useExerciseValidationAccess': './src/editions/community/communityExerciseValidationAccess.ts',
   '@/hooks/useCloudSyncLag': './src/editions/community/communityCloudSyncLag.ts',
   '@/components/import/TrikMergeMenuItem': './src/editions/community/communityTrikMergeMenuItem.tsx',
+  '@/components/export/TrikExportMenuItem': './src/editions/community/communityTrikExportMenuItem.tsx',
   '@/lib/junction/junctionHostedHooks': './src/editions/community/communityJunctionHooks.ts',
   '@/lib/junction/junctionCommandHooks': './src/editions/community/communityJunctionCommandHooks.ts',
   '@/lib/junction/junctionEditorUiHooks': './src/editions/community/communityJunctionEditorUiHooks.ts',

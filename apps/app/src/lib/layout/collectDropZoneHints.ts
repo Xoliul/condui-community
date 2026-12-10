@@ -13,7 +13,7 @@ import {
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
 import { getDomoticaEndpointInputDomain } from '@/lib/eendraad/domoticaOutputOrdering'
-import { isTerminalPanelFeederCircuit } from '@/lib/eendraad/panelSupplyLink'
+import { isCircuitClosedToDropHints } from '@/lib/eendraad/panelSupplyLink'
 import { getEndpointTypeFromSymbol } from '@/utils'
 import {
   resolveSymbolPortsForWire,
@@ -322,7 +322,7 @@ function circuitIsTerminalPanelFeeder(
     for (const panel of context.entities.panelsById.values()) {
       for (const protection of panel.protections ?? []) {
         for (const circuit of protection.circuits ?? []) {
-          if (isTerminalPanelFeederCircuit(protection, circuit)) ids.add(circuit.id)
+          if (isCircuitClosedToDropHints(protection, circuit)) ids.add(circuit.id)
         }
       }
     }
@@ -332,7 +332,7 @@ function circuitIsTerminalPanelFeeder(
   while (stack.length) {
     const panel = stack.pop()!
     for (const protection of panel.protections ?? []) {
-      if (protection.circuits?.some((c) => c.id === circuitId && isTerminalPanelFeederCircuit(protection, c))) {
+      if (protection.circuits?.some((c) => c.id === circuitId && isCircuitClosedToDropHints(protection, c))) {
         return true
       }
     }

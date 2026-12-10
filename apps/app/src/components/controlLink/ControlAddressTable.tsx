@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Download } from 'lucide-react'
+import { ChevronRight, Download, Search, Target } from 'lucide-react'
 import CustomDropdown from '@/components/common/CustomDropdown'
 import { DebouncedTextInput } from '@/components/forms'
 import { ExportToggle } from '@/components/documents/ExportToggle'
@@ -31,6 +31,7 @@ import { CONTROL_SYSTEMS, type ControlSystem, type Endpoint } from '@/types/sche
 
 /** View and filters of the address table, kept for the session and shared with its properties. */
 type AddressTableView = 'devices' | 'groups'
+type AddressTableSort = 'module' | 'channel' | 'group' | 'connected' | 'circuit'
 interface AddressTableViewState {
   view: AddressTableView
   filter: AddressTableFilter
@@ -142,15 +143,34 @@ export function ControlAddressTable() {
   const { panels, devices, view, labels } = useAddressTableModel()
   const selection = useUIStore((s) => s.selection)
   const setSelection = useUIStore((s) => s.setSelection)
+  const dialogOpen = useDialogStore((state) => Boolean(state.dialog))
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const [collapsedPanels, setCollapsedPanels] = useState<ReadonlySet<string>>(() => new Set())
+  const [collapsedButtons, setCollapsedButtons] = useState<ReadonlySet<string>>(() => new Set())
   const toggle = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current)
       if (!next.delete(key)) next.add(key)
       return next
     })
+  const togglePanel = (key: string) =>
+    setCollapsedPanels((current) => {
+      const next = new Set(current)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  const toggleButtonGroup = (key: string) =>
+    setCollapsedButtons((current) => {
+      const next = new Set(current)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
   const selectedIds = selection.type === 'endpoint' ? selection.ids : []
   const [activeConnectionId, setActiveConnectionId] = useState<string>()
+  const [query, setQuery] = useState('')
+  const [sortBy, setSortBy] = useState<AddressTableSort>('module')
+  const [focusRequest, setFocusRequest] = useState<{ connectionId?: string; deviceId: string }>()
+  const focusSelectedRef = useRef<() => boolean>(() => false)
   const select = (endpointId: string, connectionId?: string) => {
     setActiveConnectionId(connectionId)
     setSelection({ type: 'endpoint', ids: [endpointId] })
@@ -185,7 +205,7 @@ export function ControlAddressTable() {
     for (const panel of walkPanels(panels)) order.set(panel.id, index++)
     return order
   }, [panels])
-  const sortedDevices = useMemo(
+  const orderedDevices = useMemo(
     () =>
       [...devices].sort(
         (left, right) =>
@@ -194,10 +214,52 @@ export function ControlAddressTable() {
     [devices, boardOrder]
   )
 
+  const searchText = query.trim().toLocaleLowerCase()
+  const containsSearch = (...values: Array<string | undefined>) =>
+    !searchText || values.some((value) => value?.toLocaleLowerCase().includes(searchText))
+  const rowMatchesSearch = (row: AddressTableRow) =>
+    containsSearch(row.load, row.channel, row.groups.join(' '), row.circuit, row.busName, row.deviceAddress, labels.sourceLabel(row.source))
+  const rowSortValue = (row: AddressTableRow & { deviceLabel?: string }) => {
+    if (sortBy === 'channel') return row.channel ?? ''
+    if (sortBy === 'group') return row.groups.join(' ')
+    if (sortBy === 'connected') return row.load
+    if (sortBy === 'circuit') return row.circuit
+    return row.deviceLabel ?? row.deviceId
+  }
+  const compareText = (left: string, right: string) =>
+    left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' })
+  const searchedDevices = orderedDevices.flatMap((device) => {
+    const matchesDevice = containsSearch(
+      device.label,
+      device.system,
+      device.outputSystem,
+      device.deviceAddress,
+      device.line,
+      device.panelName,
+    )
+    const rows = matchesDevice || !searchText ? device.rows : device.rows.filter(rowMatchesSearch)
+    if (searchText && !matchesDevice && rows.length === 0) return []
+    const sortedRows = sortBy === 'module'
+      ? rows
+      : [...rows].sort((left, right) => compareText(rowSortValue(left), rowSortValue(right)))
+    return [{ ...device, rows: sortedRows }]
+  })
+  const groups = view === 'groups' ? groupAddressTable(searchedDevices) : []
+  if (sortBy !== 'group') {
+    for (const group of groups) group.rows.sort((left, right) => compareText(rowSortValue(left), rowSortValue(right)))
+    groups.sort((left, right) => {
+      const byEntry = compareText(
+        left.rows[0] ? rowSortValue(left.rows[0]) : '',
+        right.rows[0] ? rowSortValue(right.rows[0]) : '',
+      )
+      return byEntry || compareText(left.group, right.group)
+    })
+  }
+
   const visibleRows =
     view === 'devices'
-      ? sortedDevices.flatMap((device) => (collapsed.has(device.deviceId) ? [] : device.rows))
-      : groupAddressTable(sortedDevices).flatMap((entry) => entry.rows)
+      ? searchedDevices.flatMap((device) => (collapsed.has(device.deviceId) ? [] : device.rows))
+      : groups.flatMap((entry) => entry.rows)
   const activeRow = visibleRows.find((row) => row.connectionId === activeConnectionId && selectedIds.includes(row.endpointId))
   const isRowSelected = (row: AddressTableRow) => selectedIds.includes(row.endpointId) &&
     (!activeRow || activeRow.endpointId !== row.endpointId || row.connectionId === activeRow.connectionId)
@@ -206,6 +268,75 @@ export function ControlAddressTable() {
   const sidePaddingPx = useSidePaddingThatYields(listRef, tableRef, devices.length > 0)
   const pointerInsideRef = useRef(false)
   const stepRef = useRef<(delta: number) => boolean>(() => false)
+  useLayoutEffect(() => {
+    focusSelectedRef.current = () => {
+      let focusDevices = devices
+      let selectedRows = focusDevices.flatMap((device) => device.rows
+        .filter((row) => selectedIds.includes(row.endpointId))
+        .map((row) => ({ device, row })))
+      let selectedDevice = focusDevices.find((device) => selectedIds.includes(device.deviceId))
+      if (selectedRows.length === 0 && !selectedDevice) {
+        focusDevices = buildAddressTable(panels)
+        selectedRows = focusDevices.flatMap((device) => device.rows
+          .filter((row) => selectedIds.includes(row.endpointId))
+          .map((row) => ({ device, row })))
+        selectedDevice = focusDevices.find((device) => selectedIds.includes(device.deviceId))
+        if (selectedRows.length > 0 || selectedDevice) setViewState({ view: 'devices', filter: {} })
+      }
+      const active = selectedRows.find(({ row }) => row.connectionId === activeConnectionId)
+      const target = active ?? selectedRows[0]
+      if (target) {
+        setViewState({ view: 'devices' })
+        setQuery('')
+        setCollapsed((current) => {
+          if (!current.has(target.device.deviceId)) return current
+          const next = new Set(current)
+          next.delete(target.device.deviceId)
+          return next
+        })
+        const panelKey = target.device.panelId ?? (target.device.panelName || target.device.deviceId)
+        setCollapsedPanels((current) => {
+          if (!current.has(panelKey)) return current
+          const next = new Set(current)
+          next.delete(panelKey)
+          return next
+        })
+        setCollapsedButtons((current) => {
+          if (!current.has(target.row.endpointId)) return current
+          const next = new Set(current)
+          next.delete(target.row.endpointId)
+          return next
+        })
+        setFocusRequest({ connectionId: target.row.connectionId, deviceId: target.device.deviceId })
+        return true
+      }
+      if (!selectedDevice) return false
+      setViewState({ view: 'devices' })
+      setQuery('')
+      setCollapsed((current) => {
+        if (!current.has(selectedDevice.deviceId)) return current
+        const next = new Set(current)
+        next.delete(selectedDevice.deviceId)
+        return next
+      })
+      const panelKey = selectedDevice.panelId ?? (selectedDevice.panelName || selectedDevice.deviceId)
+      setCollapsedPanels((current) => {
+        if (!current.has(panelKey)) return current
+        const next = new Set(current)
+        next.delete(panelKey)
+        return next
+      })
+      setFocusRequest({ deviceId: selectedDevice.deviceId })
+      return true
+    }
+  })
+  useLayoutEffect(() => {
+    if (!focusRequest) return
+    const target = focusRequest.connectionId
+      ? listRef.current?.querySelector(`[data-connection="${CSS.escape(focusRequest.connectionId)}"]`)
+      : listRef.current?.querySelector(`[data-module="${CSS.escape(focusRequest.deviceId)}"]`)
+    target?.scrollIntoView({ block: 'center' })
+  }, [focusRequest, searchedDevices, view, query, collapsed, collapsedPanels, collapsedButtons])
   useLayoutEffect(() => {
     stepRef.current = (delta) => {
       let index = visibleRows.findIndex((row) => row.connectionId === activeConnectionId && selectedIds.includes(row.endpointId))
@@ -222,9 +353,15 @@ export function ControlAddressTable() {
   })
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && pointerInsideRef.current) {
+        if (isKeyboardTypingTarget(event.target) || dialogOpen) return
+        if (!focusSelectedRef.current()) return
+        event.preventDefault()
+        return
+      }
       if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
       if (event.ctrlKey || event.metaKey || event.altKey || !pointerInsideRef.current) return
-      if (isKeyboardTypingTarget(event.target) || useDialogStore.getState().dialog) return
+      if (isKeyboardTypingTarget(event.target) || dialogOpen) return
       if (!stepRef.current(event.key === 'ArrowDown' ? 1 : -1)) return
       // Capture phase: the app-wide arrow shortcuts must not also nudge anything.
       event.preventDefault()
@@ -232,7 +369,7 @@ export function ControlAddressTable() {
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [])
+  }, [dialogOpen])
 
   const rowClass = (selected: boolean) =>
     `cursor-pointer rounded outline-2 -outline-offset-2 outline-yellow-400 ${
@@ -280,8 +417,6 @@ export function ControlAddressTable() {
       : [labels.groups, t('controlAddresses.module', 'Module'), labels.channel, labels.direction, labels.load, labels.circuit, labels.source]
 
   let previousBoard: string | undefined
-  const groups = view === 'groups' ? groupAddressTable(sortedDevices) : []
-
   return (
     <div
       ref={listRef}
@@ -289,6 +424,7 @@ export function ControlAddressTable() {
       style={{ paddingInline: sidePaddingPx }}
       data-testid="control-address-table"
       data-documents-scroll="true"
+      data-app-scroll="true"
       onMouseEnter={() => {
         pointerInsideRef.current = true
       }}
@@ -296,9 +432,47 @@ export function ControlAddressTable() {
         pointerInsideRef.current = false
       }}
     >
-      {devices.length === 0 || (view === 'groups' && groups.length === 0) ? (
+      <div className="sticky top-0 z-20 flex gap-2 bg-white p-2 dark:bg-gray-900">
+        <label className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+          <input
+            type="search"
+            aria-label={t('controlAddresses.search', 'Find addresses')}
+            placeholder={t('controlAddresses.search', 'Find addresses')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="w-full rounded-md border border-gray-300 bg-white py-1.5 pl-8 pr-2 text-sm text-gray-800 placeholder:text-gray-500 focus:border-sky-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+          />
+        </label>
+        <select
+          aria-label={t('controlAddresses.sortBy', 'Sort by')}
+          value={sortBy}
+          onChange={(event) => setSortBy(event.target.value as AddressTableSort)}
+          className="max-w-40 rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+        >
+          <option value="module">{t('controlAddresses.module', 'Module')}</option>
+          <option value="channel">{labels.channel}</option>
+          <option value="group">{labels.groups}</option>
+          <option value="connected">{labels.load}</option>
+          <option value="circuit">{labels.circuit}</option>
+        </select>
+        <button
+          type="button"
+          aria-label={t('controlAddresses.focusSelected', 'Focus selected')}
+          title={t('controlAddresses.focusSelected', 'Focus selected')}
+          disabled={selectedIds.length === 0}
+          onClick={() => focusSelectedRef.current()}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+        >
+          <Target className="h-4 w-4" />
+          <kbd className="rounded border border-gray-300 px-1 text-[10px] dark:border-gray-600">F</kbd>
+        </button>
+      </div>
+      {searchedDevices.length === 0 || (view === 'groups' && groups.length === 0) ? (
         <p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-          {view === 'groups'
+          {searchText
+            ? t('controlAddresses.noResults', 'No matches found.')
+            : view === 'groups'
             ? t('controlAddresses.emptyGroups', 'No groups assigned yet.')
             : t('controlAddresses.empty', 'No modules match the filters.')}
         </p>
@@ -315,10 +489,12 @@ export function ControlAddressTable() {
           </thead>
           <tbody>
             {view === 'devices' &&
-              sortedDevices.map((device) => {
+              searchedDevices.map((device) => {
                 const boardName = device.panelName ?? ''
                 const boardHeader = boardName !== previousBoard
                 previousBoard = boardName
+                const panelKey = device.panelId ?? (boardName || device.deviceId)
+                const panelOpen = !collapsedPanels.has(panelKey)
                 const open = !collapsed.has(device.deviceId)
                 const holdsSelection =
                   !open && device.rows.some((row) => selectedIds.includes(row.endpointId))
@@ -345,6 +521,27 @@ export function ControlAddressTable() {
                   labels.system,
                   labels.relay
                 )
+                const displayRows: Array<{ rows: AddressTableRow[]; nestedButtons: boolean }> = []
+                const buttonGroups = new Map<string, AddressTableRow[]>()
+                for (const row of device.rows) {
+                  if (row.buttonIndex == null) {
+                    displayRows.push({ rows: [row], nestedButtons: false })
+                    continue
+                  }
+                  const rows = buttonGroups.get(row.endpointId)
+                  if (rows) rows.push(row)
+                  else {
+                    const first = [row]
+                    buttonGroups.set(row.endpointId, first)
+                    displayRows.push({ rows: first, nestedButtons: false })
+                  }
+                }
+                for (const group of displayRows) {
+                  if (group.rows.length > 1) {
+                    group.rows.sort((left, right) => (left.buttonIndex ?? 0) - (right.buttonIndex ?? 0))
+                    group.nestedButtons = true
+                  }
+                }
                 return (
                   <Fragment key={device.deviceId}>
                     {boardHeader && boardName && (
@@ -353,12 +550,25 @@ export function ControlAddressTable() {
                           colSpan={7}
                           className="pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300"
                         >
-                          {boardName}
+                          <button
+                            type="button"
+                            aria-expanded={panelOpen}
+                            aria-label={panelOpen
+                              ? t('controlAddresses.collapsePanel', 'Collapse panel')
+                              : t('controlAddresses.expandPanel', 'Expand panel')}
+                            className="inline-flex items-center gap-1 rounded hover:text-gray-900 dark:hover:text-white"
+                            onClick={() => togglePanel(panelKey)}
+                          >
+                            <ChevronRight className={`h-3.5 w-3.5 transition-transform ${panelOpen ? 'rotate-90' : ''}`} />
+                            {boardName}
+                          </button>
                         </td>
                       </tr>
                     )}
+                    {panelOpen && <>
                     {(!open || device.rows.length === 0) && (
                       <tr
+                        data-module={device.deviceId}
                         className={`cursor-pointer rounded bg-gray-50 outline-2 -outline-offset-2 outline-yellow-400 dark:bg-gray-800/60 ${
                           holdsSelection || selectedIds.includes(device.deviceId) ? 'outline' : 'hover:outline-dashed'
                         }`}
@@ -379,45 +589,107 @@ export function ControlAddressTable() {
                       </tr>
                     )}
                     {open &&
-                      device.rows.map((row, index) => (
-                        <tr
-                          key={row.connectionId}
-                          data-endpoint={row.endpointId}
-                          data-connection={row.connectionId}
-                          aria-selected={isRowSelected(row)}
-                          className={rowClass(isRowSelected(row))}
-                          onClick={() => select(row.endpointId, row.connectionId)}
-                        >
-                          <td
-                            className={`py-1.5 pr-2 font-medium whitespace-nowrap text-gray-800 dark:text-gray-100 ${
-                              index === 0 ? 'pl-2' : 'pl-7'
-                            }`}
-                          >
-                            {index === 0 ? (
-                              <span className="flex items-center gap-1">
-                                {toggleButton}
-                                <span>{device.label}</span>
-                                {details && (
-                                  <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">
-                                    {details}
+                      displayRows.map((group, groupIndex) => {
+                        if (group.nestedButtons) {
+                          const first = group.rows[0]!
+                          const endpoint = endpointOf(first.endpointId)
+                          return (
+                            <Fragment key={`buttons:${first.endpointId}`}>
+                              <tr
+                                data-endpoint={first.endpointId}
+                                data-connection={first.connectionId}
+                                data-module={groupIndex === 0 ? device.deviceId : undefined}
+                                aria-selected={isRowSelected(first)}
+                                className="bg-gray-50 outline-2 -outline-offset-2 outline-yellow-400 dark:bg-gray-800/60"
+                                onClick={() => select(first.endpointId, first.connectionId)}
+                              >
+                                <td className="px-2 py-1.5 font-medium whitespace-nowrap text-gray-800 dark:text-gray-100">
+                                  {groupIndex === 0 ? (
+                                    <span className="flex items-center gap-1">
+                                      {toggleButton}
+                                      {device.label}
+                                      {details && <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">{details}</span>}
+                                    </span>
+                                  ) : null}
+                                </td>
+                                <td colSpan={6} className="px-2 py-1.5">
+                                  <span className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      aria-expanded={!collapsedButtons.has(first.endpointId)}
+                                      aria-label={collapsedButtons.has(first.endpointId)
+                                        ? t('controlAddresses.expandPushbutton', 'Expand pushbutton')
+                                        : t('controlAddresses.collapsePushbutton', 'Collapse pushbutton')}
+                                      className="-ml-1 shrink-0 rounded p-0.5 text-gray-500 hover:bg-gray-200 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+                                      onClick={(event) => {
+                                        event.stopPropagation()
+                                        toggleButtonGroup(first.endpointId)
+                                      }}
+                                    >
+                                      <ChevronRight className={`h-4 w-4 transition-transform ${collapsedButtons.has(first.endpointId) ? '' : 'rotate-90'}`} />
+                                    </button>
+                                    <LoadCell
+                                      endpoint={endpoint}
+                                      label={[endpoint?.label, first.busName, first.deviceAddress].filter(Boolean).join(' · ') || first.load}
+                                    />
                                   </span>
-                                )}
-                              </span>
-                            ) : (
-                              device.label
-                            )}
-                          </td>
-                          {addressingCells(row)}
-                          <td className="max-w-[16rem] px-2 py-1.5">
-                            <LoadCell endpoint={endpointOf(row.endpointId)} label={row.load} />
-                          </td>
-                          <td className="px-2 py-1.5 whitespace-nowrap text-gray-700 dark:text-gray-200">{row.circuit}</td>
-                          <td className="px-2 py-1.5 whitespace-nowrap">
-                            <span className="text-gray-500 dark:text-gray-400">{labels.sourceLabel(row.source)}</span>
-                            {row.hasIssue && <span className="ml-2">{issueBadge}</span>}
-                          </td>
-                        </tr>
-                      ))}
+                                </td>
+                              </tr>
+                              {!collapsedButtons.has(first.endpointId) && group.rows.map((row) => (
+                                <tr
+                                  key={row.connectionId}
+                                  data-endpoint={row.endpointId}
+                                  data-connection={row.connectionId}
+                                  aria-selected={isRowSelected(row)}
+                                  className={rowClass(isRowSelected(row))}
+                                  onClick={() => select(row.endpointId, row.connectionId)}
+                                >
+                                  <td className="py-1.5 pl-7 pr-2 text-xs text-gray-500 dark:text-gray-400">
+                                    {t('endpoints.controlLink.buttonNumber', 'Button {{number}}', { number: (row.buttonIndex ?? 0) + 1 })}
+                                  </td>
+                                  {addressingCells(row)}
+                                  <td className="px-2 py-1.5" />
+                                  <td className="px-2 py-1.5 whitespace-nowrap text-gray-700 dark:text-gray-200">{row.circuit}</td>
+                                  <td className="px-2 py-1.5 whitespace-nowrap">
+                                    <span className="text-gray-500 dark:text-gray-400">{labels.sourceLabel(row.source)}</span>
+                                    {row.hasIssue && <span className="ml-2">{issueBadge}</span>}
+                                  </td>
+                                </tr>
+                              ))}
+                            </Fragment>
+                          )
+                        }
+                        const row = group.rows[0]!
+                        return (
+                          <tr
+                            key={row.connectionId}
+                            data-endpoint={row.endpointId}
+                            data-connection={row.connectionId}
+                            data-module={groupIndex === 0 ? device.deviceId : undefined}
+                            aria-selected={isRowSelected(row)}
+                            className={rowClass(isRowSelected(row))}
+                            onClick={() => select(row.endpointId, row.connectionId)}
+                          >
+                            <td className={`py-1.5 pr-2 font-medium whitespace-nowrap text-gray-800 dark:text-gray-100 ${groupIndex === 0 ? 'pl-2' : 'pl-7'}`}>
+                              {groupIndex === 0 ? (
+                                <span className="flex items-center gap-1">
+                                  {toggleButton}<span>{device.label}</span>
+                                  {details && <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">{details}</span>}
+                                </span>
+                              ) : device.label}
+                            </td>
+                            {addressingCells(row)}
+                            <td className="max-w-[16rem] px-2 py-1.5">
+                              <LoadCell endpoint={endpointOf(row.endpointId)} label={row.load} />
+                            </td>
+                            <td className="px-2 py-1.5 whitespace-nowrap text-gray-700 dark:text-gray-200">{row.circuit}</td>
+                            <td className="px-2 py-1.5 whitespace-nowrap">
+                              <span className="text-gray-500 dark:text-gray-400">{labels.sourceLabel(row.source)}</span>
+                              {row.hasIssue && <span className="ml-2">{issueBadge}</span>}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     {open && device.rows.length > 0 && device.freeChannels.length > 0 && (
                       <tr>
                         <td className="py-1 pl-7 pr-2 text-xs text-gray-500 dark:text-gray-400">{labels.free}</td>
@@ -426,6 +698,7 @@ export function ControlAddressTable() {
                         </td>
                       </tr>
                     )}
+                    </>}
                   </Fragment>
                 )
               })}

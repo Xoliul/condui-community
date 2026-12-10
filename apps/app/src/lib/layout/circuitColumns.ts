@@ -16,6 +16,9 @@ import type { BranchLayout } from './wireSegments'
 import { getStandardCircuitBranches } from './endpointChains'
 import { isHorizontalDomotica } from './domoticaHorizontalGeometry'
 import { getDomoticaExtraRows } from './domoticaExtraRows'
+import { getCircuitRowTextRows } from './circuitColumnHeights'
+import { splitRowsByWeight } from './splitRowsByWeight'
+import { planBoardOutlierColumns } from './boardOutlierColumns'
 
 import { CIRCUIT_COLUMN_MAX_ROWS } from '@/lib/eendraad/columnRowLimit'
 export { CIRCUIT_COLUMN_MAX_ROWS }
@@ -86,27 +89,7 @@ export function isCircuitColumnEligible(circuit: Circuit, options: CircuitColumn
   return !(options.circuitMap && isNestedInSupplyTap(circuit, options.circuitMap))
 }
 
-/**
- * Start index of `columns` balanced consecutive runs over rows of the given weights. A row is never split,
- * and no cut is made before row `minCut`.
- */
-export function splitRowsByWeight(weights: readonly number[], columns: number, minCut = 1): number[] {
-  const total = weights.reduce((sum, weight) => sum + weight, 0)
-  const base = Math.floor(total / columns)
-  const extra = total % columns
-  const boundaries = [0]
-  for (const weight of weights) boundaries.push(boundaries.at(-1)! + weight)
-  const starts = [0]
-  for (let column = 1; column < columns; column++) {
-    const ideal = column * base + Math.min(column, extra)
-    let best = Math.max(starts.at(-1)! + 1, minCut)
-    for (let index = best; index < weights.length; index++) {
-      if (Math.abs(boundaries[index]! - ideal) < Math.abs(boundaries[best]! - ideal)) best = index
-    }
-    if (best < weights.length && best > starts.at(-1)!) starts.push(best)
-  }
-  return starts
-}
+export { splitRowsByWeight }
 
 /**
  * How many rows each branch counts for. A domotica module counts one row per output, so two 8-output
@@ -119,18 +102,25 @@ export function getCircuitRowWeights(circuit: Circuit): number[] {
   })
 }
 
-/** Start row of every column (balanced consecutive runs), or null when the circuit stays one stack. */
-export function planCircuitColumns(
+/** Float tolerance when comparing drawn heights counted in standard rows. */
+const COLUMN_HEIGHT_EPSILON = 1e-6
+
+/** The absolute rule: more than 16 standard rows of drawn height. */
+function planAbsoluteColumns(
   circuit: Circuit,
   rowCount: number,
   options: CircuitColumnPlanOptions = {}
 ): number[] | null {
   if (!oneWireColumnsEnabled()) return null
   const hasModule = circuit.endpoints.some((endpoint) => endpoint.symbol === 'domotica')
-  if (!hasModule && rowCount <= CIRCUIT_COLUMN_MAX_ROWS) return null
   // Circuits with stems are planned by `planCircuitRuns`; one that cannot draw them stays one stack.
-  if (circuitHasRootStems(circuit) || !isCircuitColumnEligible(circuit, options)) return null
-  if (hasModule) return planModuleColumns(circuit, rowCount)
+  if (rowCount < 2 || circuitHasRootStems(circuit) || !isCircuitColumnEligible(circuit, options)) return null
+  // Rows with tall text make the circuit longer than its row count says: those split by drawn height.
+  const textRows = getCircuitRowTextRows(circuit, options.protection)
+  const tall = textRows.length === rowCount && textRows.some((rows) => rows > COLUMN_HEIGHT_EPSILON)
+  if (hasModule) return planModuleColumns(circuit, rowCount, tall ? textRows : null)
+  if (tall) return planColumnsByHeight(textRows.map((rows) => 1 + rows), false)
+  if (rowCount <= CIRCUIT_COLUMN_MAX_ROWS) return null
   const columns = Math.ceil(rowCount / CIRCUIT_COLUMN_MAX_ROWS)
   const base = Math.floor(rowCount / columns)
   const extra = rowCount % columns
@@ -143,8 +133,70 @@ export function planCircuitColumns(
   return starts
 }
 
+/** Drawn height of each row in standard rows, text included (the plain row weights when the rows do not line up). */
+function getDrawnRowWeights(circuit: Circuit): number[] {
+  const weights = getCircuitRowWeights(circuit)
+  const textRows = getCircuitRowTextRows(circuit)
+  return textRows.length === weights.length ? weights.map((weight, index) => weight + textRows[index]!) : weights
+}
+
+interface BoardPlanCache { circuits: Circuit[]; plan: Map<string, number[]> }
+const boardPlans = new WeakMap<ReadonlyMap<string, Circuit>, BoardPlanCache>()
+
+/** Outlier columns of every circuit of a board (see `boardOutlierColumns.ts`); the same plan for the envelope and the branch pass. */
+function getBoardOutlierPlan(circuitMap: ReadonlyMap<string, Circuit>): Map<string, number[]> {
+  const circuits = [...circuitMap.values()]
+  const cached = boardPlans.get(circuitMap)
+  if (cached && cached.circuits.length === circuits.length && cached.circuits.every((circuit, index) => circuit === circuits[index])) return cached.plan
+  const plan = oneWireColumnsEnabled()
+    ? planBoardOutlierColumns(circuits.map((circuit) => {
+        const rows = getStandardCircuitBranches(circuit).length
+        const options = { circuitMap }
+        const starts = rows >= 2 && !circuitHasRootStems(circuit) ? planAbsoluteColumns(circuit, rows, options) : null
+        const eligible = !circuitHasRootStems(circuit) && isCircuitColumnEligible(circuit, options) &&
+          !getStandardCircuitBranches(circuit).some((endpoints) => endpoints.some((endpoint) => isHorizontalDomotica(endpoint)))
+        return { id: circuit.id, weights: getDrawnRowWeights(circuit), starts, eligible }
+      }))
+    : new Map<string, number[]>()
+  boardPlans.set(circuitMap, { circuits, plan })
+  return plan
+}
+
+/**
+ * Start row of every column (balanced consecutive runs), or null when the circuit stays one stack: the absolute
+ * rule first, then, within its board, the rule for a circuit that towers over the others.
+ */
+export function planCircuitColumns(
+  circuit: Circuit,
+  rowCount: number,
+  options: CircuitColumnPlanOptions = {}
+): number[] | null {
+  const own = planAbsoluteColumns(circuit, rowCount, options)
+  if (own || !options.circuitMap || !oneWireColumnsEnabled() || !isCircuitColumnEligible(circuit, options)) return own
+  const starts = getBoardOutlierPlan(options.circuitMap).get(circuit.id)
+  return starts && rowCount === getStandardCircuitBranches(circuit).length ? starts : null
+}
+
+/**
+ * Balanced runs over rows weighed in standard rows of drawn height; no run is taller than the limit unless a single
+ * row already is. A module circuit folds from the limit on, a plain one only above it.
+ */
+function planColumnsByHeight(weights: readonly number[], withModule: boolean): number[] | null {
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  if (total < CIRCUIT_COLUMN_MAX_ROWS + (withModule ? 0 : COLUMN_HEIGHT_EPSILON)) return null
+  const heightOf = (starts: readonly number[], column: number) =>
+    weights.slice(starts[column], starts[column + 1] ?? weights.length).reduce((sum, weight) => sum + weight, 0)
+  let starts = [0]
+  for (let columns = Math.max(withModule ? 2 : 1, Math.ceil(total / CIRCUIT_COLUMN_MAX_ROWS - COLUMN_HEIGHT_EPSILON)); columns <= weights.length; columns++) {
+    starts = splitRowsByWeight(weights, columns)
+    // A lumpy split can leave one run over the limit: add a run until every one fits (or each row stands alone).
+    if (starts.every((_, column) => heightOf(starts, column) <= CIRCUIT_COLUMN_MAX_ROWS + COLUMN_HEIGHT_EPSILON)) break
+  }
+  return starts.length > 1 ? starts : null
+}
+
 /** Modules fold from the limit on (two 8-output modules), and each module stays whole in one column. */
-function planModuleColumns(circuit: Circuit, rowCount: number): number[] | null {
+function planModuleColumns(circuit: Circuit, rowCount: number, textRows: readonly number[] | null): number[] | null {
   // Horizontal modules are wide: from the second on, each one gets a column of its own, side by side.
   const rows = getStandardCircuitBranches(circuit)
   const horizontal = rows.map((endpoints) => endpoints.some((endpoint) => isHorizontalDomotica(endpoint)))
@@ -156,8 +208,10 @@ function planModuleColumns(circuit: Circuit, rowCount: number): number[] | null 
     return starts.length > 1 ? starts : null
   }
   const weights = getCircuitRowWeights(circuit)
+  if (weights.length !== rowCount) return null
+  if (textRows) return planColumnsByHeight(weights.map((weight, index) => weight + textRows[index]!), true)
   const total = weights.reduce((sum, weight) => sum + weight, 0)
-  if (weights.length !== rowCount || total < CIRCUIT_COLUMN_MAX_ROWS) return null
+  if (total < CIRCUIT_COLUMN_MAX_ROWS) return null
   const starts = splitRowsByWeight(weights, Math.max(2, Math.ceil(total / CIRCUIT_COLUMN_MAX_ROWS)))
   return starts.length > 1 ? starts : null
 }

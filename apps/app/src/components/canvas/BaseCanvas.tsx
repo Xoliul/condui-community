@@ -3,15 +3,15 @@ import { useBaseCanvasMouseSelection } from './useBaseCanvasMouseSelection'
 import { suppressNextCanvasElementTap } from '@/lib/canvas/syntheticElementTap'
 import { useBaseCanvasTouchGestures } from './useBaseCanvasTouchGestures'
 import { useBaseCanvasGrid } from './useBaseCanvasGrid'
-import { DEFERRED_MOUSE_PAN_THRESHOLD_PX } from './baseCanvasGestureTiming'
-import { useBaseCanvasLibraryPlacement } from './useBaseCanvasLibraryPlacement'
-import { useBaseCanvasFitToView } from './useBaseCanvasFitToView'
 import {
+  DEFERRED_MOUSE_PAN_THRESHOLD_PX,
   LONG_PRESS_DELAY_MS,
   LONG_PRESS_FILL_MS,
   LONG_PRESS_READY_MS,
   debugTouchLog,
 } from './baseCanvasGestureTiming'
+import { useBaseCanvasLibraryPlacement } from './useBaseCanvasLibraryPlacement'
+import { useBaseCanvasFitToView } from './useBaseCanvasFitToView'
 import type { BaseCanvasProps, BaseCanvasHandle } from './baseCanvasModel'
 export type { BaseCanvasHandle } from './baseCanvasModel'
 import { useCanvasWindow } from '@/components/viewport/ViewportContext'
@@ -1773,7 +1773,7 @@ const BaseCanvas = forwardRef(function BaseCanvasImpl(
             symbolData = libraryDragSymbol
           }
 
-          onDragOver({ x: canvasX, y: canvasY }, symbolData)
+          if (onDragOver({ x: canvasX, y: canvasY }, symbolData)?.blocked) e.dataTransfer.dropEffect = 'none'
         }
       }
     },

@@ -32,7 +32,7 @@ export interface EnclosureSeparatorGeometry {
   horizontal: boolean
 }
 
-interface Interval {
+export interface WireTextInterval {
   low: number
   high: number
   /** Cross-axis extent, relative to the wire, that the dash must skip when it cannot move. */
@@ -40,7 +40,7 @@ interface Interval {
 }
 
 /** Where the cable label and its extra lines sit along a vertical circuit wire. */
-function verticalLabelInterval(segment: WireSegment, fontFamily: string): Interval | undefined {
+export function verticalLabelInterval(segment: WireSegment, fontFamily: string): WireTextInterval | undefined {
   if (!isWireLabelVisibleForSegment(segment)) return undefined
   const labelEnd = segment.wireLabelBaseEndPoint ?? segment.wireLabelEndPoint ?? segment.endPoint
   const length = Math.abs(labelEnd.y - segment.startPoint.y)
@@ -73,7 +73,7 @@ function verticalLabelInterval(segment: WireSegment, fontFamily: string): Interv
 }
 
 /** Route icons (tube, wall, ground, air) sit centred on the first run of the wire. */
-function verticalRouteIconInterval(segment: WireSegment): Interval | undefined {
+export function verticalRouteIconInterval(segment: WireSegment): WireTextInterval | undefined {
   if (!isRouteIndicatorVisibleForSegment(segment)) return undefined
   if (!segment.inTube && !segment.wireRoute) return undefined
   const end = getVerticalRouteIndicatorEndY(segment)
@@ -107,7 +107,7 @@ export function getCircuitEnclosureSeparatorGeometry(
   const occupied = horizontal
     ? []
     : [verticalLabelInterval(segment, fontFamily), verticalRouteIconInterval(segment)].filter(
-        (interval): interval is Interval => interval != null
+        (interval): interval is WireTextInterval => interval != null
       )
   const isFree = (axis: number) =>
     occupied.every(

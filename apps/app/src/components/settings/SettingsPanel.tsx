@@ -107,6 +107,7 @@ export function SettingsPanel({
           checked={placePlanSymbolsManually}
           onChange={setPlacePlanSymbolsManually}
         />
+        {}
         <fieldset className="mt-3">
           <legend className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             {t('settings.workflow.defaultLayout')}

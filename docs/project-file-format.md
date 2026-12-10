@@ -24,7 +24,7 @@ The current manifest has archive format version `1`, the format label `project-w
 
 ## `project.json`
 
-The current schema versions are `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0` and `2.7.0`. A project is written at the lowest
+The current schema versions are `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0`, `2.7.0` and `2.8.0`. A project is written at the lowest
 version whose readers understand all of its content, and never at a lower version than it was
 read with:
 
@@ -37,7 +37,8 @@ read with:
   domotica module (an endpoint with symbol `domotica`; see [One-wire forks](#one-wire-forks)), or a domotica
   module nested under a horizontal module;
 - `2.7.0`: a supply tap on an inverter's backup line (`supplyTap.leg: "converter-backup"`; see
-  [Supply taps](#supply-taps-virtual-board)).
+  [Supply taps](#supply-taps-virtual-board));
+- `2.8.0`: contacts in parallel (a branch with `parallelTo`; see [Parallel contacts](#parallel-contacts)).
 
 `project.showConduiBranding` optionally controls the drawing title-block footer:
 missing or `true` shows the localized Condui attribution, `false` hides it.
@@ -294,6 +295,17 @@ missing endpoint, an endpoint in another circuit, or forms a cycle is reported a
 unresolved connection, its endpoints are retained, and no electrical feed is derived
 for that branch.
 
+<a id="parallel-contacts"></a>**Parallel contacts.** A `Branch` may persist
+`parallelTo: { "firstEndpointId": "<id>", "lastEndpointId": "<id>" }`. It is then a leg of contacts
+(switches, pushbuttons, detectors) in parallel (OR) with the contiguous run `firstEndpointId`..`lastEndpointId`
+of contacts in another branch of the same circuit: it starts where the run starts and rejoins where the
+run ends. Several legs may share a run. A leg has no `forkFrom`, `stem`, `dcBusId` or `branchDevices`, is
+never a root branch, and does not count for `trunkPosition`. What follows the run, including a branch with
+`forkFrom` after `lastEndpointId`, is fed through the whole group. A leg whose run no longer resolves (an
+endpoint is missing, not a contact, in another branch, or the run is reversed) is read as an ordinary root
+branch appended to its circuit; its endpoints are kept. A document with any `parallelTo` is written with
+schema version `2.8.0`, so that older readers reject it rather than draw a leg as a stray root branch.
+
 **Risers.** A root `Branch` (never one with `forkFrom`) may persist `stem`, a positive integer:
 the cable run that feeds it. Omitted or `0` is the trunk; `1..k` are manual risers, each a
 separate cable leaving the protection (the one-wire shows them as their own vertical runs).
@@ -514,6 +526,25 @@ their previous first-button addressing.
   output chain. A circuit that holds one is written as schema `2.6.0`.
   The horizontal body text is the endpoint's existing optional `labelNotes` (the extra label text)
   when it has one, otherwise a localized default word; no new persisted field is involved.
+
+An `energy_meter` (endpoint or trunk device) may persist `energyMeterProps.connection`:
+`"direct"` or `"clamp"`; a missing field means `"direct"`. A clamp meter measures through a
+current-transformer coil and is the last device on its circuit trunk or branch; the editor
+refuses to place anything after it and offers it only on circuit trunks and branches. A reader
+that does not know the field draws an ordinary meter, so it does not raise the schema version.
+
+A clamp meter may also persist `clampCoils`, how many coils it reads (missing means one), and
+`clampTargets`, the cable each coil is drawn around, by coil number: an entry is `null` or
+`{ anchors, at }`, where `anchors` are the wire anchor keys that cable carries (several on a shared
+stem) and `at` is the position along its drawn run, 0 to 1. An entry may add `conductor`, the
+one conductor the coil goes round and writes beside it: `"L1"`, `"L2"`, `"L3"` or `"N"` on an AC
+cable, `"DC+"` or `"DC-"` on a DC cable; a reader may ignore it. Entries beyond `clampCoils` are
+ignored. The older single `clampTarget: { anchors, at }` is still read as the first coil's cable
+when `clampTargets` is missing. A missing target, or one naming no drawn cable of the meter's
+board, draws the coil beside the meter. `clampCable: { kind, conductors, sectionMm2 }`
+describes the signal cable from meter to coil, and `showClampCable: true` writes it on the
+drawing. `hideLeads: true` draws no lead: an arrow and the circuit name stand at each end instead, and the lead shows dashed only while the meter is selected. That link is not a wire run: it has no length, route or validation. Like `connection`,
+these fields do not raise the schema version.
 
 An existing domotica output row can optionally be a physical bus. Its record in
 `domoticaProps.endpointOutputWires` or `controlOutputWires` may persist
@@ -1380,6 +1411,12 @@ its `cable.kind` is inherited rather than chosen; its other cable fields stay au
 fields are ignored for DC, supply, earthing, and busbar runs. A missing `defaultCableKind` is
 `XVB`, so older projects render unchanged; no schema version change is required.
 
+`disciplines.electrical.installation.oneWireHiddenCaptions` is an optional array of `cableSpec`, `fireClass`,
+`cableLength` and `phase`: the caption kinds the one-wire hides on every circuit wire. It is a portable
+display setting that overrides the per-circuit caption choices without changing them; supply and
+earthing wires are not affected. A missing or empty field shows everything, so older projects render
+unchanged; readers may ignore it, and no schema version change is required.
+
 Some current documents also require the reserved compatibility containers `collaboration`, `comments`, and `chronology`. Local implementations must preserve unknown members in these containers and use the neutral values produced by `createEmptyProjectV2` or the official migration code rather than constructing them by hand. They must not infer local permissions or enable features from their contents.
 
 These containers are named only because removing or rewriting them can make loading or round trips lossy. Their internal service-side interpretation is outside the portable format.
@@ -1538,6 +1575,7 @@ older versions have greyscale `svgContent` itself and cannot be switched back to
 
 The loader accepts:
 
+- `2.8.0`, the native format for projects with contacts in parallel;
 - `2.7.0`, the native format for projects with a supply tap on an inverter's backup line;
 - `2.6.0`, the native format for projects containing manual risers together with trunk devices between rows, and for circuits with forks or risers that hold a domotica module;
 - `2.5.0`, the native format for projects containing manual risers or supply taps;

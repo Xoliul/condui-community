@@ -13,7 +13,10 @@ import {
   type ProjectCommandSession,
 } from '@/lib/commands/project'
 import { reportCommandCrash } from '@/lib/crashReporting/reportCommandCrash'
-import { recordSessionAction } from '@/lib/diagnostics/sessionActionLog'
+import {
+  recordProjectCommandTrailEntry,
+  recordSessionAction,
+} from '@/lib/diagnostics/sessionActionLog'
 import { publishDomainEvents } from '@/lib/domainEvents'
 import { trackGoogleAnalyticsEvent } from '@/lib/analytics/googleAnalytics'
 import { logger } from '@/lib/logger'
@@ -95,6 +98,12 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
       } catch (error) {
         const failedIndex = error instanceof CommandError ? error.details?.index : undefined
         const failed = failedIndex == null ? undefined : parsed[failedIndex]
+        recordProjectCommandTrailEntry({
+          commandIds: parsed.map((invocation) => invocation.command.id),
+          source: options?.source,
+          outcome: 'failed',
+          ...(failed ? { failedCommandId: failed.command.id } : {}),
+        })
         reportCommandCrash(
           error,
           options?.label,
@@ -104,6 +113,11 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
       }
       const { project: next, results, events } = applied
       if (next === before) {
+        recordProjectCommandTrailEntry({
+          commandIds: parsed.map((invocation) => invocation.command.id),
+          source: options?.source,
+          outcome: 'unchanged',
+        })
         return { revision: projectRevisionToken(before), changed: false, results }
       }
 
@@ -166,6 +180,11 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
           : undefined
       if (collab && prepared) collab.enqueue(batch, options?.label, prepared)
       recordSessionAction(options?.label ?? batch.map((invocation) => invocation.id).join(', '))
+      recordProjectCommandTrailEntry({
+        commandIds: parsed.map((invocation) => invocation.command.id),
+        source: options?.source,
+        outcome: 'committed',
+      })
       publishDomainEvents(events)
       for (const [index, invocation] of batch.entries()) {
         const result = results[index]
@@ -196,19 +215,27 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
     undo() {
       groupedCommit = undefined
       const collab = collabBridgeForProject(useProjectStore.getState().currentProject)
-      if (collab) return collab.undo()
-      if (!this.canUndo()) return false
-      useProjectStore.getState().undo()
-      return true
+      let undone = false
+      if (collab) undone = collab.undo()
+      else if (this.canUndo()) {
+        useProjectStore.getState().undo()
+        undone = true
+      }
+      if (undone) recordProjectCommandTrailEntry({ outcome: 'undo' })
+      return undone
     },
 
     redo() {
       groupedCommit = undefined
       const collab = collabBridgeForProject(useProjectStore.getState().currentProject)
-      if (collab) return collab.redo()
-      if (!this.canRedo()) return false
-      useProjectStore.getState().redo()
-      return true
+      let redone = false
+      if (collab) redone = collab.redo()
+      else if (this.canRedo()) {
+        useProjectStore.getState().redo()
+        redone = true
+      }
+      if (redone) recordProjectCommandTrailEntry({ outcome: 'redo' })
+      return redone
     },
 
     canUndo: () =>

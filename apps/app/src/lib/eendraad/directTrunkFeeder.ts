@@ -7,7 +7,8 @@
 import type { Circuit, Panel, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 import { clamp } from '@/lib/geometry'
-import { walkPanels } from '@/lib/panel/panelTree'
+import { collectCircuits, walkPanels } from '@/lib/panel/panelTree'
+import { getTrunkClampMeter } from '@/lib/eendraad/clampMeter'
 import { getMainBusInsertionSectionId } from '@/lib/panel/panelBusSections'
 import { createDefaultAcCircuitCable, DEFAULT_AC_CIRCUIT_WIRE_LABEL_FLAGS } from '@/lib/wires/circuitWireDefaults'
 import { generateId } from '@/utils'
@@ -164,7 +165,8 @@ export function findDirectTrunkFeederOfCircuit(panels: Panel[], circuitId: strin
 /**
  * Drops the one-wire preview shows by running the real placement command rather than the
  * preview simulation: meters on a bus position and anything dropped on a meter-owner circuit
- * (so refused loads show no ghost and an accepted protection previews exactly).
+ * (so refused loads show no ghost and an accepted protection previews exactly). The same for a
+ * circuit that ends in a clamp meter, where the command refuses whatever would come after it.
  */
 export function previewsDirectTrunkFeederDropByCommand(
   project: DropBehaviorProject,
@@ -172,7 +174,11 @@ export function previewsDirectTrunkFeederDropByCommand(
   target: DropTarget
 ): boolean {
   if (isDirectTrunkFeederMeterDrop(symbolId, target)) return true
-  return !!target.circuitId && !!findDirectTrunkFeederOfCircuit(projectPanels(project), target.circuitId)
+  if (!target.circuitId) return false
+  const panels = projectPanels(project)
+  return !!findDirectTrunkFeederOfCircuit(panels, target.circuitId) ||
+    [...walkPanels(panels)].some((panel) => collectCircuits(panel).some(
+      (circuit) => circuit.id === target.circuitId && !!getTrunkClampMeter(circuit)))
 }
 
 /** Ids of meter-owner circuits that carry endpoints or branches, which only protections may follow. */

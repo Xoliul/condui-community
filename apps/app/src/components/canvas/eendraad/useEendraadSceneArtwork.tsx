@@ -24,6 +24,12 @@ import type { Frame, WireSegment } from '@/types/schema'
 import type { BaseCanvasHandle } from '../BaseCanvas'
 
 import { WireSegments } from '../WireSegment'
+import { ClampLinkLayer } from './ClampLinkLayer'
+import { OneWireLinkLayer } from './OneWireLinkLayer'
+import { useOneWireLinkToolActive } from '@/handlers/eendraad/oneWireLinkTool'
+import { buildClampLinks } from '@/lib/layout/clampLinks'
+import { clearWireLabelsOfCoils } from '@/lib/layout/clampLabelClearance'
+import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 
 import {
   DragCursorSymbol,
@@ -284,6 +290,14 @@ export function useEendraadSceneArtwork({
     return ids
   }, [diagramSceneMounting, selection, layout, getFramesByPanel])
 
+  // Panels keep their identity across other edits, so those do not repaint the drawings.
+  const electricalPanels = currentProject ? getProjectElectricalPanels(currentProject) : undefined
+  const clampLinks = useMemo(
+    () => buildClampLinks(layoutTree?.panels ?? [], wireSegments, electricalPanels ?? [], layout?.panels),
+    [layoutTree, wireSegments, electricalPanels, layout]
+  )
+  const drawnWireSegments = useMemo(() => clearWireLabelsOfCoils(wireSegments, clampLinks), [wireSegments, clampLinks])
+
   const normalScene = useMemo(() => {
     if (!layoutTree || !layout) return null
     const initialZoom = viewportUI.getState().eendraadView.zoom
@@ -352,11 +366,22 @@ export function useEendraadSceneArtwork({
               <WireSegments
                 panelId={panelLayout.panel.id}
                 diagramId={getPanelDiagramId(panelLayout)}
-                wireSegments={wireSegments}
+                wireSegments={drawnWireSegments}
               />
 
               {/* Tree-based element rendering */}
               <RenderNode node={panelNode} {...nodeProps} />
+
+              <ClampLinkLayer
+                links={clampLinks.filter((link) => link.diagramId === getPanelDiagramId(panelLayout))}
+                wireSegments={wireSegments}
+                canDrag={canDragItems}
+              />
+              <OneWireLinkLayer
+                panelNode={panelNode}
+                canEdit={canDragItems}
+                scene={{ layout, layoutTree, wireSegments, panelId: panelLayout.panel.id, diagramId: getPanelDiagramId(panelLayout) }}
+              />
 
               {/* Small hover zones naming the two enclosures of each dashed transition */}
               {supplySeparators
@@ -404,6 +429,8 @@ export function useEendraadSceneArtwork({
   }, [
     advancedPanelLabels,
     canDragItems,
+    clampLinks,
+    drawnWireSegments,
     eendraadNotes,
     getCanvasPositionFromEvent,
     getFramesByPanel,
@@ -429,6 +456,8 @@ export function useEendraadSceneArtwork({
     setSeparatorTooltip,
   ])
 
+  // The selected symbol is drawn in an overlay above every diagram: it would cover the Link tool's handles and take their drags.
+  const linkToolActive = useOneWireLinkToolActive()
   const selectedEndpointOverlay = useMemo(() => {
     if (
       selection.type !== 'endpoint' ||
@@ -445,6 +474,7 @@ export function useEendraadSceneArtwork({
     )
     if (!panelLayout) return null
     return (
+      <Group listening={!linkToolActive}>
       <CanvasPanOrClickProvider onBeginPan={beginInteractiveOverlayPan}>
         <RenderNode
           node={target.node}
@@ -463,11 +493,13 @@ export function useEendraadSceneArtwork({
           renderSelectedEndpoint
         />
       </CanvasPanOrClickProvider>
+      </Group>
     )
   }, [
     advancedPanelLabels,
     beginInteractiveOverlayPan,
     canDragItems,
+    linkToolActive,
     getCanvasPositionFromEvent,
     getPanelById,
     getProtectionById,

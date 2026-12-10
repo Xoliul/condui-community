@@ -53,6 +53,8 @@ export interface EendraadPaintModel {
   /** Fine own-paint rectangles (symbols, branch rows) used to keep a shifted note clear. */
   pieces: PaintRect[]
   notes: NotePaint[]
+  /** Free one-wire notes of the board (their drawn text boxes); also in `regions`, `pieces` and `ink`. */
+  freeNotes?: PaintRect[]
   /** Top of everything painted except notes. */
   regionsTop: number
   /** Painted feed label (as it will be drawn), when real ink supplied one. */
@@ -184,6 +186,8 @@ export function buildEendraadPaintModel(
   panelLayout: BottomUpPanelLayout,
   feedWrap: FeedLabelWrap | null = null,
   ink: SceneInk | null = null,
+  /** Free notes the PDF redraws as text; they are in neither the scene's ink nor the layout. */
+  freeNotes: readonly PaintRect[] = [],
 ): EendraadPaintModel {
   const regions: PaintRect[] = []
   const pieces: PaintRect[] = []
@@ -252,6 +256,10 @@ export function buildEendraadPaintModel(
     pieces.push(...finite)
     paintedInk = finite
   }
+  const freeNoteInk = freeNotes.filter(isFiniteRect)
+  regions.push(...freeNoteInk)
+  pieces.push(...freeNoteInk)
+  if (paintedInk) paintedInk = [...paintedInk, ...freeNoteInk]
 
   for (const note of panelLayout.circuitNotes ?? []) {
     if (note.notesVisible === false || !note.label.trim()) continue
@@ -278,5 +286,5 @@ export function buildEendraadPaintModel(
     top = Math.min(top, rect.y)
     bottom = Math.max(bottom, rect.y + rect.height)
   }
-  return { regions: regions.filter(isFiniteRect), pieces, notes, regionsTop, top, bottom, ...(feedLabel ? { feedLabel } : {}), ...(paintedInk ? { ink: paintedInk } : {}) }
+  return { regions: regions.filter(isFiniteRect), pieces, notes, freeNotes: freeNoteInk, regionsTop, top, bottom, ...(feedLabel ? { feedLabel } : {}), ...(paintedInk ? { ink: paintedInk } : {}) }
 }

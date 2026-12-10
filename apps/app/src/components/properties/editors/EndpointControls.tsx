@@ -1,10 +1,9 @@
 import React, { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
-import CustomDropdown from '@/components/common/CustomDropdown'
 import type {
   DomoticaControlKey, DomoticaOutputWireProps, Endpoint, LightPointDeviceProps, MotionDetectorType,
-  PolesConfig, RelayControlMode, RelayDeviceProps, SmokeDetectorType, SymbolKey,
+  RelayControlMode, RelayDeviceProps, SmokeDetectorType, SymbolKey,
 } from '@/types/schema'
 import { DebouncedTextarea } from '@/components/forms'
 import { applyLightPointOptionToggle } from '@/lib/lightPointProps'
@@ -21,15 +20,10 @@ import {
   getSymbolsByCategory,
   symbols,
 } from '@/lib/symbols'
-import {
-  POLE_CONFIG_OPTIONS,
-  configFromPoles,
-  polesConfigToDisplay,
-  polesFromConfig,
-} from '@/constants/poleConfig'
 import { useProjectStore } from '@/stores/projectStore'
 import { editProperties } from '@/handlers/properties/editProperties'
 import { DomoticaLayoutField } from './DomoticaLayoutField'
+import { EnergyMeterFields } from './EnergyMeterFields'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { DOMOTICA_MAX_OUTPUTS } from '@/lib/eendraad/projectElectricalDomain'
 import { labelClass, selectClass, visibilityToggleClass } from '../shared/propertiesSharedUtils'
@@ -291,30 +285,13 @@ export function EnergyMeterEndpointFields({
   t: (key: string, defaultValue?: string) => string
 }) {
   const em = endpoint.energyMeterProps || {}
-  const polesConfigValue = polesConfigToDisplay(em.polesConfig) || configFromPoles(em.poles) || ''
   return (
     <>
-      <div>
-        <label className={labelClass}>{t('protections.polesConfig', 'Pole configuration')}</label>
-        <CustomDropdown
-          value={polesConfigValue}
-          onChange={(nextValue) => {
-            const config = nextValue as PolesConfig | ''
-            onUpdate(endpointId, {
-              energyMeterProps: {
-                ...em,
-                polesConfig: config || undefined,
-                poles: config ? polesFromConfig(config) : undefined,
-              },
-            })
-          }}
-          options={[
-            { value: '', label: '-' },
-            ...POLE_CONFIG_OPTIONS.map((opt) => ({ value: opt, label: opt })),
-          ]}
-          className={selectClass}
-        />
-      </div>
+      <EnergyMeterFields
+        meterId={endpointId}
+        value={em}
+        onChange={(patch) => onUpdate(endpointId, { energyMeterProps: patch })}
+      />
       <div>
         <label className={labelClass}>{t('endpoints.notes', 'Notes')}</label>
         <DebouncedTextarea

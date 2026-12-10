@@ -55,6 +55,10 @@ import {
   getSupplyTapToggleState,
 } from '@/lib/supplyTaps/convertSupplyTap'
 import { editWireRunAtAnchor } from '@/lib/wires/editWireRun'
+import {
+  setOneWireCaptionDisplayInProject,
+  setOneWireLabelVisibilityInProject,
+} from '@/lib/eendraad/oneWireLabelVisibility'
 import { findWireRunForAnchor, selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
 import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
 import { resizeConverterDcConnectionsInProject } from './resizeConverterProperties'
@@ -150,6 +154,7 @@ export function checkExtraElectricalAction(
       }
     return { ok: true }
   }
+  if (action.kind === 'oneWireLabelVisibility' || action.kind === 'oneWireCaptionDisplay') return { ok: true }
   let exists = false
   if (action.kind === 'auxiliaryPlanVisibility')
     exists = selectProjectAuxiliaryElectricalEnclosures(project).some(
@@ -430,6 +435,12 @@ export function applyExtraElectricalAction(
       panel.busbarPhases.main = [...action.order]
     }
     return [{ kind: 'panel', id: panel.id }]
+  }
+  if (action.kind === 'oneWireCaptionDisplay') {
+    return setOneWireCaptionDisplayInProject(project, action.caption, action.visible)
+  }
+  if (action.kind === 'oneWireLabelVisibility') {
+    return setOneWireLabelVisibilityInProject(project, action.label, action.visible)
   }
   if (action.kind === 'wireCableDefault') {
     const installation = getProjectElectricalInstallation(project)!

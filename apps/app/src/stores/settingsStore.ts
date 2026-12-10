@@ -36,6 +36,8 @@ interface Settings {
   leftDragPansCanvas: boolean
   /** New symbols wait off the situation plan until the user places them (Quick Placer, drag). */
   placePlanSymbolsManually: boolean
+  /** Personal projects: QR share labels carry the edit PIN. Team projects follow the team preference. */
+  printPinOnQrLabels: boolean
   /** Viewport layout a project opens with when it has no saved layout. */
   defaultLayoutPreset: LayoutPreset
   /** Label styles the user saved from the automatic label settings ("My styles"). */
@@ -79,6 +81,7 @@ interface SettingsState extends Settings {
   setPanelRelationDebug: (enabled: boolean) => void
   setLeftDragPansCanvas: (enabled: boolean) => void
   setPlacePlanSymbolsManually: (enabled: boolean) => void
+  setPrintPinOnQrLabels: (enabled: boolean) => void
   setDefaultLayoutPreset: (preset: LayoutPreset) => void
   setLabelStyles: (styles: SavedLabelStyle[]) => void
   setWheelBehavior: (behavior: WheelBehavior) => void
@@ -114,6 +117,7 @@ const defaultSettings: Settings = {
   panelRelationDebug: false,
   leftDragPansCanvas: true,
   placePlanSymbolsManually: false,
+  printPinOnQrLabels: true,
   defaultLayoutPreset: 'sideBySide',
   labelStyles: [],
   wheelBehavior: 'zoom',
@@ -151,6 +155,7 @@ export const useSettingsStore = create<SettingsState>()(
       setPanelRelationDebug: (enabled) => set({ panelRelationDebug: enabled }),
       setLeftDragPansCanvas: (enabled) => set({ leftDragPansCanvas: enabled }),
       setPlacePlanSymbolsManually: (enabled) => set({ placePlanSymbolsManually: enabled }),
+      setPrintPinOnQrLabels: (enabled) => set({ printPinOnQrLabels: enabled }),
       setDefaultLayoutPreset: (preset) => set({ defaultLayoutPreset: preset }),
       setLabelStyles: (styles) => {
         // Keep the given array when it is already valid so preference sync sees no change.
@@ -188,6 +193,7 @@ export const useSettingsStore = create<SettingsState>()(
           labelStyles: parseSavedLabelStyles(persisted.labelStyles),
           keyboardLayout: persisted.keyboardLayout === 'qwerty' ? 'qwerty' : 'azerty',
           detailedProtectionSymbols: persisted.detailedProtectionSymbols === true,
+          printPinOnQrLabels: persisted.printPinOnQrLabels !== false,
         }
       },
     }

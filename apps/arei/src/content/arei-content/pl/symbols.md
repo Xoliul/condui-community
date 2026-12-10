@@ -1,7 +1,7 @@
 ---
 title: Symbole do schematu jednokreskowego i planu rozmieszczenia
 description: Symbole elektryczne do belgijskiego schematu jednokreskowego i planu rozmieszczenia z krótkim opisem każdego symbolu, od gniazda i łącznika schodowego po wyłącznik różnicowoprądowy i złącze kontrolne uziemienia.
-updated: 2026-11-04
+updated: 2026-12-08
 ---
 
 Poniżej znajdziesz symbole elektryczne, które występują na belgijskim schemacie jednokreskowym (eendraadschema) i planie rozmieszczenia, z krótkim opisem każdego z nich. Większość odpowiada tabeli 2.23 belgijskiego AREI, Księga 1 (rozdział 2.13), która jest listą otwartą. Dla elementów, których tam brakuje, na przykład magazynu energii lub ogranicznika przepięć, {{brand}} używa własnego symbolu.
@@ -235,7 +235,7 @@ Sterownik automatyki rysuje się jako prostokąt z dwóch części: na dole symb
 Liczniki, które rejestrują zużycie lub produkcję.
 
 ### [energy_meter]
-Licznik kWh, dla licznika operatora sieci lub podlicznika, na przykład dla punktu ładowania.
+Licznik kWh, dla licznika operatora sieci lub podlicznika, na przykład dla punktu ładowania. Licznik z przekładnikiem cęgowym nie znajduje się w torze prądowym, lecz mierzy przez przekładnik założony na przewód, na przykład na zasilanie, aby stacja ładowania mogła ograniczyć moc. Narysuj przekładnik wokół mierzonego przewodu i cienką linię do licznika.
 
 ## [energyConversion] Źródła i przetwarzanie
 Panele słoneczne, baterie i urządzenia, które zmieniają napięcie lub rodzaj prądu. Parametry źródła podaj na schemacie jednokreskowym lub w dokumentacji instalacji.

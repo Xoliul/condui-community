@@ -189,7 +189,8 @@
     "cloudSyncPendingMessage": "Je wijzigingen zijn op dit apparaat opgeslagen. De cloudsynchronisatie blijft het opnieuw proberen.",
     "cloudSyncConflictTitle": "Niet gesynchroniseerd: kies een versie",
     "browserStorageFullTitle": "Schijf vol",
-    "browserStorageFullMessage": "De schijf van deze computer is vol. Je wijzigingen worden alleen in de cloud opgeslagen."
+    "browserStorageFullMessage": "De schijf van deze computer is vol. Je wijzigingen worden alleen in de cloud opgeslagen.",
+    "browserStorageFullLocalMessage": "De schijf van deze computer is vol, dus dit lokale project wordt niet meer opgeslagen. Maak ruimte vrij, of exporteer je project en bewaar het op een andere plek."
   },
   "diagnostics": {
     "anonymousProjectName": "Diagnosticsproject ({{idShort}})",
@@ -315,6 +316,7 @@
       "pdf": "PDF",
       "labels": "Labels",
       "dxf": "DXF",
+      "trik": "TRiK-bestand",
       "project": "Projectbestand"
     }
   },
@@ -433,6 +435,7 @@
     "placeExistingOnPlan": "Op plan plaatsen",
     "hideAllPanelModules": "Alle bordmodules verbergen",
     "showAllPanelModules": "Alle bordmodules tonen",
+    "oneWireCaptionDisplay": "Eendraadbijschriften instellen",
     "showAuxiliaryEnclosures": "Hulpbehuizingen op plan tonen",
     "hideAuxiliaryEnclosures": "Hulpbehuizingen op plan verbergen",
     "importPlanBackground": "Planachtergrond importeren",
@@ -753,6 +756,7 @@
     "workflow": {
       "title": "Werkwijze",
       "placePlanSymbolsManually": "Symbolen zelf op het plan plaatsen",
+      "printPinOnQrLabels": "PIN op QR-labels afdrukken",
       "defaultLayout": "Standaardindeling"
     },
     "navigation": {
@@ -918,6 +922,8 @@
       "closedDelimiters": "Ontbrekende sluithaken aan het einde toegevoegd."
     },
     "openExampleProject": "Voorbeeldproject openen",
+    "openDemo": "Demo openen",
+    "chooseDemo": "Kies een demo",
     "exampleTitle": "Probeer een voorbeeldproject",
     "exampleDescription": "Zie hoe een afgewerkt project eruitziet.",
     "examples": {
@@ -1337,7 +1343,23 @@
       "type_generic": "Algemeen"
     },
     "energyMeter": {
-      "poles": "Polen"
+      "poles": "Polen",
+      "connection": "Meting",
+      "connection_direct": "Direct",
+      "connection_clamp": "Stroomklem (CT)",
+      "clampEndOnly": "Alleen aan het einde van een kring of aftakking",
+      "clampCable": "Draadtype klem",
+      "clampCableShow": "Kabel op schema tonen",
+      "clampDetach": "Klem losmaken",
+      "clampMoved": "Klem verplaatsen",
+      "clampCoils": "Aantal klemmen",
+      "clampRemove": "Klem verwijderen",
+      "clampConductor": "Geleider",
+      "clampCoil": "Klemspoel",
+      "clampLeads": "Draad van de klem tonen",
+      "clampLeadsShow": "Draden op schema tonen",
+      "clampLeadSupply": "Voeding",
+      "clampDetachAll": "Alle klemmen losmaken"
     },
     "trunkDevice": {
       "title": "Apparaat op stam",
@@ -1681,6 +1703,21 @@
       "title": "Voeding",
       "supplyLabel": "Voeding",
       "mainPanelLabel": "Hoofdbord"
+    },
+    "eendraadDisplay": {
+      "title": "Weergave",
+      "caption": "Bijschrift",
+      "visibility": "Zichtbaarheid",
+      "phase": "Fasen",
+      "cableSpec": "Kabelgegevens",
+      "fireClass": "Brandklasse",
+      "cableLength": "Kabellengte",
+      "apply": "Toon op alle kringen",
+      "applied_one": "{{count}} kring aangepast",
+      "applied_few": "{{count}} kringen aangepast",
+      "applied_many": "{{count}} kringen aangepast",
+      "applied_other": "{{count}} kringen aangepast",
+      "undo": "Ongedaan maken"
     },
     "eendraadNaming": {
       "menuTitle": "Benaming",
@@ -3239,6 +3276,20 @@
     },
     "limited": {
       "notice": "Deze pdf krijgt een watermerk en een lage resolutie."
+    },
+    "trik": {
+      "noticeTitle": "Exporteren naar TRiK",
+      "notice": "Documenten en verbindingen tussen borden worden niet meegenomen. Toestellen die TRiK niet kent, worden weggelaten en nadien opgesomd.",
+      "layout": "Borden",
+      "layoutFiles": "Eén bestand per bord",
+      "layoutSingle": "Eén bestand met alle borden",
+      "exportButton": "Exporteren",
+      "droppedTitle": "Niet alles is geëxporteerd",
+      "droppedMessage": "Deze toestellen hebben nog geen TRiK-equivalent en werden niet weggeschreven: {{symbols}}.",
+      "simplifiedMessage": "Sommige aftakkingen, beveiligingen of kabels zijn vereenvoudigd voor TRiK.",
+      "error": "TRiK-export mislukt. Probeer het opnieuw.",
+      "upgradeMessage": "TRiK-export vereist een Premium-abonnement.",
+      "signInRequired": "Meld je aan om een TRiK-bestand te exporteren."
     }
   },
   "labelStripExport": {
@@ -3314,6 +3365,7 @@
     "multiSelectSame": "Meerdere items geselecteerd. Groepsbewerking komt binnenkort.",
     "selectedCount": "{{count}} item(s) geselecteerd",
     "mixedValue": "Gemengd",
+    "terminalStripNumber": "Klemmenstrooknummer",
     "multiSelectUnsupported": "Deze items kunnen niet samen worden bewerkt.",
     "notes": "Notities"
   },
@@ -3589,6 +3641,36 @@
     "inverterUnit": "Omvormer",
     "nameLabelOnDiagramHint": "Indien zichtbaar: verschijnt boven het symbool op de horizontale voedingsdraad."
   },
+  "oneWireLink": {
+    "tool": "Koppelen",
+    "toolDescription": "Sleep een symbool op een ander om ze te koppelen",
+    "linked": "Parallel gezet",
+    "linkedIdentity": "Gekoppeld als één",
+    "linkedChangeover": "Omschakelaar toegevoegd",
+    "searchAliases": "koppelen parallel schakelaar contacten OF",
+    "refusal": {
+      "default": "Kan hier niet koppelen",
+      "no_branches": "Geen rijen om te koppelen",
+      "unknown_endpoint": "Niet gevonden",
+      "endpoint_not_found": "Niet gevonden",
+      "different_circuit": "Ander circuit",
+      "not_a_contact": "Alleen schakelaars, drukknoppen en detectoren",
+      "source_not_first": "Iets vóór deze schakelaar staat ermee in serie",
+      "target_downstream": "Zou terugkoppelen op de eigen voeding",
+      "nested_leg": "Staat al in een parallelgroep",
+      "source_hosts_leg": "Heeft al een schakelaar in parallel",
+      "no_contact_before_target": "Geen schakelaar vlak voor deze verbruiker",
+      "not_ac_final_branch": "Alleen rijen van een gewoon AC-circuit",
+      "source_on_riser": "Zou een vork leegmaken",
+      "overlapping_run": "Overlapt een parallelgroep",
+      "different_junction_kind": "Alleen naar een ander van dezelfde soort",
+      "already_same_identity": "Al dezelfde",
+      "junction_panel_in_circuit": "Dit circuit is al verbonden met dat verdeelbord",
+      "not_linkable": "Deze kunnen niet gekoppeld worden",
+      "already_changeover": "Deze voeding heeft al een omschakelaar",
+      "not_this_supply": "Alleen op de voeding van het eigen bord"
+    }
+  },
   "installDates": {
     "tool": "Installatiedatum",
     "toolDescription": "Markeer geselecteerde items in het eendraadschema per datum",
@@ -3657,8 +3739,13 @@
     "add": "Documenten toevoegen",
     "emptyTitle": "Nog geen documenten",
     "drop": "Sleep pdf's of afbeeldingen hierheen",
+    "dropWithTrik": "Sleep pdf's, afbeeldingen of TRiK-bestanden hierheen",
     "rejected_one": "{{count}} bestand overgeslagen: enkel pdf en afbeeldingen",
     "rejected_other": "{{count}} bestanden overgeslagen: enkel pdf en afbeeldingen",
+    "rejectedWithTrik_one": "{{count}} bestand overgeslagen: enkel pdf's, afbeeldingen en TRiK-bestanden",
+    "rejectedWithTrik_few": "{{count}} bestanden overgeslagen: enkel pdf's, afbeeldingen en TRiK-bestanden",
+    "rejectedWithTrik_many": "{{count}} bestanden overgeslagen: enkel pdf's, afbeeldingen en TRiK-bestanden",
+    "rejectedWithTrik_other": "{{count}} bestanden overgeslagen: enkel pdf's, afbeeldingen en TRiK-bestanden",
     "back": "Alle documenten",
     "categories": {
       "inspection": "Keuring & conformiteit",
@@ -3669,6 +3756,8 @@
     },
     "category": "Categorie",
     "name": "Naam",
+    "downloadOriginal": "Origineel downloaden",
+    "originalSourceHint": "Oorspronkelijk importbestand",
     "pages_one": "{{count}} pagina",
     "pages_other": "{{count}} pagina's",
     "includeInExport": "Meenemen in export",
@@ -4032,6 +4121,14 @@
     "expandModule": "Module uitklappen",
     "empty": "Geen modules voldoen aan de filters.",
     "emptyGroups": "Nog geen groepen toegewezen.",
+    "search": "Adressen zoeken",
+    "noResults": "Geen resultaten gevonden.",
+    "sortBy": "Sorteren op",
+    "focusSelected": "Selectie tonen",
+    "collapsePanel": "Bord inklappen",
+    "expandPanel": "Bord uitklappen",
+    "collapsePushbutton": "Drukknop inklappen",
+    "expandPushbutton": "Drukknop uitklappen",
     "view": "Weergave",
     "viewModules": "Modules",
     "filters": "Filters",
@@ -4047,6 +4144,7 @@
     "feed": "Gevoed vanuit",
     "feedSupply": "Hoofdvoeding",
     "add": "Toevoegen",
+    "appendToProject": "Aan project toevoegen",
     "error": "Kon het TRiK-bestand niet toevoegen."
   },
   "wheelBehaviorHint": {

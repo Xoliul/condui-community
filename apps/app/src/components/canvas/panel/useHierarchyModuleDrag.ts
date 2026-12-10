@@ -39,12 +39,16 @@ import {
   ROW_STRIDE,
   TERMINAL_STRIP_RAIL_H,
   getTerminalStripTopOffset,
-  snapTerminalStripPlacementCol,
   snapToGrid,
   type ModulePlacement,
 } from '@/lib/panel/panelGridLayout'
 
 import { getPanelSceneSurfaceGrid, PANEL_SCENE_SIBLING_GAP } from '@/lib/panel/panelScene'
+import {
+  getTerminalStripDropFrameY,
+  resolveTerminalStripDrop,
+  withoutTerminalStripSiblingSlots,
+} from '@/lib/panel/terminalStripRailDrop'
 
 import { resolveTerminalStripModule } from '@/lib/eendraad/projectElectricalDomain'
 import type { PanelGridSlot, PanelGridModuleRef } from '@/types/schema'
@@ -449,67 +453,26 @@ export function useHierarchyModuleDrag({
           const targetMaxCol = Math.max(0, target.surface.cols - moduleCols)
           const localX = canvasPos.x - target.surface.x - PANEL_FRAME_MARGIN
           const panelLocalY = canvasPos.y - target.surface.y - target.surface.mainPanelY
-          const topRail =
-            targetPanel.gridView?.terminalStripTopRail === true &&
-            panelLocalY <= PANEL_FRAME_MARGIN + TERMINAL_STRIP_RAIL_H + ROW_GAP / 2
-          const bottomRail =
-            targetPanel.gridView?.terminalStripBottomRail === true &&
-            panelLocalY >=
-              target.surface.panelFrameHeight -
-                PANEL_FRAME_MARGIN -
-                TERMINAL_STRIP_RAIL_H -
-                ROW_GAP / 2
-          const targetRail = topRail ? 'top' : bottomRail ? 'bottom' : undefined
-          const localY = panelLocalY - PANEL_FRAME_MARGIN - getTerminalStripTopOffset(targetPanel)
-          const snapped = snapToGrid(localX, localY + CELL_H / 2)
-          const row = clamp(snapped.row, 0, target.surface.rows - 1)
-          const col = snapTerminalStripPlacementCol(
+          const crossInput = {
+            holder: targetPanel,
             localX,
+            panelLocalY,
+            panelFrameHeight: target.surface.panelFrameHeight,
+            rows: target.surface.rows,
             moduleCols,
-            targetMaxCol,
-            row,
-            target.surface.placements.filter(
-              (other) =>
-                panelGridModuleRefKey(other.ref) !== key &&
-                !other.terminalStripMemberRefs?.some(
-                  (member) => panelGridModuleRefKey(member) === key
-                )
-            ),
+            maxCol: targetMaxCol,
             shiftKey,
-            targetRail
-          )
-          const invalid = target.surface.placements.some((other) => {
-            if (
-              (other.inSupplyPanel && target.area !== 'auxiliary') ||
-              other.terminalStripRail !== targetRail
-            )
-              return false
-            if (
-              panelGridModuleRefKey(other.ref) === key ||
-              other.terminalStripMemberRefs?.some((member) => panelGridModuleRefKey(member) === key)
-            )
-              return false
-            if (!targetRail && other.row !== row) return false
-            const otherCols = Math.max(
-              MIN_PANEL_GRID_MODULE_WIDTH,
-              normalizePanelModuleMeasure(other.width / CELL_W)
-            )
-            return col < other.col + otherCols && other.col < col + moduleCols
-          })
+            selfKey: key,
+            placements: target.surface.placements,
+          }
+          const crossDrop = resolveTerminalStripDrop(crossInput)
+          const targetRail = crossDrop.rail
+          const col = crossDrop.col
+          const invalid = crossDrop.invalid
           const previewY =
-            targetRail === 'top'
-              ? target.surface.y + target.surface.mainPanelY + PANEL_FRAME_MARGIN
-              : targetRail === 'bottom'
-                ? target.surface.y +
-                  target.surface.mainPanelY +
-                  target.surface.panelFrameHeight -
-                  PANEL_FRAME_MARGIN -
-                  TERMINAL_STRIP_RAIL_H
-                : target.surface.y +
-                  target.surface.mainPanelY +
-                  PANEL_FRAME_MARGIN +
-                  getTerminalStripTopOffset(targetPanel) +
-                  row * ROW_STRIDE
+            target.surface.y +
+            target.surface.mainPanelY +
+            getTerminalStripDropFrameY(crossInput, crossDrop)
           setModuleDragLive({
             surfaceId: targetSurfaceId ?? currentSurfaceId,
             x: canvasPos.x,
@@ -648,36 +611,30 @@ export function useHierarchyModuleDrag({
         : 0
       const previewIsTerminal =
         currentProject != null && resolveTerminalStripModule(currentProject, placement.ref) != null
-      const previewTopRail =
-        previewIsTerminal &&
-        panel?.gridView?.terminalStripTopRail === true &&
-        panelLocalY <= PANEL_FRAME_MARGIN + TERMINAL_STRIP_RAIL_H + ROW_GAP / 2
-      const previewBottomRail =
-        previewIsTerminal &&
-        panel?.gridView?.terminalStripBottomRail === true &&
-        panelLocalY >=
-          surface.panelFrameHeight - PANEL_FRAME_MARGIN - TERMINAL_STRIP_RAIL_H - ROW_GAP / 2
-      const previewRail = previewTopRail ? 'top' : previewBottomRail ? 'bottom' : undefined
+      const previewRows = Math.max(1, surface.rows - junctionRowOffset)
+      const dropInput = {
+        holder: panel,
+        localX,
+        panelLocalY,
+        panelFrameHeight: surface.panelFrameHeight,
+        rows: previewRows,
+        rowOffset: junctionRowOffset,
+        moduleCols,
+        maxCol,
+        shiftKey,
+        selfKey: key,
+        placements: surface.placements,
+      }
+      const terminalDrop = previewIsTerminal ? resolveTerminalStripDrop(dropInput) : undefined
+      const previewRail = terminalDrop?.rail
       const localY =
         panelLocalY -
         PANEL_FRAME_MARGIN -
         getTerminalStripTopOffset(panel) -
         junctionRowOffset * ROW_STRIDE
       const snapped = snapToGrid(localX, localY + CELL_H / 2)
-      const row = clamp(snapped.row, 0, Math.max(0, surface.rows - junctionRowOffset - 1))
-      const col = previewIsTerminal
-        ? snapTerminalStripPlacementCol(
-            localX,
-            moduleCols,
-            maxCol,
-            row,
-            surface.placements.filter(
-              (other) => panelGridModuleRefKey(other.ref) !== key && !other.inSupplyPanel
-            ),
-            shiftKey,
-            previewRail
-          )
-        : clamp(snapped.col, 0, maxCol)
+      const row = terminalDrop?.row ?? clamp(snapped.row, 0, previewRows - 1)
+      const col = terminalDrop?.col ?? clamp(snapped.col, 0, maxCol)
       const dx = rawX - placement.x
       const dy = rawY - placement.y
       if (selectedPlacements.length >= 2) {
@@ -708,22 +665,26 @@ export function useHierarchyModuleDrag({
         })
       }
       if (selectedPlacements.length >= 2) {
-        const deltaRow = row - placement.row
+        // Rail strips keep their rail (row 0); only their column follows the drag.
+        const deltaRow = placement.terminalStripRail ? 0 : row - placement.row
         const deltaCol = col - placement.col
-        const previewItems = selectedPlacements.map((selectedPlacement) => ({
-          ref: selectedPlacement.ref,
-          row: selectedPlacement.row + deltaRow,
-          col: selectedPlacement.col + deltaCol,
-          x: surface.x + PANEL_FRAME_MARGIN + (selectedPlacement.col + deltaCol) * CELL_W,
-          y:
-            surface.y +
-            surface.mainPanelY +
-            PANEL_FRAME_MARGIN +
-            getTerminalStripTopOffset(panel) +
-            (selectedPlacement.row + deltaRow + junctionRowOffset) * ROW_STRIDE,
-          width: selectedPlacement.width,
-          height: selectedPlacement.height,
-        }))
+        const previewItems = selectedPlacements.map((selectedPlacement) => {
+          const itemRail = selectedPlacement.terminalStripRail
+          const itemRow = itemRail ? 0 : selectedPlacement.row + deltaRow
+          return {
+            ref: selectedPlacement.ref,
+            row: itemRow,
+            rail: itemRail,
+            col: selectedPlacement.col + deltaCol,
+            x: surface.x + PANEL_FRAME_MARGIN + (selectedPlacement.col + deltaCol) * CELL_W,
+            y:
+              surface.y +
+              surface.mainPanelY +
+              getTerminalStripDropFrameY(dropInput, { rail: itemRail, row: itemRow }),
+            width: selectedPlacement.width,
+            height: selectedPlacement.height,
+          }
+        })
         const invalid =
           previewItems.some((item) => {
             const widthCols = Math.max(
@@ -731,8 +692,8 @@ export function useHierarchyModuleDrag({
               normalizePanelModuleMeasure(item.width / CELL_W)
             )
             return (
-              item.row < 0 ||
-              item.row >= surface.rows - junctionRowOffset ||
+              (!item.rail && item.row < 0) ||
+              (!item.rail && item.row >= surface.rows - junctionRowOffset) ||
               item.col < 0 ||
               item.col > surface.cols - widthCols
             )
@@ -756,7 +717,8 @@ export function useHierarchyModuleDrag({
                 MIN_PANEL_GRID_MODULE_WIDTH,
                 normalizePanelModuleMeasure(item.width / CELL_W)
               )
-              if (item.row !== other.row) return false
+              if (item.rail !== other.terminalStripRail) return false
+              if (!item.rail && item.row !== other.row) return false
               return item.col < other.col + otherCols && other.col < item.col + widthCols
             })
           })
@@ -777,29 +739,26 @@ export function useHierarchyModuleDrag({
         })
         return
       }
-      const invalid = surface.placements.some((other) => {
-        if (other.inSupplyPanel || other.junctionPanelTerminal) return false
-        if (panelGridModuleRefKey(other.ref) === key) return false
-        if (other.terminalStripRail !== previewRail) return false
-        if (!previewRail && other.row !== row) return false
-        const otherCols = Math.max(
-          MIN_PANEL_GRID_MODULE_WIDTH,
-          normalizePanelModuleMeasure(other.width / CELL_W)
-        )
-        return col < other.col + otherCols && other.col < col + moduleCols
-      })
+      const invalid =
+        terminalDrop?.invalid ??
+        surface.placements.some((other) => {
+          if (other.inSupplyPanel || other.junctionPanelTerminal) return false
+          if (panelGridModuleRefKey(other.ref) === key) return false
+          if (other.terminalStripRail) return false
+          if (other.row !== row) return false
+          const otherCols = Math.max(
+            MIN_PANEL_GRID_MODULE_WIDTH,
+            normalizePanelModuleMeasure(other.width / CELL_W)
+          )
+          return col < other.col + otherCols && other.col < col + moduleCols
+        })
       setModuleDragPreview({
         surfaceId: surfaceTargetId,
         x: surface.x + PANEL_FRAME_MARGIN + col * CELL_W,
         y:
           surface.y +
           surface.mainPanelY +
-          PANEL_FRAME_MARGIN +
-          (previewRail === 'top'
-            ? 0
-            : previewRail === 'bottom'
-              ? surface.panelFrameHeight - PANEL_FRAME_MARGIN * 2 - TERMINAL_STRIP_RAIL_H
-              : getTerminalStripTopOffset(panel) + (row + junctionRowOffset) * ROW_STRIDE),
+          getTerminalStripDropFrameY(dropInput, { rail: previewRail, row }),
         width: placement.width,
         height: previewRail ? TERMINAL_STRIP_RAIL_H : CELL_H,
         ref: placement.ref,
@@ -1229,34 +1188,23 @@ export function useHierarchyModuleDrag({
             : target.panel
           const localX = canvasPos.x - target.surface.x - PANEL_FRAME_MARGIN
           const panelLocalY = canvasPos.y - target.surface.y - target.surface.mainPanelY
-          const topRail =
-            targetPanel.gridView?.terminalStripTopRail === true &&
-            panelLocalY <= PANEL_FRAME_MARGIN + TERMINAL_STRIP_RAIL_H + ROW_GAP / 2
-          const bottomRail =
-            targetPanel.gridView?.terminalStripBottomRail === true &&
-            panelLocalY >=
-              target.surface.panelFrameHeight -
-                PANEL_FRAME_MARGIN -
-                TERMINAL_STRIP_RAIL_H -
-                ROW_GAP / 2
-          const targetRail = topRail ? 'top' : bottomRail ? 'bottom' : undefined
-          const localY = panelLocalY - PANEL_FRAME_MARGIN - getTerminalStripTopOffset(targetPanel)
-          const snapped = snapToGrid(localX, localY + CELL_H / 2)
-          const row = clamp(snapped.row, 0, target.surface.rows - 1)
-          const col = snapTerminalStripPlacementCol(
+          const { rail: targetRail, slotRow, col } = resolveTerminalStripDrop({
+            holder: targetPanel,
             localX,
+            panelLocalY,
+            panelFrameHeight: target.surface.panelFrameHeight,
+            rows: target.surface.rows,
             moduleCols,
-            Math.max(0, target.surface.cols - moduleCols),
-            row,
-            target.surface.placements.filter((other) => panelGridModuleRefKey(other.ref) !== key),
+            maxCol: Math.max(0, target.surface.cols - moduleCols),
             shiftKey,
-            targetRail
-          )
+            selfKey: key,
+            placements: target.surface.placements,
+          })
           const sourceSlot = panel.gridView?.slots?.find(
             (candidate) => panelGridModuleRefKey(candidate.module) === key
           )
           const targetSlot: PanelGridSlot = {
-            row: targetRail ? 0 : row,
+            row: slotRow,
             col,
             module: placement.ref,
             ...(targetRail ? { terminalStripRail: targetRail } : {}),
@@ -1290,38 +1238,36 @@ export function useHierarchyModuleDrag({
       )
       const localX = rawX - PANEL_FRAME_MARGIN
       const panelLocalY = rawY - surface.mainPanelY
-      const topRail =
-        isTerminalStrip &&
-        panel.gridView?.terminalStripTopRail === true &&
-        panelLocalY <= PANEL_FRAME_MARGIN + TERMINAL_STRIP_RAIL_H + ROW_GAP / 2
-      const bottomRail =
-        isTerminalStrip &&
-        panel.gridView?.terminalStripBottomRail === true &&
-        panelLocalY >=
-          surface.panelFrameHeight - PANEL_FRAME_MARGIN - TERMINAL_STRIP_RAIL_H - ROW_GAP / 2
-      const targetTerminalRail = topRail ? 'top' : bottomRail ? 'bottom' : undefined
-      const localY = panelLocalY - PANEL_FRAME_MARGIN - getTerminalStripTopOffset(panel)
-      const snapped = snapToGrid(localX, localY + CELL_H / 2)
-      const row = clamp(snapped.row, 0, totalRows - 1)
-      const col = isTerminalStrip
-        ? snapTerminalStripPlacementCol(
+      const terminalDrop = isTerminalStrip
+        ? resolveTerminalStripDrop({
+            holder: panel,
             localX,
+            panelLocalY,
+            panelFrameHeight: surface.panelFrameHeight,
+            rows: totalRows,
             moduleCols,
             maxCol,
-            row,
-            surface.placements.filter(
-              (other) => panelGridModuleRefKey(other.ref) !== key && !other.inSupplyPanel
-            ),
             shiftKey,
-            targetTerminalRail
-          )
-        : snapPanelGridColToFields(surface.panel?.gridView, clamp(snapped.col, 0, maxCol), moduleCols)
+            selfKey: key,
+            placements: surface.placements,
+          })
+        : undefined
+      const targetTerminalRail = terminalDrop?.rail
+      const localY = panelLocalY - PANEL_FRAME_MARGIN - getTerminalStripTopOffset(panel)
+      const snapped = snapToGrid(localX, localY + CELL_H / 2)
+      const row = terminalDrop?.row ?? clamp(snapped.row, 0, totalRows - 1)
+      const col =
+        terminalDrop?.col ??
+        snapPanelGridColToFields(surface.panel?.gridView, clamp(snapped.col, 0, maxCol), moduleCols)
       if (selectedPlacements.length >= 2) {
         const selectedKeys = new Set(
           selectedPlacements.map((selected) => panelGridModuleRefKey(selected.ref))
         )
-        const deltaRow = row - placement.row
+        // Rail strips keep their rail (row 0); only their column follows the drag.
+        const deltaRow = placement.terminalStripRail ? 0 : row - placement.row
         const deltaCol = col - placement.col
+        const rowFor = (selected: ModulePlacement) =>
+          selected.terminalStripRail ? 0 : selected.row + deltaRow
         let nextMainSlots = existingMainSlots.map((slot) => {
           const slotKey = panelGridModuleRefKey(slot.module)
           if (!selectedKeys.has(slotKey)) return slot
@@ -1330,7 +1276,7 @@ export function useHierarchyModuleDrag({
           )
           return {
             ...slot,
-            row: (selectedPlacement?.row ?? slot.row) + deltaRow,
+            row: selectedPlacement ? rowFor(selectedPlacement) : slot.row,
             col: (selectedPlacement?.col ?? slot.col) + deltaCol,
           }
         })
@@ -1338,8 +1284,9 @@ export function useHierarchyModuleDrag({
           nextMainSlots = upsertPanelGridSlotPosition(
             nextMainSlots,
             selectedPlacement.ref,
-            selectedPlacement.row + deltaRow,
-            selectedPlacement.col + deltaCol
+            rowFor(selectedPlacement),
+            selectedPlacement.col + deltaCol,
+            selectedPlacement.terminalStripRail
           )
         }
         updatePanelGridSlots(panel.id, nextMainSlots)
@@ -1359,6 +1306,9 @@ export function useHierarchyModuleDrag({
         if (!targetTerminalRail && slot.row !== row) return false
         return col < slot.col + width && slot.col < col + moduleCols
       })
+      // Strips on a rail dock magnetically and never swap. A swap only trades two DIN
+      // modules, so it cannot move another module across the rail/DIN boundary.
+      if (collidedSlot && (targetTerminalRail || previousSlot?.terminalStripRail)) return
       const reorderedMainSlots = existingMainSlots.map((slot) => {
         const slotKey = panelGridModuleRefKey(slot.module)
         if (
@@ -1375,9 +1325,9 @@ export function useHierarchyModuleDrag({
         return slot
       })
       const nextMainSlots = upsertPanelGridSlotPosition(
-        reorderedMainSlots,
+        withoutTerminalStripSiblingSlots(reorderedMainSlots, placement),
         placement.ref,
-        targetTerminalRail ? 0 : row,
+        terminalDrop?.slotRow ?? row,
         col,
         targetTerminalRail
       )

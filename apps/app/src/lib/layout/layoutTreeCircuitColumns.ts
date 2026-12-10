@@ -102,7 +102,7 @@ interface ColumnGeometry { index: number; stem: number; kind?: 'riser' | 'auto';
 export function readColumnGeometries(branches: readonly BranchLayout[]): ColumnGeometry[] {
   const columns = new Map<number, ColumnGeometry>()
   for (const branch of branches) {
-    if (!branch.column || branch.forkFrom) continue
+    if (!branch.column || branch.forkFrom || branch.parallelTo) continue
     const known = columns.get(branch.column.index)
     columns.set(branch.column.index, {
       index: branch.column.index, stem: branch.column.stem ?? 0, kind: branch.column.kind,
@@ -180,7 +180,7 @@ export function buildCircuitColumnWireNodes(
 export function getSharedTrunkHitZoneProps(
   branches: readonly BranchLayout[], wireX: number, topDeviceY: number, segmentEndY = -Infinity
 ): { dropHintAnchor?: { x: number; y: number } } {
-  const rows = branches.filter((branch) => !branch.forkFrom && branch.column)
+  const rows = branches.filter((branch) => !branch.forkFrom && !branch.parallelTo && branch.column)
   if (!rows.some((branch) => (branch.column!.stem ?? 0) > 0)) return {}
   const rise = rows.find((branch) => branch.column!.splitRise)?.column?.splitRise ?? CIRCUIT_RISER_SPLIT_RISE
   const splitY = rows[0]!.trunkY - rise
@@ -191,7 +191,7 @@ export function getSharedTrunkHitZoneProps(
 
 /** Hit zone of the shared part of the trunk (breaker to split): a device dropped there feeds every riser. Empty without manual risers. */
 export function buildSharedTrunkNode(circuitId: string, branches: readonly BranchLayout[], wireX: number, wirePad: number): LayoutNode[] {
-  const rows = branches.filter((branch) => !branch.forkFrom && branch.column)
+  const rows = branches.filter((branch) => !branch.forkFrom && !branch.parallelTo && branch.column)
   if (!rows.some((branch) => (branch.column!.stem ?? 0) > 0)) return []
   const bottom = rows[0]!.trunkY
   const top = bottom - (rows.find((branch) => branch.column!.splitRise)?.column?.splitRise ?? CIRCUIT_RISER_SPLIT_RISE)

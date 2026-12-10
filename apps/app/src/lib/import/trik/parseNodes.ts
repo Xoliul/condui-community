@@ -7,6 +7,7 @@ import type {
 } from '@/types/schema'
 import type { TrikNode } from '@/lib/import/trik/shared'
 import { generateId } from '@/utils/project'
+import { parseTrikTerminalNumber } from '@/lib/import/trik/trikTerminalNumber'
 import {
   isTrikDraaischakelaarType,
   parseJaNeeBoolean,
@@ -15,6 +16,14 @@ import {
   parseTrikBreakerSwitchPoles,
   polesFromConfig,
 } from '@/lib/import/trik/shared'
+
+/** Buttons per push-button plate: an integer above 1, otherwise undefined. */
+function parseButtonCount(value: string | null | undefined): number | undefined {
+  const trimmed = value?.trim()
+  if (!trimmed || !/^\d+$/.test(trimmed)) return undefined
+  const count = Number(trimmed)
+  return count > 1 ? count : undefined
+}
 
 export function parseSocketCount(value: string | null | undefined): number | undefined {
   if (!value) return undefined
@@ -509,6 +518,8 @@ export function mapTrikElementToNode(element: Element): TrikNode | null {
       branchKey,
       endpointNote,
       switchVerklikkerlamp: parseSwitchVerklikkerlamp(element),
+      switchingCount:
+        symbol === 'switch_impulse' ? parseButtonCount(element.getAttribute('AantalKnoppen')) : undefined,
     }
   }
   if (tag === 'Bewegingsdetector') {
@@ -662,7 +673,8 @@ export function mapTrikElementToNode(element: Element): TrikNode | null {
   // A connection clamp is a terminal-strip occurrence in its place in the run; pins are
   // assigned per circuit once the project is assembled (`terminalStrips.ts`).
   if (tag === 'Aansluitklem') {
-    return { id, type: 'fixed_appliance', symbol: 'terminal_strip', branchKey, endpointNote }
+    const terminalNumber = parseTrikTerminalNumber(element.getAttribute('Tekst'))
+    return { id, type: 'fixed_appliance', symbol: 'terminal_strip', branchKey, endpointNote, ...(terminalNumber ? { terminalNumber } : {}) }
   }
   if (tag === 'Aftakkast') {
     return {
