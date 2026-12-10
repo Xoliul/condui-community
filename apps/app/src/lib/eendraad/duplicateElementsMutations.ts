@@ -35,6 +35,7 @@ import { getDefaultSupplyConverterAcPhaseAssignment, getSupplyInverterUnitPhaseA
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
 import { copyDcBranchCables } from '@/lib/supplyAssembly/duplicateDcBranchCables'
 import { cloneValue } from '@/utils/cloneValue'
+import { copyParallelLegs } from '@/lib/eendraad/parallelSwitching'
 
 /**
  * A copied domotica module is only a shell: give it a copy of everything on the outputs of the original
@@ -225,6 +226,7 @@ export function applyElectricalDuplicateElements(
         const sourceCircuit = circuitFor(project, circuitId)!
         const branches = getCircuitBranches(sourceCircuit).map((branch) => branch.map((endpoint) => endpoint.id))
         const sameBranch = branches.find((endpointIds) => ids.every((id) => endpointIds.includes(id)))
+        const copies = new Map<string, string>() // source → copy, to carry parallel groups over
         const deps = {
           newId: env.newId,
           getCircuitById: (id: string) => circuitFor(project, id),
@@ -238,14 +240,18 @@ export function applyElectricalDuplicateElements(
           const result = duplicateBranchAboveOnCircuit(project, { circuitId, sourceEndpointIds: orderedIds, selectNew: false }, deps)
           if (!result.ok || !result.newEndpointIds?.length) throw new CommandError('check_failed', 'Endpoint branch could not be duplicated', { reason: result.reason ?? 'duplicate_failed' })
           clonedEndpoints.push(...result.newEndpointIds)
+          if (result.newEndpointIds.length === orderedIds.length) orderedIds.forEach((id, index) => copies.set(id, result.newEndpointIds![index]!))
         } else {
           const orderedIds = [...ids].sort((a, b) => branches.findIndex((branch) => branch.includes(a)) - branches.findIndex((branch) => branch.includes(b)))
           for (const id of orderedIds) {
             const result = duplicateEndpointOnCircuit(project, { circuitId, sourceEndpointId: id, context: 'eendraad', placement: { mode: 'new_branch', order: 'before_source_branch' }, selectNew: false }, deps)
             if (!result.ok || !result.newEndpointId) throw new CommandError('check_failed', 'Endpoint could not be duplicated', { reason: result.reason ?? 'duplicate_failed' })
             clonedEndpoints.push(result.newEndpointId)
+            copies.set(id, result.newEndpointId)
           }
         }
+        const copiedLegs = copyParallelLegs(circuitFor(project, circuitId)!, copies)
+        if (copiedLegs) updateCircuitInProject(project, circuitId, { branches: copiedLegs })
         relatedCircuits.add(circuitId)
       }
       ensureSitplanPlacementsAt(project, clonedEndpoints, (id) => endpointFor(project, id)?.endpoint, (id, placement) => {

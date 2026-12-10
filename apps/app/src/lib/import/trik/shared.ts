@@ -1,5 +1,6 @@
 import type {
   DomoticaControlKey,
+  CableSpec,
   Endpoint,
   ProjectAddress,
   ProjectCustomerContact,
@@ -143,6 +144,7 @@ export type TrikRiserCable = {
   sectionMm2?: number
   conductors?: number
   hasPe?: boolean
+  fireClass?: CableSpec['fireClass']
   inTube?: boolean
 }
 
@@ -166,6 +168,8 @@ export type TrikCircuitTrunkDevice = {
   /** Converter only: symbol and number of DC outputs (TRiK output leidingen, max 4). */
   converterSymbol?: 'inverter' | 'rectifier' | 'dc_dc_converter'
   dcConnectionCount?: number
+  dcConnectionLabels?: string[]
+  dcConnectionCables?: TrikRiserCable[]
   notes?: string
   conversionProps?: TrunkDevice['conversionProps']
   ratingA?: number

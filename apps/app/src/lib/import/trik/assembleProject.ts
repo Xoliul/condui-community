@@ -19,21 +19,23 @@ import { logger } from '@/lib/logger'
 import { processPdfRasterBackground } from '@/utils/planImageProcessing'
 import type { ImportedPlanAsset } from '@/types/schema'
 import {
+  collectTrikPanelBoards,
+  parseTrikMetadata,
+} from '@/lib/import/trik/parse'
+import {
   collectGroundInfo,
   collectPlacedPlanPanels,
   collectSupplyInfo,
-  collectTrikPanelBoards,
   mergePlanNodeMaps,
   parseFigures,
   parseTrikGrondplanPages,
-  parseTrikMetadata,
   parseTrikPlacedDeviceNotes,
   parseTrikSitplanNotes,
   parseVectorLines,
   parseVectorRects,
   resolveTrikGrondplanFloorName,
   type TrikPlanNodesByFloor,
-} from '@/lib/import/trik/parse'
+} from '@/lib/import/trik/parsePlan'
 import {
   addTrikCircuits,
   applyGroundInfo,

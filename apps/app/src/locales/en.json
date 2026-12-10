@@ -4494,6 +4494,9 @@
   "partnerOffer": {
     "use": "Use this cabinet",
     "unavailable": "This cabinet is not available.",
+    "expired": "This link has expired",
+    "goToPartner": "Go to {{partner}}",
+    "partnerWebsite": "Visit the website of {{partner}}",
     "createFailed": "The project could not be created.",
     "previewTitle": "Cabinet preview",
     "previewLoading": "Loading preview",

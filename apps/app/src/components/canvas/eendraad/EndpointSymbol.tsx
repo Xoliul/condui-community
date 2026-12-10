@@ -53,8 +53,6 @@ import {
   ENDPOINT_OUTLINE_SIZE,
   DOMOTICA_BASE_HEIGHT,
   DOMOTICA_BOX_WIDTH,
-  DOMOTICA_MAX_ENDPOINT_OUTPUTS,
-  DOMOTICA_MIN_ENDPOINT_OUTPUTS,
   DOMOTICA_CONTROL_BAR_HEIGHT,
   MULTI_SOCKET_OFFSET,
   getEndpointOutlineGeometry,
@@ -75,6 +73,7 @@ import {
   HVAC_HEAT_EXCHANGE_TYPE_OFFSET_Y,
 } from './canvasSymbols'
 import { getDomoticaChildMultiplierBadgeAnchor } from '@/lib/eendraad/multiplierBadgeGeometry'
+import { getDomoticaEndpointDisplayHeights, normalizeDomoticaEndpointCount } from '@/lib/eendraad/domoticaEndpointDisplayGeometry'
 import { MultiplierBadge } from './MultiplierBadge'
 import { PushbuttonCountMarker } from '../shared/PushbuttonCountMarker'
 import type { Endpoint, DomoticaControlKey } from '@/types/schema'
@@ -333,6 +332,8 @@ interface EndpointSymbolProps {
   /** Electrical anchor for a DC-bus converter endpoint that can grow horizontally. */
   circuitConverterAnchor?: Point
   converterGrowthDirection?: 'left' | 'right'
+  domoticaLayoutHeight?: number
+  domoticaOutputPitch?: number
 }
 
 export const EndpointSymbol = memo(function EndpointSymbol({
@@ -355,6 +356,8 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   suppressWhenSelected = false,
   circuitConverterAnchor,
   converterGrowthDirection = 'right',
+  domoticaLayoutHeight,
+  domoticaOutputPitch,
 }: EndpointSymbolProps) {
   const dragImage = useCanvasDragImage()
   const terminalNumberFormat = useOneWireTerminalNumberFormat()
@@ -949,20 +952,17 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   const converterResizeDirectionSign = converterGrowthDirection === 'left' ? -1 : 1
   const converterResizeHandleEdge =
     converterResizeEdge + converterResizeDirectionSign * CONVERTER_RESIZE_OUTLINE_PADDING
-  const domoticaEndpointCount = Math.max(
-    DOMOTICA_MIN_ENDPOINT_OUTPUTS,
-    Math.min(
-      DOMOTICA_MAX_ENDPOINT_OUTPUTS,
-      Math.trunc(domoticaProps?.endpointCount ?? DOMOTICA_MIN_ENDPOINT_OUTPUTS)
-    )
-  )
-  const domoticaHeight =
-    DOMOTICA_BASE_HEIGHT + getDomoticaOutputSpan(endpoint, domoticaEndpointCount)
+  const domoticaEndpointCount = normalizeDomoticaEndpointCount(domoticaProps?.endpointCount)
+  const { height: domoticaHeight, resizePreviewHeight: domoticaResizePreviewHeight } =
+    getDomoticaEndpointDisplayHeights({
+      endpoint,
+      endpointCount: domoticaEndpointCount,
+      resizePreviewCount: domoticaResizePreviewCount ?? domoticaEndpointCount,
+      layoutHeight: domoticaLayoutHeight,
+      outputPitch: domoticaOutputPitch,
+    })
   const isDomoticaResizeEnabled = draggable && isDomoticaParent && !isDomoticaEndpointOnDcBus(endpoint.id)
   const domoticaFixedBottom = domoticaHeight / 2
-  const domoticaResizePreviewHeight =
-    DOMOTICA_BASE_HEIGHT +
-    getDomoticaOutputSpan(endpoint, (domoticaResizePreviewCount ?? domoticaEndpointCount))
   const domoticaResizeHandleEdge =
     domoticaFixedBottom - domoticaResizePreviewHeight - DOMOTICA_RESIZE_OUTLINE_PADDING
 
@@ -1212,7 +1212,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
                 const bodyTopAtPointer = handleCenter + DOMOTICA_RESIZE_OUTLINE_PADDING
                 const requestedHeight = domoticaFixedBottom - bodyTopAtPointer
                 const nextCount = clampDomoticaEndpointCount(
-                  (requestedHeight - DOMOTICA_BASE_HEIGHT) / getDomoticaOutputPitch(endpoint) + 1
+                  (requestedHeight - DOMOTICA_BASE_HEIGHT) / (domoticaOutputPitch ?? getDomoticaOutputPitch(endpoint)) + 1
                 )
                 domoticaResizeCountRef.current = nextCount
                 setDomoticaResizePreviewCount(nextCount)

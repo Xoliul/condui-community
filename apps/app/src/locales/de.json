@@ -4494,6 +4494,9 @@
   "partnerOffer": {
     "use": "Diesen Schaltschrank verwenden",
     "unavailable": "Dieser Schaltschrank ist nicht verfügbar.",
+    "expired": "Dieser Link ist abgelaufen",
+    "goToPartner": "Zu {{partner}}",
+    "partnerWebsite": "Website von {{partner}} besuchen",
     "createFailed": "Das Projekt konnte nicht erstellt werden.",
     "previewTitle": "Vorschau des Schaltschranks",
     "previewLoading": "Vorschau wird geladen",

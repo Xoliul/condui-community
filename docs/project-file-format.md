@@ -940,6 +940,15 @@ output endpoints. These references identify the same output paths in the one-wir
 and derived electrical structure, and do not replace the endpoint's ordinary
 branch membership.
 
+`conversionProps.dcConnectionLabels` may retain the source names for those outputs,
+including names for outputs that have no connected wire; TRiK export writes only as many
+leading names as there are represented output connections. `conversionProps.dcConnectionCables`
+is an optional zero-based list of partial cable properties (`kind`, `customKind`,
+`conductors`, `sectionMm2`, `hasPE`, and `fireClass`), plus the optional `inTube` flag,
+for each DC output. Missing cable properties remain unspecified and inherit normal wire defaults. These
+fields preserve source details such as named PV strings and custom solar cable labels;
+they do not change derived electrical connectivity or the schema version.
+
 An ordinary endpoint belongs to one circuit branch. When opening older projects,
 the editor repairs the historical inline-insertion defect where the same endpoint
 was referenced by the first branch and exactly one later branch: it removes the

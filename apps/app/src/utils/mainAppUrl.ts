@@ -48,6 +48,9 @@ const toAppSubdomain = (hostname: string): string => {
 }
 
 const toCompanionSubdomain = (hostname: string, site: CompanionSite): string => {
+  const netlifyPreview = hostname.match(/^(deploy-preview-\d+--condui-)(?:app|stage|docs|arei)(\.netlify\.app)$/i)
+  if (netlifyPreview) return site === 'docs' ? `${netlifyPreview[1]}docs${netlifyPreview[2]}` : 'arei.condui.be'
+
   const normalized = hostname
     .toLowerCase()
     .replace(/(^|\.)eendraa\.be$/i, '$1condui.be')

@@ -33,7 +33,7 @@ function buildRiser(circuit: Circuit, branchIds: readonly string[] | undefined, 
   if (branchIds?.length) {
     const wanted = new Set(branchIds)
     const roots = branches.filter((branch) => wanted.has(branch.id))
-    if (roots.length !== wanted.size || roots.some((branch) => branch.forkFrom))
+    if (roots.length !== wanted.size || roots.some((branch) => !isOneWireRootRow(branch)))
       return { ok: false, code: 'branch_not_found', message: 'Only root branches of this circuit can move to a riser' }
     if (!branches.some((branch) => isOneWireRootRow(branch) && !wanted.has(branch.id) && (branch.stem ?? 0) === 0 && branch.endpointIds.length))
       return { ok: false, code: 'would_empty_trunk', message: 'At least one row must stay on the trunk' }

@@ -4494,6 +4494,9 @@
   "partnerOffer": {
     "use": "Folosește acest tablou",
     "unavailable": "Acest tablou nu este disponibil.",
+    "expired": "Acest link a expirat",
+    "goToPartner": "Mergi la {{partner}}",
+    "partnerWebsite": "Vizitează site-ul {{partner}}",
     "createFailed": "Proiectul nu a putut fi creat.",
     "previewTitle": "Previzualizare tablou",
     "previewLoading": "Se încarcă previzualizarea",

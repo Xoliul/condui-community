@@ -4494,6 +4494,9 @@
   "partnerOffer": {
     "use": "Użyj tej rozdzielnicy",
     "unavailable": "Ta rozdzielnica jest niedostępna.",
+    "expired": "Ten link wygasł",
+    "goToPartner": "Przejdź do {{partner}}",
+    "partnerWebsite": "Odwiedź stronę internetową {{partner}}",
     "createFailed": "Nie udało się utworzyć projektu.",
     "previewTitle": "Podgląd rozdzielnicy",
     "previewLoading": "Wczytywanie podglądu",

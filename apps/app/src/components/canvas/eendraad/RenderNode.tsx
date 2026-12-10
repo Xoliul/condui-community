@@ -48,6 +48,7 @@ import {
   isVerticalSupplyDevice,
 } from '@/lib/layout/supplyDeviceOrientation'
 import { reconcileLayoutNode } from '@/lib/layout/eendraadDerivedLayout'
+import { getDomoticaOutputPitch } from '@/lib/layout/domoticaOutputWireLabel'
 
 function isPanelOnlySubPanelFeeder(
   protection: ProtectionDevice,
@@ -655,6 +656,8 @@ const RenderNode = memo(function RenderNodeImpl({
           }
           symbolRotationDeg={node.visual?.type === 'symbol' ? node.visual.rotationDeg : undefined}
           horizontalDomotica={node.visual?.type === 'symbol' ? node.visual.horizontalDomotica : undefined}
+          domoticaLayoutHeight={endpoint.symbol === 'domotica' ? node.bounds.height : undefined}
+          domoticaOutputPitch={endpoint.symbol === 'domotica' ? getDomoticaOutputPitch(endpoint) : undefined}
           bottomLabelMinimumLeftX={
             node.visual?.type === 'symbol' ? node.visual.bottomLabelMinimumLeftX : undefined
           }

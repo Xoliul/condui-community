@@ -6,6 +6,13 @@ import type { SymbolMetadata } from './symbols'
  */
 export const DOMOTICA_SHARED_TAGS: string[] = [
   'home automation',
+  'plc',
+  'programmable logic controller',
+  'programmeerbare logische controller',
+  'automate programmable',
+  'speicherprogrammierbare steuerung',
+  'programowalny sterownik logiczny',
+  'controler logic programabil',
   'domotik',
   'woningautomatisering',
   'hausautomation',

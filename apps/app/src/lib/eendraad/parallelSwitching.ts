@@ -43,7 +43,9 @@ export const getBranchParentEndpointId = (branch: Pick<Branch, 'forkFrom' | 'par
 /** Switches, pushbuttons and detectors; never a smoke detector, a relay or domotica (a relay is a load). */
 export function isParallelContact(endpoint: Pick<Endpoint, 'type' | 'symbol'>): boolean {
   if (endpoint.type === 'domotica' || NEVER_CONTACT_SYMBOLS.has(endpoint.symbol ?? '')) return false
-  return endpoint.type === 'switch' || CONTACT_SYMBOLS.has(endpoint.symbol ?? '')
+  // The symbol decides when there is one: editing a switch's symbol to a light leaves `type` behind as 'switch'.
+  if (endpoint.symbol) return endpoint.symbol.startsWith('switch') || CONTACT_SYMBOLS.has(endpoint.symbol)
+  return endpoint.type === 'switch'
 }
 
 const isRoot = (branch: ParallelBranch): boolean => !branch.forkFrom && !branch.parallelTo && !branch.dcBusId
@@ -233,4 +235,35 @@ export function getControllingContacts(circuit: ParallelCircuit, loadEndpointId:
     })
   }
   return groups
+}
+
+/**
+ * After the contacts of a parallel group were copied, each into a row of its own (`copies`: source id → copy id): a copy row
+ * that holds exactly the copies of a leg's contacts becomes a leg of the copied run, when the copied run is contiguous in one
+ * row. Anything else stays an ordinary row. Returns the branches, or null when nothing changed.
+ */
+export function copyParallelLegs(circuit: ParallelCircuit, copies: ReadonlyMap<string, string>): ParallelBranch[] | null {
+  const branches = circuit.branches
+  if (!branches?.some(isParallelLeg)) return null
+  const endpoints = new Map(circuit.endpoints.map((endpoint) => [endpoint.id, endpoint]))
+  let changed = false
+  const next = branches.map((branch) => ({ ...branch }))
+  for (const leg of branches.filter(isParallelLeg)) {
+    const run = leg.parallelTo!
+    const first = copies.get(run.firstEndpointId), last = copies.get(run.lastEndpointId)
+    const members = leg.endpointIds.map((id) => copies.get(id))
+    if (!first || !last || members.some((id) => !id)) continue
+    const copyRow = next.find((branch) => !branch.parallelTo && !branch.forkFrom && branch.endpointIds.length === members.length && branch.endpointIds.every((id, index) => id === members[index]))
+    if (!copyRow) continue
+    const resolved = resolveRun(next, endpoints, { firstEndpointId: first, lastEndpointId: last })
+    if (!resolved || resolved.host === copyRow) continue
+    copyRow.parallelTo = { firstEndpointId: first, lastEndpointId: last }
+    delete copyRow.stem
+    next.splice(next.indexOf(copyRow), 1)
+    let at = next.indexOf(resolved.host) + 1
+    while (next[at]?.parallelTo) at++ // after the legs the copied host already has, like linkParallel
+    next.splice(at, 0, copyRow)
+    changed = true
+  }
+  return changed ? next : null
 }

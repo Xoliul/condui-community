@@ -32,6 +32,25 @@ export function resolveSelectionDeleteRefs(
 ): DeleteEntityRef[] {
   const store = useProjectStore.getState()
   const refs: DeleteEntityRef[] = []
+  if (selection.type === 'wire') {
+    const metadataById = new Map(
+      (selection.wireMetadata ?? []).map((metadata) => [metadata.id, metadata])
+    )
+    for (const id of selection.ids) {
+      const metadata = metadataById.get(id)
+      const circuitId = metadata?.circuitId
+      if (
+        !metadata?.isSupply &&
+        !metadata?.isGround &&
+        circuitId &&
+        store.getCircuitById(circuitId) &&
+        !refs.some((ref) => ref.kind === 'circuit' && ref.id === circuitId)
+      ) {
+        refs.push({ kind: 'circuit', id: circuitId })
+      }
+    }
+    return refs
+  }
   for (const id of selection.ids) {
     if (selection.type === 'placement') refs.push({ kind: 'placement', id })
     else if (store.getProtectionById(id)) refs.push({ kind: 'protection', id })

@@ -417,6 +417,8 @@ function compileRecognizedPlan(
 export type ElectricalImportCompilation = {
   project: ProjectV2
   warnings: string[]
+  /** Protection ids by the `ref` of the circuit or group they protect. */
+  protectionIdByRef: ReadonlyMap<string, string>
 }
 
 export function compileElectricalImport(
@@ -487,6 +489,7 @@ export function compileElectricalImport(
 
   let circuitNumber = 0
   const compiledCircuits: Circuit[] = []
+  const protectionIdByRef = new Map<string, string>()
   const quantityByEndpointId = new Map<string, number>()
   const orderedUnits: Array<
     | { kind: 'group'; group: ElectricalImportDocument['panel']['groups'][number] }
@@ -516,6 +519,7 @@ export function compileElectricalImport(
       const protection = compileProtection(sourceCircuit.protection, circuit.code)
       protection.circuits = [circuit]
       panel.protections.push(protection)
+      protectionIdByRef.set(sourceCircuit.ref, protection.id)
     } else {
       panel.circuits.push(circuit)
     }
@@ -553,6 +557,7 @@ export function compileElectricalImport(
       )
       feederProtection.circuits = [carrier]
       panel.protections.push(feederProtection)
+      protectionIdByRef.set(feeder.code, feederProtection.id)
       if (previousCarrier) previousCarrier.subCircuitIds = [carrier.id]
       previousCarrier = carrier
       groupCircuit = carrier
@@ -572,6 +577,7 @@ export function compileElectricalImport(
         const protection = compileProtection(sourceCircuit.protection, circuit.code)
         protection.circuits = [circuit]
         panel.protections.push(protection)
+        protectionIdByRef.set(sourceCircuit.ref, protection.id)
       } else {
         panel.circuits.push(circuit)
       }
@@ -625,6 +631,7 @@ export function compileElectricalImport(
 
   return {
     project,
+    protectionIdByRef,
     warnings: [
       ...(importedSupply == null
         ? ['Incoming supply was not recognized; no supply devices were imported.']

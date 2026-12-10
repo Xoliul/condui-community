@@ -4,6 +4,7 @@ import type { CircuitDcBusSource, CircuitSupplySource, SupplyTapAnchor, VirtualP
 import type { ProtectionCalculationInputs } from './protectionCalculation'
 import type { EndpointProtectionProps } from './endpointProtection'
 import type { EnergyMeterDeviceProps } from './energyMeter'
+import type { EnergyConversionTrikProps } from './energyConversionTrik'
 import type { ViewportLayout } from './ui'
 import type { WireSegmentDerivedFields } from './wireSegmentDerived'
 
@@ -964,7 +965,7 @@ export interface SynergridCertification {
 /** Energy conversion (transformer/rectifier/inverter/DC-DC) specific props */
 export type TransformerSafetyType = 'none' | 'safety_closed' | 'safety_open'
 
-export interface EnergyConversionDeviceProps {
+export interface EnergyConversionDeviceProps extends EnergyConversionTrikProps {
   /** Common MV source transformer; secondary voltage follows the installation voltage. */
   transformerRole?: 'supply'
   /** Transformer nameplate voltages in volts (line-to-line for three-phase units). */
@@ -976,8 +977,6 @@ export interface EnergyConversionDeviceProps {
   transformerRatedPowerKva?: number
   /** Nameplate short-circuit voltage uk in percent; missing means unknown. */
   transformerShortCircuitVoltagePercent?: number
-  /** Number of independent DC connection blocks on a circuit or supply converter (1-4). */
-  dcConnectionCount?: number
   /** Shared AC phase set used by every AC port of a supply-wire converter. */
   acPhaseAssignment?: CircuitPhaseAssignment
   /** Ordered per-unit AC assignments for a multiplied supply-wire inverter. */

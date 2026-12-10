@@ -61,7 +61,7 @@ import type {
   TrikPlanNodesByFloor,
   TrikPlanPanel,
   TrikSupplyInfo,
-} from '@/lib/import/trik/parse'
+} from '@/lib/import/trik/parsePlan'
 import {
   matchTrikPanelNameInText,
   normalizeTrikPanelNameKey,
@@ -885,6 +885,16 @@ export function addTrikCircuits(
             })
           }
         }
+        const dcConnectionCables = device.dcConnectionCables?.map((source) => ({
+          cable: {
+            ...(source.kind ? trikCableKind(source.kind) : {}),
+            ...(source.conductors !== undefined ? { conductors: source.conductors } : {}),
+            ...(source.sectionMm2 !== undefined ? { sectionMm2: source.sectionMm2 } : {}),
+            ...(source.hasPe !== undefined ? { hasPE: source.hasPe } : {}),
+            ...(source.fireClass ? { fireClass: source.fireClass } : {}),
+          },
+          ...(source.inTube !== undefined ? { inTube: source.inTube } : {}),
+        }))
         return {
           ...(placements.length > 0 ? { placements } : {}),
           id: trunkDeviceIdByTrikId.get(device.id) ?? generateId(),
@@ -892,7 +902,12 @@ export function addTrikCircuits(
           symbol: device.converterSymbol ?? 'inverter',
           label: device.label?.trim() || '',
           notes: device.notes,
-          conversionProps: { ...device.conversionProps, dcConnectionCount: device.dcConnectionCount ?? 1 },
+          conversionProps: {
+            ...device.conversionProps,
+            dcConnectionCount: device.dcConnectionCount ?? 1,
+            ...(device.dcConnectionLabels ? { dcConnectionLabels: device.dcConnectionLabels } : {}),
+            ...(dcConnectionCables ? { dcConnectionCables } : {}),
+          },
           trunkPosition: index,
         }
       }

@@ -19,11 +19,6 @@ import type { ProjectV2 } from '@/types/projectV2'
  * apps/app/docs/context/future/onewire-parallel-switching.md, "One link tool, four meanings".
  */
 
-/** Hidden until the tool also covers control links, identities and the changeover. */
-export function isOneWireLinkToolEnabled(): boolean {
-  return import.meta.env.DEV || import.meta.env.VITE_E2E === '1' || import.meta.env.VITE_ENABLE_ONE_WIRE_LINK_TOOL === '1'
-}
-
 let active = false
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((listener) => listener())

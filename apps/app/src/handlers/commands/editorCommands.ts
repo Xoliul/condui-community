@@ -30,7 +30,7 @@ import { openHelp } from '@/handlers/help/helpActions'
 import { openMaterialListExport } from './exportMaterialList'
 import { SettingsBuildInfo, SettingsPanel } from '@/components/settings/SettingsPanel'
 import { openLabelSchemeDialog } from '@/handlers/eendraad/openLabelSchemeDialog'
-import { isOneWireLinkToolEnabled, setOneWireLinkToolActive } from '@/handlers/eendraad/oneWireLinkTool'
+import { setOneWireLinkToolActive } from '@/handlers/eendraad/oneWireLinkTool'
 
 const canEdit = (ctx: CommandContext) => ctx.capabilities.canEditProject
 
@@ -224,7 +224,7 @@ export function createEditorCommands(registry: CommandRegistry): CommandDefiniti
       id: 'ui.eendraad.linkTool',
       labelKey: 'oneWireLink.tool',
       searchKey: 'oneWireLink.searchAliases',
-      isEnabled: (ctx) => canEdit(ctx) && isOneWireLinkToolEnabled() && !!useProjectStore.getState().currentProject,
+      isEnabled: (ctx) => canEdit(ctx) && !!useProjectStore.getState().currentProject,
       run: () => {
         revealCanvas('eendraad')
         setOneWireLinkToolActive(true)

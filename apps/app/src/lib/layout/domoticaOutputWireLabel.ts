@@ -1,7 +1,7 @@
 /**
  * Room for the cable captions on the wires of a domotica module's outputs: the wire after the module and
  * every wire further along an output's chain. Output wires are short, so a piece that shows its cable grows
- * to fit it. Captions are opt-in, and without them every module keeps its compact drawing.
+ * to fit it. Captions are opt-in; fork geometry keeps structural clearance while labels are hidden.
  *
  * The editor stores a wire's specification on the project's wire runs (anchored on the symbol the wire runs
  * into); older projects and agents may use `domoticaProps.endpointOutputWires`. The layout registers both
@@ -57,6 +57,8 @@ export function createDomoticaForkCaptionOffset(
 
 /** Caption length of the wire running into a symbol, as registered by the last layout pass. */
 const captions = new WeakMap<Endpoint, number>()
+/** Clearance kept for forked output geometry even while the captions are hidden. */
+const forkClearances = new WeakMap<Endpoint, number>()
 /** Symbols whose incoming output wire has a route or tube of its own, so draws markers. */
 const marked = new WeakSet<Endpoint>()
 const markedIds = new Set<string>()
@@ -80,8 +82,8 @@ function captionWidth(lines: string[]): number {
   return Math.ceil(Math.max(0, ...lines.map((line) => measureTextWidth(line, 'Figtree', WIRE_LABEL_FONT_SIZE))))
 }
 
-function runCaption(run: WireRun, anchor: string, shownByDefault: boolean): string[] {
-  if (run.labels?.hideWireLabel ?? !shownByDefault) return []
+function runCaption(run: WireRun, anchor: string): string[] {
+  if (run.labels?.hideWireLabel ?? true) return []
   const lines = [formatWireLabel({ cable: run.cable })]
   if ((run.labels?.showFireClassLabel ?? true) && run.cable.fireClass) lines.push(run.cable.fireClass)
   const length = run.segmentLengths?.[anchor]
@@ -89,7 +91,7 @@ function runCaption(run: WireRun, anchor: string, shownByDefault: boolean): stri
   return lines
 }
 
-/** Symbols fed by a wire that fans out of a junction: each is a cable of its own, so it shows its type unless it or its circuit hides it. */
+/** Symbols whose incoming wires leave a forked output and need stable layout clearance. */
 const fanned = new Set<string>()
 
 function registerFannedWires(circuit: Circuit): void {
@@ -101,8 +103,6 @@ function registerFannedWires(circuit: Circuit): void {
     const key = `${ref.parentEndpointId}:${ref.outputIndex}`
     outputs.set(key, [...(outputs.get(key) ?? []), endpoint])
   }
-  // A circuit with its cable hidden hides these too; a setting on one wire can still show it.
-  if (circuit.hideWireLabel === true) return
   for (const members of outputs.values()) {
     const [main, ...legs] = getDomoticaOutputLegs(members)
     const taps = new Set(legs.map((leg) => leg.afterEndpointId))
@@ -125,12 +125,16 @@ export function registerDomoticaOutputCaptions(circuits: readonly Circuit[], run
         .map((domain) => deriveWireAnchorKey({ kind: 'circuit-section', circuitId: circuit.id, nodeRef: `endpoint:${endpoint.id}`, domain }))
         .find((key) => byAnchor.has(key))
       const run = anchor ? byAnchor.get(anchor) : undefined
-      let lines = run && anchor ? runCaption(run, anchor, fanned.has(endpoint.id)) : []
-      if (!run && fanned.has(endpoint.id)) {
-        const cable = getIncomingDomoticaOutputWire(circuit.endpoints, endpoint.id)?.cable ?? circuit.cable
-        lines = [cable ? formatWireLabel({ cable }) : INHERITED_CABLE_CAPTION]
-        if (cable?.fireClass) lines.push(cable.fireClass)
-      } else if (!run) {
+      // Forks need enough horizontal room to keep their risers clear when captions are hidden.
+      // This reserve is geometry only: labels remain opt-in on each wire.
+      const clearanceCable = run?.cable ?? getIncomingDomoticaOutputWire(circuit.endpoints, endpoint.id)?.cable ?? circuit.cable
+      const clearanceLines = fanned.has(endpoint.id)
+        ? [clearanceCable ? formatWireLabel({ cable: clearanceCable }) : INHERITED_CABLE_CAPTION,
+          ...(clearanceCable?.fireClass ? [clearanceCable.fireClass] : [])]
+        : []
+      const clearance = captionWidth(clearanceLines)
+      let lines = run && anchor ? runCaption(run, anchor) : []
+      if (!run) {
         const module = circuit.endpoints.find((candidate) => candidate.id === ref.parentEndpointId)
         const wire = module?.domoticaProps?.endpointOutputWires?.[ref.outputIndex]
         if (wire?.hideWireLabel === false && module?.domoticaProps?.endpointChildEndpointIds?.[ref.outputIndex] === endpoint.id) {
@@ -140,6 +144,7 @@ export function registerDomoticaOutputCaptions(circuits: readonly Circuit[], run
         }
       }
       captions.set(endpoint, captionWidth(lines))
+      forkClearances.set(endpoint, clearance)
       captionLines.set(endpoint, lines.length)
       // Only a setting made on this wire draws markers; a route inherited from the circuit shows on its trunk.
       const wire = circuit.endpoints.find((candidate) => candidate.id === ref.parentEndpointId)?.domoticaProps?.endpointOutputWires?.[ref.outputIndex]
@@ -182,10 +187,6 @@ export { stampWireSegmentAnchors }
 
 /** Applies the project's wire runs and flags the domotica output wires that draw route markers. */
 export function applyWireRunsAndOutputMarkers(...args: Parameters<typeof applyWireRunsToSegments>): void {
-  // Before the runs apply, so hiding a wire's text in its settings still wins.
-  for (const segment of args[0]) {
-    if (segment.domoticaOutputGroup !== undefined && segment.toElementId && fanned.has(segment.toElementId)) segment.hideWireLabel = false
-  }
   applyWireRunsToSegments(...args)
   for (const segment of args[0]) {
     if (segment.domoticaOutputGroup !== undefined && segment.toElementId && markedIds.has(segment.toElementId)) segment.domoticaRouteMarkers = true
@@ -242,7 +243,7 @@ export function getDomoticaOutputSpacing(
     const risers = new Set(legs.slice(1).map((leg) => leg.column))
     for (const leg of legs) leg.members.forEach((child, position) => {
       const index = leg.column + position
-      const caption = captions.get(child) ?? 0
+      const caption = Math.max(captions.get(child) ?? 0, forkClearances.get(child) ?? 0)
       // Markers sit on the other side of the wire from the text, so the longer of the two decides.
       const width = marked.has(child) ? Math.max(caption, ROUTE_MARKER_SPACE) : caption
       const channel = horizontal && child.domoticaChildProps?.channel ? HORIZONTAL_CHANNEL_CLEARANCE : 0

@@ -1,4 +1,4 @@
-import { parseFigures } from '@/lib/import/trik/parse'
+import { parseFigures } from '@/lib/import/trik/parsePlan'
 import { scaledPoint, sha256Hex, TRIK_TO_PLAN_SCALE } from '@/lib/import/trik/shared'
 import type { Point2, TrikPlanAnchor, TrikPlanReferenceV1 } from '@/types/schema'
 

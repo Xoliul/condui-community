@@ -81,7 +81,7 @@ export function normalizeCircuitStems(circuit: Circuit): boolean {
   let changed = false
   const next = sorted.map(({ branch, key }, index) => {
     if (branches[index] !== branch) changed = true
-    if (branch.forkFrom) return branch
+    if (branch.forkFrom || branch.parallelTo) return branch // a leg takes the stem of its host through `parallelTo`
     const stem = key > 0 ? key : undefined
     if (branch.stem === stem || (branch.stem === undefined && stem === undefined)) return branch
     changed = true

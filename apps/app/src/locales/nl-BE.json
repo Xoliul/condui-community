@@ -4494,6 +4494,9 @@
   "partnerOffer": {
     "use": "Gebruik deze kast",
     "unavailable": "Deze kast is niet beschikbaar.",
+    "expired": "Deze link is verlopen",
+    "goToPartner": "Naar {{partner}}",
+    "partnerWebsite": "Bezoek de website van {{partner}}",
     "createFailed": "Het project kon niet worden gemaakt.",
     "previewTitle": "Voorbeeld van de kast",
     "previewLoading": "Voorbeeld laden",

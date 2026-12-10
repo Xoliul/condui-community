@@ -4494,6 +4494,9 @@
   "partnerOffer": {
     "use": "Utiliser cette armoire",
     "unavailable": "Cette armoire n'est pas disponible.",
+    "expired": "Ce lien a expiré",
+    "goToPartner": "Aller à {{partner}}",
+    "partnerWebsite": "Visiter le site web de {{partner}}",
     "createFailed": "Le projet n'a pas pu être créé.",
     "previewTitle": "Aperçu de l'armoire",
     "previewLoading": "Chargement de l’aperçu",
