@@ -1,6 +1,7 @@
 import { getSymbolById } from '@/lib/symbols'
 import { symbolCanAppearInPanelGrid } from '@/lib/panel/panelGridSymbolEligibility'
 import { getEndpointTypeFromSymbol } from '@/utils/symbolMapping'
+import { isTelecomOutletSymbolId } from '@/lib/projectV2/telecomOutletConstants'
 
 const SITUATION_PLAN_EXCLUDED_SYMBOLS = new Set(['domotica', 'energy_meter', 'contact'])
 // These symbols may have plan placements when created from their electrical context, but the
@@ -51,14 +52,14 @@ export function canDropLibrarySymbolOnSituationPlan(
   context: { hasBoard: boolean }
 ): boolean {
   if (!canSymbolBeAddedFromSituationPlanLibrary(symbolId)) return false
-  if (PLAN_DROP_WITHOUT_CIRCUIT_SYMBOLS.has(symbolId!)) return true
+  if (PLAN_DROP_WITHOUT_CIRCUIT_SYMBOLS.has(symbolId!) || isTelecomOutletSymbolId(symbolId!)) return true
   const symbol = getSymbolById(symbolId!)
   return !!symbol && !!getEndpointTypeFromSymbol(symbol) && context.hasBoard
 }
 
 /** Whether `plan.placeSymbol` can add this symbol as a circuit endpoint. */
 export function canSymbolBePlacedOnSituationPlanCircuit(symbolId: string | undefined): boolean {
-  return canSymbolBeAddedFromSituationPlanLibrary(symbolId) && symbolId !== 'note'
+  return canSymbolBeAddedFromSituationPlanLibrary(symbolId) && symbolId !== 'note' && !isTelecomOutletSymbolId(symbolId!)
 }
 
 /** Whether absence from the situation plan is a data-integrity problem. */
@@ -66,6 +67,7 @@ export function symbolRequiresSituationPlanPlacement(symbolId: string | undefine
   return (
     !!symbolId &&
     canSymbolAppearOnSituationPlan(symbolId) &&
+    !isTelecomOutletSymbolId(symbolId) &&
     !symbolCanAppearInPanelGrid(symbolId) &&
     !OPTIONAL_SITUATION_PLAN_SYMBOLS.has(symbolId)
   )

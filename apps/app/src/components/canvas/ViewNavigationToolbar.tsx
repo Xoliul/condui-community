@@ -22,6 +22,8 @@ interface ViewNavigationToolbarProps {
   position?: 'bottom-right' | 'top-right'
   /** Only the maximize/restore button, for views without zoom (e.g. a document overview). */
   maximizeOnly?: boolean
+  /** With maximizeOnly: also offer the fit button, labelled as what it finds (F). */
+  findLabel?: string
   /** Omit maximize/restore when the containing host cannot change canvas layout. */
   hideMaximize?: boolean
   /** Lower zoom bound for this canvas. Unspecified canvases retain the shared limit. */
@@ -37,6 +39,7 @@ function ViewNavigationToolbar({
   canvasType,
   position = 'bottom-right',
   maximizeOnly = false,
+  findLabel,
   hideMaximize = false,
   minZoom = ZOOM_MIN,
 }: ViewNavigationToolbarProps) {
@@ -97,7 +100,7 @@ function ViewNavigationToolbar({
   ) : null
 
   if (maximizeOnly && !isTouchDevice) {
-    if (!canToggleMaximize) return null
+    if (!canToggleMaximize && !findLabel) return null
     return (
       <div
         data-canvas-overlay-anchor="right"
@@ -105,21 +108,35 @@ function ViewNavigationToolbar({
         className={`absolute ${positionClasses[position]} z-10 flex items-center gap-1 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-md shadow-lg px-2 py-1 border border-gray-200 dark:border-gray-700`}
         style={{ transform: `scale(${overlayScale})`, transformOrigin }}
       >
+        {findLabel && (
+          <button
+            type="button"
+            onPointerDown={preventCanvasToolbarMouseFocus}
+            onClick={onFitToView}
+            className="flex h-8 w-8 items-center justify-center rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-300"
+            title={`${findLabel} (F)`}
+            aria-label={findLabel}
+          >
+            <FindFocusIcon className="h-5 w-5" />
+          </button>
+        )}
         {detachButton}
-        <button
-          type="button"
-          onPointerDown={preventCanvasToolbarMouseFocus}
-          onClick={handleToggleMaximize}
-          className="flex h-8 w-8 items-center justify-center rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-300"
-          title={isMaximized ? restoreLabel : maximizeLabel}
-          aria-label={isMaximized ? restoreLabel : maximizeLabel}
-        >
-          {isMaximized ? (
-            <RestoreLayoutIcon className="h-5 w-5" />
-          ) : (
-            <MaximizeCanvasIcon className="h-5 w-5" />
-          )}
-        </button>
+        {canToggleMaximize && (
+          <button
+            type="button"
+            onPointerDown={preventCanvasToolbarMouseFocus}
+            onClick={handleToggleMaximize}
+            className="flex h-8 w-8 items-center justify-center rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-700 dark:text-gray-300"
+            title={isMaximized ? restoreLabel : maximizeLabel}
+            aria-label={isMaximized ? restoreLabel : maximizeLabel}
+          >
+            {isMaximized ? (
+              <RestoreLayoutIcon className="h-5 w-5" />
+            ) : (
+              <MaximizeCanvasIcon className="h-5 w-5" />
+            )}
+          </button>
+        )}
       </div>
     )
   }
@@ -132,14 +149,14 @@ function ViewNavigationToolbar({
         className={`absolute ${positionClasses[position]} z-10 flex items-center gap-2`}
         style={{ transform: `scale(${overlayScale})`, transformOrigin }}
       >
-        {!maximizeOnly && (
+        {(!maximizeOnly || findLabel) && (
           <button
             type="button"
             onPointerDown={preventCanvasToolbarMouseFocus}
             onClick={onFitToView}
             className="flex h-12 w-12 items-center justify-center rounded-md border border-gray-300 bg-white/90 text-gray-700 shadow-lg backdrop-blur-sm transition-colors hover:bg-gray-100/90 dark:border-gray-500 dark:bg-gray-700/90 dark:text-gray-300 dark:hover:bg-gray-600/90"
-            title={`${t('canvas.fitToView')} (F)`}
-            aria-label={t('canvas.fitToView')}
+            title={`${findLabel ?? t('canvas.fitToView')} (F)`}
+            aria-label={findLabel ?? t('canvas.fitToView')}
           >
             <FindFocusIcon />
           </button>

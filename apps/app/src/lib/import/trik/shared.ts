@@ -11,6 +11,7 @@ import type {
   TrunkDevice,
 } from '@/types/schema'
 import { createLegacyEmptyProject } from '@/lib/import/createLegacyEmptyProject'
+import type { TrikCoreColour } from '@/lib/import/trik/trikCoreColours'
 import type { TrikTerminalNumber } from '@/lib/import/trik/trikTerminalNumber'
 
 export type Project = ReturnType<typeof createLegacyEmptyProject>
@@ -83,10 +84,19 @@ export type TrikNode = {
   domoticaFork?: { afterNodeId: string; leg: number }
   /** On a module or domotica control: how many outputs TRiK draws (empty Leidingen included). */
   domoticaOutputCount?: number
+  /** On a module: the names TRiK gives its outputs (`NamenUitgangen`), in output order; '' = unnamed. */
+  domoticaOutputNames?: string[]
   /** A top-level module TRiK draws with its outputs on top (kept only where the editor allows it). */
   domoticaHorizontal?: boolean
+  /** A fuse or breaker on a module output: its rating. */
+  protectionProps?: Endpoint['protectionProps']
   /** TRiK `Adres` of a wired domotica output, imported as its control channel. */
   controlChannel?: string
+  /**
+   * The cable of the Leiding that carries the wire into this node, when that Leiding has colours and
+   * is not the circuit's own cable or a riser's (those are `TrikCircuit.cableCores` and `riserCables`).
+   */
+  leidingCable?: TrikRiserCable & { cores: TrikCoreColour[] }
   /** DC output (1-based beyond the primary output 0) of the circuit-trunk converter feeding this node. */
   converterDcConnection?: { converterTrunkDeviceId: string; connectionIndex: number }
 }
@@ -109,6 +119,8 @@ export type TrikCircuit = {
   cableSectionMm2?: number
   cableConductors?: number
   cableHasPe?: boolean
+  /** Colours of the circuit's first Leiding (`GeleiderKleuren`), in file order. */
+  cableCores?: TrikCoreColour[]
   inTube?: boolean
   nodes: TrikNode[]
   switchControls: Array<{ switchId: string; lightId: string }>
@@ -140,6 +152,8 @@ export type TrikCircuit = {
 
 /** Cable attributes TRiK stores on a Leiding (each absent when the Leiding does not set it). */
 export type TrikRiserCable = {
+  /** The Leiding's `GeleiderKleuren`, in file order. */
+  cores?: TrikCoreColour[]
   kind?: string
   sectionMm2?: number
   conductors?: number

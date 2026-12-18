@@ -293,6 +293,10 @@ const aliases = {
   '@/components/import/TrikMergeMenuItem': './src/editions/community/communityTrikMergeMenuItem.tsx',
   '@/components/export/TrikExportMenuItem': './src/editions/community/communityTrikExportMenuItem.tsx',
   '@/lib/junction/junctionHostedHooks': './src/editions/community/communityJunctionHooks.ts',
+  '@/lib/shortCircuit/engineeringValidationHooks':
+    './src/editions/community/communityEngineeringValidationHooks.ts',
+  '@/lib/shortCircuit/engineeringValidationFocusHooks':
+    './src/editions/community/communityEngineeringValidationHooks.ts',
   '@/lib/junction/junctionCommandHooks': './src/editions/community/communityJunctionCommandHooks.ts',
   '@/lib/junction/junctionEditorUiHooks': './src/editions/community/communityJunctionEditorUiHooks.ts',
   '@/components/junctionEditor/junctionEditorHostedFeatures':

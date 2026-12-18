@@ -29,6 +29,7 @@ import { isHouseholdInstallation } from '@/lib/installationProfile'
 import { isDomoticaPanelFeedEndpoint } from '@/lib/eendraad/panelSupplyLink'
 import { getIncomingDomoticaOutputWire } from '@/lib/eendraad/domoticaOutputCable'
 import { circuitUpstreamProtections, type UpstreamProtection } from '@/lib/validation/upstreamProtection'
+import { getDomoticaOutputProtectionScopes, getDomoticaOutputProtectionsBehindSegmentStart } from '@/lib/eendraad/domoticaOutputProtectionScope'
 import { isPanelBusTapToProtectionOrRcd } from '@/lib/validation/circuitCableSection'
 import { getCircuitBranches } from '@/lib/layout/endpointChains'
 import {
@@ -107,6 +108,9 @@ function cableHasCrossSection(
   }
 }
 
+/** A device limiting the current in a cable: the circuit's, an inline one, or one on a domotica output. */
+type CableProtection = Omit<UpstreamProtection, 'offenderKind'> & { offenderKind: UpstreamProtection['offenderKind'] | 'endpoint' }
+
 /**
  * Check that the circuit's breaker rating does not exceed the admissible
  * current for the circuit cable cross-section (simple AREI table).
@@ -157,7 +161,10 @@ function breakerSizeMatchesCrossSection(
   const externalPath = path.filter(({ id }) => !inlineIds.has(id))
   const branches = getCircuitBranches(circuit)
   const branchByEndpoint = new Map(branches.flatMap((branch, index) => branch.map(({ id }) => [id, index] as const)))
-  const protectionsForSegment = (segment: WireSegment): UpstreamProtection[] => {
+  // A fuse or breaker on a domotica output protects the cable behind it as well; the cable from the
+  // module into it, and every other output, is still protected by the circuit alone.
+  const outputProtections = getDomoticaOutputProtectionScopes(circuit)
+  const protectionsForSegment = (segment: WireSegment): CableProtection[] => {
     const from = inline.findIndex(({ id }) => id === segment.fromElementId)
     const to = inline.findIndex(({ id }) => id === segment.toElementId)
     const branch = branchByEndpoint.get(segment.fromElementId ?? '') ?? branchByEndpoint.get(segment.toElementId ?? '')
@@ -168,9 +175,17 @@ function breakerSizeMatchesCrossSection(
         : segment.fromElementType === 'protection' || segment.fromElementType === 'rcd'
           ? []
           : branch != null ? inline.filter((device) => device.trunkPosition <= branch) : []
+    const behindOutputProtection = getDomoticaOutputProtectionsBehindSegmentStart(outputProtections, segment.fromElementId)
+      .map((scope): CableProtection => ({
+        id: scope.endpoint.id,
+        type: scope.protectionType,
+        ratingA: scope.ratingA,
+        offenderKind: 'endpoint',
+      }))
     return [
       ...externalPath,
-      ...beforeSegment.flatMap((device): UpstreamProtection[] =>
+      ...behindOutputProtection,
+      ...beforeSegment.flatMap((device): CableProtection[] =>
         device.type === 'protection' && isOvercurrentProtectionType(device.protectionType)
           ? [{ ...device, type: device.protectionType!, offenderKind: 'device' }]
           : []
@@ -887,6 +902,8 @@ function nonHouseholdCircuitShowsCableLength(
 
   const circuit = query.getCircuitById(scope.id)
   if (!circuit || circuit.code === 'PANEL') return { passed: true }
+  // A group marker such as an RCD's own circuit feeds nothing, so it has no electrical line.
+  if ((circuit.endpoints?.length ?? 0) === 0) return { passed: true }
 
   // Canonical wire runs can set or hide a length independently of legacy circuit defaults.
   const wires = getDerivedWiresForValidation(query, project)

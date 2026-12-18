@@ -34,7 +34,7 @@ export const LIBRARY_RAIL_GROUPS: readonly LibraryRailGroup[] = [
   { key: 'sound', categories: ['sound'], iconPath: '/symbols/sound/bell.svg' },
   {
     key: 'other',
-    categories: ['domotica', 'metering', 'notes'],
+    categories: ['domotica', 'metering', 'notes', 'telecom'],
     iconPath: '/symbols/domotica/domotica_icon.svg',
   },
 ]

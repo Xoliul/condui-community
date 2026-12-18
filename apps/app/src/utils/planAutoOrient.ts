@@ -15,7 +15,7 @@
 
 import type { Placement, Rotation, SituationPlanRotation, Wall } from '@/types/schema'
 import { clamp } from '@/lib/geometry'
-import { MULTI_SOCKET_OFFSET, SYMBOL_SIZE } from '@/lib/canvas/symbolGeometry'
+import { getSocketExtraWidth, SYMBOL_SIZE } from '@/lib/canvas/symbolGeometry'
 import {
   getClosestPointOnCurvedWall,
   getWallPathPoints,
@@ -100,8 +100,7 @@ function rotationFromWallNormal(
 ): SituationPlanRotation | null {
   const symbolRadius = (symbolBaseSizePx / 2) * placement.scale
   const symbolSize = symbolBaseSizePx * placement.scale
-  const socketOffset = MULTI_SOCKET_OFFSET * (symbolSize / SYMBOL_SIZE)
-  const socketExtraWidth = Math.max(0, socketCount - 1) * socketOffset
+  const socketExtraWidth = getSocketExtraWidth(socketCount) * (symbolSize / SYMBOL_SIZE)
   if (distance > 2 * symbolRadius + socketExtraWidth || distance < 1e-3) return null
 
   const tangentLength = Math.hypot(tangent.x, tangent.y)

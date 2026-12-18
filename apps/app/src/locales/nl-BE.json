@@ -160,7 +160,12 @@
     "noExisting": "Geen bestaande identificaties"
   },
   "domoticaRowLabel": {
-    "toggleVisibility": "Label tonen of verbergen op het schema"
+    "toggleVisibility": "Label tonen of verbergen op het schema",
+    "outputNames": "Namen van de uitgangen",
+    "outputName": "Naam van uitgang {{number}}",
+    "emptyOutput": "Plaats een toestel op deze uitgang om hem een naam te geven",
+    "editOnDiagram": "Naam van de uitgang",
+    "renameHint": "Dubbelklik om te hernoemen"
   },
   "terminalStrip": {
     "pin": "Klemnummer",
@@ -352,6 +357,8 @@
     "addPanelAtDomoticaOutput": "Bord toevoegen op uitgang",
     "addBreakerAtDomoticaOutput": "Automaat toevoegen op uitgang",
     "addFuseAtDomoticaOutput": "Smeltveiligheid toevoegen op uitgang",
+    "addRcdAtDomoticaOutput": "Differentieel toevoegen op uitgang",
+    "addRcboAtDomoticaOutput": "Differentieelautomaat toevoegen op uitgang",
     "addSupplyTransformer": "Voedingstransformator toevoegen",
     "placeholder": "Opdrachten zoeken",
     "empty": "Geen opdrachten gevonden",
@@ -1119,6 +1126,7 @@
     "deleteEmptyPanelMessage": "Weet je zeker dat je bord(en) {{panelNames}} wilt verwijderen?\n\nDit verwijdert ook alle bijbehorende frames en geneste borden. Je kunt dit ongedaan maken."
   },
   "protections": {
+    "nameOnDiagram": "Naam van de beveiliging",
     "title": "Beveiligingstoestellen",
     "add": "Beveiligingstoestel toevoegen",
     "type": "Type",
@@ -1265,6 +1273,9 @@
     "switchPoles2": "2 polen",
     "switchPoles3": "3 polen",
     "twoWayPoles": "Polen (wissel)",
+    "pullSwitchFunction": "Schakelfunctie",
+    "pullSwitchSinglePole": "Enkelpolig",
+    "pullSwitchTwoWay": "Wissel",
     "verklikkerlamp": "Verklikkerlamp",
     "protectedPushbutton": "Afgeschermd",
     "lightPointOptions": "Opties lichtpunt",
@@ -1375,6 +1386,8 @@
       "field": "Ter plaatse"
     },
     "controlLink": {
+      "onLine": "Op {{name}} van {{module}}",
+      "sameAsModule": "Zelfde als module",
       "busDevices": "Busapparaten",
       "connection": "Verbinding",
       "standard": "Standaard",
@@ -1418,6 +1431,10 @@
       "unlink": "Ontkoppelen"
     },
     "domotica": {
+      "map": "In- en uitgangen",
+      "lineIn": "IN",
+      "lineOut": "UIT",
+      "emptyLine": "Op deze lijn is nog niets getekend.",
       "switchControlEnabled": "Stuuruitgang inschakelen",
       "switchType": "Type stuurschakelaar",
       "switchType_1p": "1P schakelaar",
@@ -1712,6 +1729,7 @@
       "cableSpec": "Kabelgegevens",
       "fireClass": "Brandklasse",
       "cableLength": "Kabellengte",
+      "conductorColours": "Aderkleuren",
       "apply": "Toon op alle kringen",
       "applied_one": "{{count}} kring aangepast",
       "applied_few": "{{count}} kringen aangepast",
@@ -2066,7 +2084,19 @@
       }
     }
   },
+  "telecomOutlet": {
+    "title": "Data- en telecompunt",
+    "generic": "Leeg",
+    "utp": "RJ45",
+    "coax": "TV",
+    "custom": "Tekst",
+    "customText": "Tekst",
+    "type": "Type",
+    "count": "Aansluitingen",
+    "label": "Label"
+  },
   "sitplanVisibility": {
+    "telecom": "Data & telecom",
     "colors": "Plankleuren",
     "symbolColor": "Kleur {{category}}",
     "title": "Zichtbaarheid",
@@ -2225,7 +2255,13 @@
     "rotating_switch": "Draaischakelaar",
     "earthing": "Aarding",
     "earthing_separator": "Aardingsscheider",
+    "data_outlet_utp": "Datapunt (UTP / RJ45)",
+    "data_outlet_coax": "Coaxaansluiting (TV)",
+    "data_outlet_generic": "Data- en telecompunt",
     "names": {
+      "data_outlet_utp": "Datapunt (UTP / RJ45)",
+      "data_outlet_coax": "Coaxaansluiting (TV)",
+      "data_outlet_generic": "Data- en telecompunt",
       "mains": "Netaansluiting",
       "backup_feed": "Backupvoeding",
       "earthing": "Aarding",
@@ -2365,6 +2401,7 @@
       "supplyTrunkMisplacedInMainGrid": "Voedingscomponent op verkeerd paneelgebied",
       "supplyTrunkVisualPlacementMissing": "Voedingscomponent ontbreekt op het paneelcanvas",
       "splitBusWithoutBackupSupply": "Gesplitste rail zonder backupvoeding",
+      "fedProtectionAnchorInvalid": "Gevoede beveiliging zonder moduleuitgang",
       "branchMultiplierEndpointsSplit": "Vermenigvuldigingssymbolen gesplitst op één aftakking",
       "danglingReference": "Dangling referentie",
       "invalidGeometry": "Ongeldige geometrie"
@@ -2373,6 +2410,14 @@
     "endpoint": "Eindpunt"
   },
   "validation": {
+    "engineering": {
+      "voltageDrop": {
+        "message": "Geschatte spanningsval boven {{limit}} %: {{circuits}}",
+        "details": "De geschatte spanningsval van de oorsprong tot het einde van deze stroombanen ligt boven {{limit}} %. Ze gaat uit van de laagste beveiliging stroomopwaarts als stroom, bij cos φ {{powerFactor}}.",
+        "remediation": "Gebruik een grotere kabeldoorsnede of een kortere route, of controleer de lengtes in de kabellijst.",
+        "subject": "Kabellijst"
+      }
+    },
     "incompleteChecks": {
       "message": "Niet alle controles konden worden uitgevoerd",
       "details": "Sommige controles missen gegevens of ondersteunen deze installatie niet.",
@@ -2597,6 +2642,12 @@
           "details": "Elk stroombaan-type heeft een minimale vereiste kabeldoorsnede volgens AREI 5.2.1.",
           "remediation": "Vergroot de kabeldoorsnede tot minstens de minimale waarde voor dit stroombaan-type."
         },
+        "overcurrent-selectivity": {
+          "shortTitle": "Niet selectief",
+          "message": "Onderliggend toestel niet selectief met bovenliggend toestel",
+          "details": "Een fout moet enkel het dichtstbijzijnde toestel aan de voedingszijde doen afschakelen. Controleer de waarden van beide toestellen.",
+          "remediation": "Verhoog de waarde van het bovenliggende toestel of verlaag die van het onderliggende."
+        },
         "cascade-protection": {
           "shortTitle": "Stroomafwaartse automaat te groot",
           "message": "Stroomafwaartse beveiliging hoger geijkt dan stroomopwaartse",
@@ -2746,6 +2797,11 @@
         }
       },
       "de.vde0100.basic": {
+        "overcurrent-selectivity": {
+          "message": "Onderliggend toestel niet selectief met bovenliggend toestel",
+          "details": "Een fout moet enkel het dichtstbijzijnde toestel aan de voedingszijde doen afschakelen. Controleer de waarden van beide toestellen.",
+          "remediation": "Verhoog de waarde van het bovenliggende toestel of verlaag die van het onderliggende."
+        },
         "socket-rcd": {
           "message": "Stopcontactenkringen zonder 30 mA-beveiliging",
           "details": "Stopcontactenkringen tot 32 A vragen een differentieel van maximaal 30 mA (DIN VDE 0100-410, 411.3.3).",
@@ -2804,6 +2860,7 @@
       "supplyTrunkMisplacedInMainGrid": "Voedingscomponent \"{{label}}\" staat op het hoofdraster (rij {{row}}, kolom {{col}}) maar hoort alleen in de voedingsstrook — paneelcanvas en eendraad voeding wijken af.",
       "supplyTrunkVisualPlacementMissing": "Voedingscomponent \"{{label}}\" bestaat in de voedingstopologie maar heeft geen bereikbare plaatsing op het paneelcanvas.",
       "splitBusWithoutBackupSupply": "Bord \"{{panelName}}\" heeft {{busSectionCount}} railsecties maar geen aangesloten backupvoeding. Voeg ze opnieuw samen op één netvoeding.",
+      "fedProtectionAnchorInvalid": "Beveiliging \"{{label}}\" wordt gevoed vanuit een domoticamoduleuitgang die niet meer bestaat of niet meer horizontaal getekend is.",
       "supplyAssemblyHandoffTargetMissing": "Voedingsaansluiting verwijst naar ontbrekende stroombaan {{missingCircuitId}}.",
       "branchMultiplierEndpointsSplit": "Stroombaan {{circuitCode}}: aftakking \"{{branchLabel}}\" heeft {{absorbCount}} extra vermenigvuldigingssymbool(len) als aparte eindpunten; horen één eindpunt met meerdere plaatsingen te zijn. Gebruik Repareren in de weesinspectie."
     },
@@ -2997,6 +3054,10 @@
         "supplyDetails": "De beschermingsgeleider is verbonden met de hoofdbus. De {{roleLabel}} ligt aan de installatiezijde en moet PE in de kabel (…G) bevatten, niet {{conductorLabel}}.",
         "circuitMessage": "Stroombaan {{circuitCode}}: uitgaande AC-bekabeling gebruikt {{conductorLabel}} zonder beschermingspad.",
         "circuitDetails": "Huishoudelijke AC-stroombanen na de hoofddifferentieel hebben een doorlopend PE-pad nodig. De uitgaande bekabeling kan PE in de kabel (…G) bevatten of een correct geplaatste onafhankelijke beschermingsgeleider gebruiken. Interne verbindingen tussen beveiligingstoestellen voeren alleen actieve geleiders; DC-bekabeling wordt niet gecontroleerd."
+      },
+      "overcurrentSelectivity": {
+        "message": "{{downstream}} is niet selectief met bovenliggend {{upstream}}",
+        "overload": "De waarde van het bovenliggende toestel is maar {{ratio}} keer die van het onderliggende, dus een overbelasting kan beide doen afschakelen."
       },
       "cascadeProtectionRatings": {
         "message": "Stroomafwaartse beveiliging hoger geijkt dan stroomopwaartse automaat",
@@ -3256,7 +3317,8 @@
       "total": "Totaal",
       "editablePremiumTooltip": "Ontgrendel dit project of upgrade naar Premium om bewerkbare projectdata in te sluiten.",
       "installDates": "Installatiedata opnemen",
-      "eendraadPaperSize": "Papierformaat eendraad",
+      "paperSize": "Papierformaat",
+      "eendraadFitOnePage": "Eendraadschema op één pagina",
       "includeSignature": "Handtekening opnemen",
       "exportButton": "Exporteren",
       "cancelButton": "Annuleren"
@@ -3266,6 +3328,18 @@
       "processing": "Verwerken: {{pageId}}",
       "complete": "{{percent}}% voltooid",
       "cancel": "Annuleren"
+    },
+    "zipIncomplete": {
+      "title": "ZIP is onvolledig",
+      "message": "Kon niet geladen worden: {{files}}.",
+      "logo": "logo",
+      "signature": "handtekening",
+      "importFile": "importbestand"
+    },
+    "planImageMissing": {
+      "title": "Grondplan ontbreekt",
+      "message": "Geen grondplan voor: {{floors}}.",
+      "show": "Toon in Documenten"
     },
     "error": {
       "title": "Export mislukt",
@@ -3518,6 +3592,62 @@
     "csvPath": "Pad",
     "csvDetails": "Details"
   },
+  "conductorColours": {
+    "short": {
+      "BK": "Zw",
+      "BN": "Br",
+      "GY": "Gri",
+      "BU": "Bl",
+      "GN": "Gr",
+      "YE": "Ge",
+      "WH": "Wi",
+      "PK": "Rz",
+      "RD": "Ro",
+      "VT": "Pa",
+      "OG": "Or",
+      "LGN": "LiGr",
+      "TQ": "Tu"
+    },
+    "name": {
+      "BK": "Zwart",
+      "BN": "Bruin",
+      "GY": "Grijs",
+      "BU": "Blauw",
+      "GN": "Groen",
+      "YE": "Geel",
+      "WH": "Wit",
+      "PK": "Roze",
+      "RD": "Rood",
+      "VT": "Violet",
+      "OG": "Oranje",
+      "LGN": "Lichtgroen",
+      "TQ": "Turkoois",
+      "GNYE": "Groen-geel",
+      "NC": "Geen kleur"
+    },
+    "scheme": {
+      "hd308-blue": "Oude variant (met blauw)",
+      "din47100": "DIN 47100",
+      "svv": "SVV",
+      "knx": "KNX",
+      "loxone-tree": "Loxone Tree",
+      "t568a": "CAT T568A",
+      "t568b": "CAT T568B",
+      "numbered": "Genummerd"
+    },
+    "listTitle": "Aderkleuren",
+    "preset": "Voorinstelling",
+    "presetStandard": "Standaard",
+    "core": "Ader {{position}}",
+    "coreLabel": "Label van ader {{position}}",
+    "reset": "Herstellen",
+    "resetCore": "Ader herstellen",
+    "neutralNotBlue": "De nulleider zit niet op de blauwe ader.",
+    "fix": "Corrigeer",
+    "ring": "Ring",
+    "ringNone": "Geen",
+    "pickColour": "Kleur van {{core}}"
+  },
   "wires": {
     "material": "Materiaal",
     "copper": "Koper (Cu)",
@@ -3542,6 +3672,8 @@
     "fireClass": "Brandklasse",
     "inTube": "Buis",
     "conductorMarks": "Geleidermarkeringen",
+    "coreColours": "Aderkleuren",
+    "editCoreColours": "Aderkleuren bewerken",
     "onWall": "Op wand",
     "inWall": "In wand",
     "inGround": "Grond",
@@ -3729,6 +3861,7 @@
     "paletteColor": "Paletkleur toepassen"
   },
   "projectDocuments": {
+    "missingFile": "Bestand ontbreekt",
     "planDisplay": {
       "title": "Weergave plan",
       "darkMode": "Aanpassen aan donkere modus",
@@ -4089,7 +4222,25 @@
       "socket": "Stopcontact"
     },
     "cableCount_few": "{{count}} kabels",
-    "cableCount_many": "{{count}} kabels"
+    "cableCount_many": "{{count}} kabels",
+    "drop": {
+      "header": "Spanningsval",
+      "assumptions": "Schatting bij cos φ {{powerFactor}}, met de laagste beveiliging stroomopwaarts als stroom. Waarschuwing boven {{limit}} %.",
+      "section": "Deze kabel: {{percent}} % bij {{current}} A",
+      "exceeds": "Boven {{limit}} %",
+      "incomplete": "Onvolledig, ontbreekt: {{items}}",
+      "estimated": "Bevat schattingen van het plan",
+      "gap": {
+        "missingLength": "kabellengte",
+        "missingCable": "kabel",
+        "missingSupply": "voedingskabel",
+        "missingProtection": "beveiliging",
+        "missingRating": "beveiligingswaarde"
+      },
+      "csvSection": "Spanningsval kabel (%)",
+      "csvCumulative": "Spanningsval vanaf oorsprong (%)",
+      "csvIncomplete": " (onvolledig)"
+    }
   },
   "wireLegend": {
     "lighting": "Verlichting",
@@ -4103,6 +4254,23 @@
     "selected": "Geselecteerd"
   },
   "controlAddresses": {
+    "addGroup": "Groep toevoegen",
+    "addGroupIn": "Groep toevoegen in {{address}}",
+    "deleteGroup": "Groep {{address}} verwijderen",
+    "deleteGroupMessage": "De naam ‘{{name}}’ verdwijnt mee.",
+    "renameGroup": "Nummer van groep {{address}}",
+    "renameHint": "Dubbelklik om het nummer te wijzigen",
+    "mergeTitle": "Groepen samenvoegen?",
+    "mergeMessage": "De namen worden ook samengevoegd:\n{{names}}",
+    "mergeConfirm": "Samenvoegen",
+    "groupDescription": "Omschrijving van {{address}}",
+    "addDescription": "Omschrijving toevoegen",
+    "connectionCount": "Verbindingen in deze groep: {{count}}",
+    "removeFromGroup": "Uit groep {{address}} halen",
+    "removeFromGroupMessage": "{{connection}} hoort dan niet meer bij groep {{address}}. Het toestel zelf blijft in je project.",
+    "removeConfirm": "Verwijderen",
+    "addToGroup": "Aan deze groep toevoegen",
+    "removeGroup": "{{group}} verwijderen",
     "title": "Domotica-adressen",
     "module": "Module",
     "channel": "Kanaal",
@@ -4123,13 +4291,11 @@
     "emptyGroups": "Nog geen groepen toegewezen.",
     "search": "Adressen zoeken",
     "noResults": "Geen resultaten gevonden.",
-    "sortBy": "Sorteren op",
     "focusSelected": "Selectie tonen",
     "collapsePanel": "Bord inklappen",
     "expandPanel": "Bord uitklappen",
     "collapsePushbutton": "Drukknop inklappen",
     "expandPushbutton": "Drukknop uitklappen",
-    "view": "Weergave",
     "viewModules": "Modules",
     "filters": "Filters",
     "allSystems": "Alle systemen",
@@ -4330,6 +4496,23 @@
     "agentActive": "Een AI-agent is aan het bewerken"
   },
   "shortCircuit": {
+    "selectivity": {
+      "title": "Selectiviteit",
+      "upstream": "Bovenliggend",
+      "overloadRatio": "Verhouding overbelasting",
+      "shortCircuit": "Kortsluiting",
+      "upTo": "Tot {{ka}}",
+      "status": {
+        "total": "Volledig",
+        "partial": "Gedeeltelijk",
+        "not-selective": "Geen",
+        "unverified": "Niet gecontroleerd"
+      },
+      "overload": {
+        "marginal": "{{ratio}} (krap)",
+        "not-selective": "{{ratio}} (niet selectief)"
+      }
+    },
     "defaultName": "Kortsluitberekening",
     "origin": "Oorsprong",
     "supplyCable": "Voedingskabel",
@@ -4497,6 +4680,7 @@
     "expired": "Deze link is verlopen",
     "goToPartner": "Naar {{partner}}",
     "partnerWebsite": "Bezoek de website van {{partner}}",
+    "viewProduct": "Bekijk het product bij {{partner}}",
     "createFailed": "Het project kon niet worden gemaakt.",
     "previewTitle": "Voorbeeld van de kast",
     "previewLoading": "Voorbeeld laden",
@@ -4565,6 +4749,8 @@
     "arei": {
       "symbols": "Alle symbolen uitgelegd",
       "protection": "Beveiligingstoestellen",
+      "shortCircuit": "Kortsluiting en kabellengte",
+      "selectivity": "Selectiviteit",
       "wiring": "Kabels en bedrading",
       "supply": "Zonnepanelen, batterijen en laadpalen",
       "issues": "Veelvoorkomende regels uitgelegd"
@@ -4626,6 +4812,8 @@
     "redo": "Opnieuw"
   },
   "notes": {
+    "editOnDiagram": "Notitie",
+    "editHint": "Dubbelklik om te bewerken",
     "formatting": "Tekstopmaak",
     "formattingHint": "Selecteer tekst en gebruik de opmaakknoppen",
     "notFound": "Notitie niet gevonden"

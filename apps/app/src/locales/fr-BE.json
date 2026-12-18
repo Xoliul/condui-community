@@ -160,7 +160,12 @@
     "noExisting": "Aucune identification existante"
   },
   "domoticaRowLabel": {
-    "toggleVisibility": "Afficher ou masquer le label sur le schéma"
+    "toggleVisibility": "Afficher ou masquer le label sur le schéma",
+    "outputNames": "Noms des sorties",
+    "outputName": "Nom de la sortie {{number}}",
+    "emptyOutput": "Placez un appareil sur cette sortie pour la nommer",
+    "editOnDiagram": "Nom de la sortie",
+    "renameHint": "Double-cliquez pour renommer"
   },
   "terminalStrip": {
     "pin": "Numéro de borne",
@@ -352,6 +357,8 @@
     "addPanelAtDomoticaOutput": "Ajouter un tableau à la sortie",
     "addBreakerAtDomoticaOutput": "Ajouter un disjoncteur à la sortie",
     "addFuseAtDomoticaOutput": "Ajouter un fusible à la sortie",
+    "addRcdAtDomoticaOutput": "Ajouter un différentiel à la sortie",
+    "addRcboAtDomoticaOutput": "Ajouter un disjoncteur différentiel à la sortie",
     "addSupplyTransformer": "Ajouter un transformateur d’alimentation",
     "placeholder": "Rechercher une commande",
     "empty": "Aucune commande trouvée",
@@ -1119,6 +1126,7 @@
     "deleteEmptyPanelMessage": "Êtes-vous sûr de vouloir supprimer le(s) tableau(x) : {{panelNames}} ?\n\nCela supprimera également tous les cadres associés et les tableaux imbriqués. Vous pouvez annuler cette action."
   },
   "protections": {
+    "nameOnDiagram": "Nom de la protection",
     "title": "Dispositifs de Protection",
     "add": "Ajouter un dispositif de protection",
     "type": "Type",
@@ -1265,6 +1273,9 @@
     "switchPoles2": "2 pôles",
     "switchPoles3": "3 pôles",
     "twoWayPoles": "Pôles (va-et-vient)",
+    "pullSwitchFunction": "Fonction de l’interrupteur",
+    "pullSwitchSinglePole": "Simple",
+    "pullSwitchTwoWay": "Va-et-vient",
     "verklikkerlamp": "Témoin lumineux",
     "protectedPushbutton": "Protégé",
     "lightPointOptions": "Options point lumineux",
@@ -1375,6 +1386,8 @@
       "field": "Sur site"
     },
     "controlLink": {
+      "onLine": "Sur {{name}} de {{module}}",
+      "sameAsModule": "Comme le module",
       "busDevices": "Appareils du bus",
       "connection": "Connexion",
       "standard": "Standard",
@@ -1418,6 +1431,10 @@
       "unlink": "Dissocier"
     },
     "domotica": {
+      "map": "Entrées et sorties",
+      "lineIn": "ENTR.",
+      "lineOut": "SORT.",
+      "emptyLine": "Rien n’est encore dessiné sur cette ligne.",
       "switchControlEnabled": "Activer la sortie de commande",
       "switchType": "Type d'interrupteur de commande",
       "switchType_1p": "Interrupteur 1P",
@@ -1713,6 +1730,7 @@
       "cableSpec": "Données du câble",
       "fireClass": "Classe de réaction au feu",
       "cableLength": "Longueur de câble",
+      "conductorColours": "Couleurs des conducteurs",
       "apply": "Afficher sur tous les circuits",
       "applied_one": "{{count}} circuit modifié",
       "applied_few": "{{count}} circuits modifiés",
@@ -2067,7 +2085,19 @@
       }
     }
   },
+  "telecomOutlet": {
+    "title": "Prise données et télécom",
+    "generic": "Vide",
+    "utp": "RJ45",
+    "coax": "TV",
+    "custom": "Texte",
+    "customText": "Texte",
+    "type": "Type",
+    "count": "Connexions",
+    "label": "Étiquette"
+  },
   "sitplanVisibility": {
+    "telecom": "Données & télécom",
     "colors": "Couleurs du plan",
     "symbolColor": "Couleur : {{category}}",
     "title": "Visibilité",
@@ -2226,7 +2256,13 @@
     "rotating_switch": "Commutateur rotatif",
     "earthing": "Mise à la terre",
     "earthing_separator": "Séparateur de terre",
+    "data_outlet_utp": "Prise réseau (RJ45)",
+    "data_outlet_coax": "Prise coaxiale (TV)",
+    "data_outlet_generic": "Prise données et télécom",
     "names": {
+      "data_outlet_utp": "Prise réseau (RJ45)",
+      "data_outlet_coax": "Prise coaxiale (TV)",
+      "data_outlet_generic": "Prise données et télécom",
       "mains": "Raccordement réseau",
       "backup_feed": "Alimentation de secours",
       "earthing": "Mise à la terre",
@@ -2366,6 +2402,7 @@
       "supplyTrunkMisplacedInMainGrid": "Élément d'alimentation dans une zone incorrecte",
       "supplyTrunkVisualPlacementMissing": "Élément d'alimentation absent du canevas du tableau",
       "splitBusWithoutBackupSupply": "Jeu de barres divisé sans alimentation de secours",
+      "fedProtectionAnchorInvalid": "Protection alimentée sans sortie de module",
       "branchMultiplierEndpointsSplit": "Symboles multiplicateurs séparés sur une même derivation",
       "danglingReference": "Référence pendante",
       "invalidGeometry": "Géométrie invalide"
@@ -2374,6 +2411,14 @@
     "endpoint": "Point"
   },
   "validation": {
+    "engineering": {
+      "voltageDrop": {
+        "message": "Chute de tension estimée au-dessus de {{limit}} % : {{circuits}}",
+        "details": "La chute estimée entre l'origine et la fin de ces circuits dépasse {{limit}} %. Elle suppose le calibre de protection le plus bas en amont comme courant, à cos φ {{powerFactor}}.",
+        "remediation": "Utilisez une section de câble plus grande ou un trajet plus court, ou vérifiez les longueurs dans la liste des câbles.",
+        "subject": "Liste des câbles"
+      }
+    },
     "incompleteChecks": {
       "message": "Certains contrôles n’ont pas pu être effectués",
       "details": "Certains contrôles manquent de données ou ne prennent pas cette installation en charge.",
@@ -2598,6 +2643,12 @@
           "details": "Chaque type de circuit a une section minimale requise selon le RGIE 5.2.1.",
           "remediation": "Augmentez la section du câble au moins à la valeur minimale pour ce type de circuit."
         },
+        "overcurrent-selectivity": {
+          "shortTitle": "Non sélectif",
+          "message": "Appareil aval non sélectif avec l'appareil amont",
+          "details": "Un défaut ne doit faire déclencher que l'appareil le plus proche côté alimentation. Vérifiez les calibres des deux appareils.",
+          "remediation": "Augmentez le calibre amont ou réduisez le calibre aval."
+        },
         "cascade-protection": {
           "shortTitle": "Disjoncteur aval trop élevé",
           "message": "Dispositif de protection en aval calibré plus haut que celui en amont",
@@ -2747,6 +2798,11 @@
         }
       },
       "de.vde0100.basic": {
+        "overcurrent-selectivity": {
+          "message": "Appareil aval non sélectif avec l'appareil amont",
+          "details": "Un défaut ne doit faire déclencher que l'appareil le plus proche côté alimentation. Vérifiez les calibres des deux appareils.",
+          "remediation": "Augmentez le calibre amont ou réduisez le calibre aval."
+        },
         "socket-rcd": {
           "message": "Circuits de prises sans protection 30 mA",
           "details": "Les circuits de prises jusqu’à 32 A exigent un différentiel de 30 mA au plus (DIN VDE 0100-410, 411.3.3).",
@@ -2805,6 +2861,7 @@
       "supplyTrunkMisplacedInMainGrid": "L'élément d'alimentation « {{label}} » est placé sur la grille principale (ligne {{row}}, colonne {{col}}) mais doit être uniquement dans la bande d'alimentation — le canevas et le schéma unifilaire sont incohérents.",
       "supplyTrunkVisualPlacementMissing": "L'élément d'alimentation « {{label}} » existe dans la topologie d'alimentation mais n'a aucun emplacement accessible sur le canevas du tableau.",
       "splitBusWithoutBackupSupply": "Le tableau « {{panelName}} » possède {{busSectionCount}} sections de jeu de barres, mais aucune alimentation de secours raccordée. Regroupez-les sur une seule alimentation réseau.",
+      "fedProtectionAnchorInvalid": "La protection « {{label}} » est alimentée par une sortie de module domotique qui n'existe plus ou n'est plus dessinée à l'horizontale.",
       "supplyAssemblyHandoffTargetMissing": "Le raccordement d'alimentation référence le circuit manquant {{missingCircuitId}}.",
       "branchMultiplierEndpointsSplit": "Circuit {{circuitCode}} : la dérivation « {{branchLabel}} » contient {{absorbCount}} symbole(s) multiplicateur(s) en trop comme points séparés ; fusionnez en un seul point avec plusieurs placements. Utilisez Réparer dans l’inspecteur d’orphelins."
     },
@@ -2864,6 +2921,10 @@
         "supplyDetails": "Le conducteur de protection est raccordé au jeu de barres principal. Le {{roleLabel}} se trouve côté installation et doit comprendre le PE dans le câble (…G), pas {{conductorLabel}}.",
         "circuitMessage": "Circuit {{circuitCode}} : le câblage AC sortant utilise {{conductorLabel}} sans chemin de protection PE.",
         "circuitDetails": "Les circuits AC domestiques en aval du différentiel principal doivent avoir un chemin PE continu. Le câblage sortant peut inclure le PE dans le câble (…G) ou utiliser un conducteur de protection indépendant correctement installé. Les liaisons internes entre appareils de protection ne transportent que les conducteurs actifs ; le câblage DC n’est pas contrôlé."
+      },
+      "overcurrentSelectivity": {
+        "message": "{{downstream}} n'est pas sélectif avec l'appareil amont {{upstream}}",
+        "overload": "Le calibre amont n'est que {{ratio}} fois le calibre aval : une surcharge peut faire déclencher les deux."
       },
       "cascadeProtectionRatings": {
         "message": "Le calibre de la protection en aval dépasse celui du disjoncteur en amont",
@@ -3257,7 +3318,8 @@
       "total": "Total",
       "editablePremiumTooltip": "Déverrouillez ce projet ou passez à Premium pour intégrer les données de projet modifiables.",
       "installDates": "Inclure les dates d'installation",
-      "eendraadPaperSize": "Format papier eendraad",
+      "paperSize": "Format du papier",
+      "eendraadFitOnePage": "Schéma unifilaire sur une page",
       "includeSignature": "Inclure la signature",
       "exportButton": "Exporter",
       "cancelButton": "Annuler"
@@ -3267,6 +3329,18 @@
       "processing": "Traitement : {{pageId}}",
       "complete": "{{percent}}% terminé",
       "cancel": "Annuler"
+    },
+    "zipIncomplete": {
+      "title": "ZIP incomplet",
+      "message": "Impossible de charger : {{files}}.",
+      "logo": "logo",
+      "signature": "signature",
+      "importFile": "fichier importé"
+    },
+    "planImageMissing": {
+      "title": "Plan manquant",
+      "message": "Aucun plan pour : {{floors}}.",
+      "show": "Afficher dans Documents"
     },
     "error": {
       "title": "Échec de l'exportation",
@@ -3518,6 +3592,62 @@
     "csvPath": "Chemin",
     "csvDetails": "Détails"
   },
+  "conductorColours": {
+    "short": {
+      "BK": "No",
+      "BN": "Br",
+      "GY": "Gri",
+      "BU": "Bl",
+      "GN": "Ve",
+      "YE": "Ja",
+      "WH": "Bc",
+      "PK": "Rs",
+      "RD": "Rg",
+      "VT": "Vi",
+      "OG": "Or",
+      "LGN": "VeC",
+      "TQ": "Tu"
+    },
+    "name": {
+      "BK": "Noir",
+      "BN": "Brun",
+      "GY": "Gris",
+      "BU": "Bleu",
+      "GN": "Vert",
+      "YE": "Jaune",
+      "WH": "Blanc",
+      "PK": "Rose",
+      "RD": "Rouge",
+      "VT": "Violet",
+      "OG": "Orange",
+      "LGN": "Vert clair",
+      "TQ": "Turquoise",
+      "GNYE": "Vert-jaune",
+      "NC": "Sans couleur"
+    },
+    "scheme": {
+      "hd308-blue": "Ancienne variante (avec bleu)",
+      "din47100": "DIN 47100",
+      "svv": "SVV",
+      "knx": "KNX",
+      "loxone-tree": "Loxone Tree",
+      "t568a": "CAT T568A",
+      "t568b": "CAT T568B",
+      "numbered": "Numéroté"
+    },
+    "listTitle": "Couleurs des conducteurs",
+    "preset": "Préréglage",
+    "presetStandard": "Standard",
+    "core": "Conducteur {{position}}",
+    "coreLabel": "Libellé du conducteur {{position}}",
+    "reset": "Réinitialiser",
+    "resetCore": "Réinitialiser le conducteur",
+    "neutralNotBlue": "Le neutre n'est pas sur le conducteur bleu.",
+    "fix": "Corriger",
+    "ring": "Anneau",
+    "ringNone": "Aucun",
+    "pickColour": "Couleur de {{core}}"
+  },
   "wires": {
     "material": "Matériau",
     "copper": "Cuivre (Cu)",
@@ -3542,6 +3672,8 @@
     "fireClass": "Classe de feu",
     "inTube": "Tube",
     "conductorMarks": "Marquages des conducteurs",
+    "coreColours": "Couleurs des conducteurs",
+    "editCoreColours": "Modifier les couleurs des conducteurs",
     "onWall": "Sur mur",
     "inWall": "Dans le mur",
     "inGround": "Terre",
@@ -3729,6 +3861,7 @@
     "paletteColor": "Appliquer la couleur de la palette"
   },
   "projectDocuments": {
+    "missingFile": "Fichier manquant",
     "planDisplay": {
       "title": "Affichage du plan",
       "darkMode": "Adapter au mode sombre",
@@ -4089,7 +4222,25 @@
       "socket": "Prise"
     },
     "cableCount_few": "{{count}} câbles",
-    "cableCount_many": "{{count}} câbles"
+    "cableCount_many": "{{count}} câbles",
+    "drop": {
+      "header": "Chute de tension",
+      "assumptions": "Estimation à cos φ {{powerFactor}}, avec le calibre de protection le plus bas en amont comme courant. Avertissement au-delà de {{limit}} %.",
+      "section": "Ce câble : {{percent}} % à {{current}} A",
+      "exceeds": "Au-dessus de {{limit}} %",
+      "incomplete": "Incomplet, manque : {{items}}",
+      "estimated": "Inclut des estimations du plan",
+      "gap": {
+        "missingLength": "longueur du câble",
+        "missingCable": "câble",
+        "missingSupply": "câble d'alimentation",
+        "missingProtection": "protection",
+        "missingRating": "calibre de la protection"
+      },
+      "csvSection": "Chute de tension du câble (%)",
+      "csvCumulative": "Chute de tension depuis l'origine (%)",
+      "csvIncomplete": " (incomplet)"
+    }
   },
   "wireLegend": {
     "lighting": "Éclairage",
@@ -4103,6 +4254,23 @@
     "selected": "Sélectionné"
   },
   "controlAddresses": {
+    "addGroup": "Ajouter un groupe",
+    "addGroupIn": "Ajouter un groupe dans {{address}}",
+    "deleteGroup": "Supprimer le groupe {{address}}",
+    "deleteGroupMessage": "Son nom « {{name}} » est supprimé aussi.",
+    "renameGroup": "Numéro du groupe {{address}}",
+    "renameHint": "Double-cliquez pour modifier le numéro",
+    "mergeTitle": "Fusionner les groupes ?",
+    "mergeMessage": "Les noms sont aussi fusionnés :\n{{names}}",
+    "mergeConfirm": "Fusionner",
+    "groupDescription": "Description de {{address}}",
+    "addDescription": "Ajouter une description",
+    "connectionCount": "Liaisons dans ce groupe : {{count}}",
+    "removeFromGroup": "Retirer du groupe {{address}}",
+    "removeFromGroupMessage": "{{connection}} n’appartiendra plus au groupe {{address}}. L’appareil reste dans votre projet.",
+    "removeConfirm": "Retirer",
+    "addToGroup": "Ajouter à ce groupe",
+    "removeGroup": "Retirer {{group}}",
     "title": "Adresses domotiques",
     "module": "Module",
     "channel": "Canal",
@@ -4123,13 +4291,11 @@
     "emptyGroups": "Aucun groupe attribué.",
     "search": "Rechercher des adresses",
     "noResults": "Aucun résultat trouvé.",
-    "sortBy": "Trier par",
     "focusSelected": "Centrer sur la sélection",
     "collapsePanel": "Replier le tableau",
     "expandPanel": "Déplier le tableau",
     "collapsePushbutton": "Replier le bouton-poussoir",
     "expandPushbutton": "Déplier le bouton-poussoir",
-    "view": "Affichage",
     "viewModules": "Modules",
     "filters": "Filtres",
     "allSystems": "Tous les systèmes",
@@ -4330,6 +4496,23 @@
     "agentActive": "Un agent IA est en train de modifier"
   },
   "shortCircuit": {
+    "selectivity": {
+      "title": "Sélectivité",
+      "upstream": "Amont",
+      "overloadRatio": "Rapport en surcharge",
+      "shortCircuit": "Court-circuit",
+      "upTo": "Jusqu'à {{ka}}",
+      "status": {
+        "total": "Totale",
+        "partial": "Partielle",
+        "not-selective": "Aucune",
+        "unverified": "Non vérifiée"
+      },
+      "overload": {
+        "marginal": "{{ratio}} (juste)",
+        "not-selective": "{{ratio}} (non sélectif)"
+      }
+    },
     "defaultName": "Calcul de court-circuit",
     "origin": "Origine",
     "supplyCable": "Câble d’alimentation",
@@ -4497,6 +4680,7 @@
     "expired": "Ce lien a expiré",
     "goToPartner": "Aller à {{partner}}",
     "partnerWebsite": "Visiter le site web de {{partner}}",
+    "viewProduct": "Voir le produit chez {{partner}}",
     "createFailed": "Le projet n'a pas pu être créé.",
     "previewTitle": "Aperçu de l'armoire",
     "previewLoading": "Chargement de l’aperçu",
@@ -4565,6 +4749,8 @@
     "arei": {
       "symbols": "Tous les symboles expliqués",
       "protection": "Appareils de protection",
+      "shortCircuit": "Court-circuit et longueur de câble",
+      "selectivity": "Sélectivité",
       "wiring": "Câbles et câblage",
       "supply": "Solaire, batteries et bornes de recharge",
       "issues": "Règles courantes expliquées"
@@ -4626,6 +4812,8 @@
     "redo": "Rétablir"
   },
   "notes": {
+    "editOnDiagram": "Note",
+    "editHint": "Double-cliquez pour modifier",
     "formatting": "Mise en forme du texte",
     "formattingHint": "Sélectionnez du texte et utilisez les boutons de mise en forme",
     "notFound": "Note introuvable"

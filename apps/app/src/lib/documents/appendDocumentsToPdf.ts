@@ -2,10 +2,10 @@ import type { PDFDocument as PdfLibDocument } from 'pdf-lib'
 import { getExportedDocumentPages, type ProjectDocument } from './projectDocuments'
 import type { RenderLimitedDocumentPages } from './limitedDocumentPages'
 
-/** A4 in PDF points, and the export's 15 mm margin. */
+import { getPageDimensions, type ExportPaperSize } from '@/lib/export/pageSizes'
+
+/** PDF points per mm, and the export's 15 mm margin. */
 const MM_TO_PT = 72 / 25.4
-const A4_SHORT_PT = 210 * MM_TO_PT
-const A4_LONG_PT = 297 * MM_TO_PT
 const MARGIN_PT = 15 * MM_TO_PT
 
 export interface AppendedDocumentsResult {
@@ -75,12 +75,13 @@ async function appendPdfPages(
   return copied.length
 }
 
-/** One A4 page per image, orientation following the image, fitted within the margins. */
+/** One page per image, orientation following the image, fitted within the margins. */
 async function appendImagePage(
   target: PdfLibDocument,
   document: ProjectDocument,
   bytes: Uint8Array,
-  imageToPng: ImageToPng
+  imageToPng: ImageToPng,
+  paperSize: ExportPaperSize
 ): Promise<number> {
   const mimeType = document.mimeType.toLowerCase()
   const image =
@@ -90,8 +91,9 @@ async function appendImagePage(
         ? await target.embedPng(bytes)
         : await target.embedPng(await imageToPng(bytes, mimeType))
   const landscape = image.width > image.height
-  const pageWidth = landscape ? A4_LONG_PT : A4_SHORT_PT
-  const pageHeight = landscape ? A4_SHORT_PT : A4_LONG_PT
+  const sheet = getPageDimensions(landscape ? 'landscape' : 'portrait', paperSize)
+  const pageWidth = sheet.width * MM_TO_PT
+  const pageHeight = sheet.height * MM_TO_PT
   const scale = Math.min(
     (pageWidth - MARGIN_PT * 2) / image.width,
     (pageHeight - MARGIN_PT * 2) / image.height
@@ -134,7 +136,8 @@ export async function appendDocumentsToPdf(
   pdfBytes: Uint8Array | ArrayBuffer,
   documents: readonly ProjectDocument[],
   imageToPng: ImageToPng = browserImageToPng,
-  renderLimitedPages?: RenderLimitedDocumentPages
+  renderLimitedPages?: RenderLimitedDocumentPages,
+  paperSize: ExportPaperSize = 'A4'
 ): Promise<AppendedDocumentsResult> {
   const { PDFDocument } = await import('pdf-lib')
   const target = await PDFDocument.load(pdfBytes)
@@ -153,7 +156,7 @@ export async function appendDocumentsToPdf(
         ? await appendLimitedPages(target, document, bytes, renderLimitedPages)
         : document.kind === 'pdf'
           ? await appendPdfPages(target, PDFDocument, document, bytes)
-          : await appendImagePage(target, document, bytes, imageToPng)
+          : await appendImagePage(target, document, bytes, imageToPng, paperSize)
     } catch (error) {
       failed.push({
         id: document.id,

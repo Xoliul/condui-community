@@ -11,7 +11,7 @@ import {
   isEmptyProtectionCircuitForDcDrop,
 } from '@/lib/eendraad/dropBehaviors'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
-import { getCircuitBranches } from '@/lib/layout/endpointChains'
+import { getCircuitBranches, refusesRcdOnEndpointZone } from '@/lib/layout/endpointChains'
 import { getDomoticaEndpointInputDomain } from '@/lib/eendraad/domoticaOutputOrdering'
 import { isCircuitClosedToDropHints } from '@/lib/eendraad/panelSupplyLink'
 import { getEndpointTypeFromSymbol } from '@/utils'
@@ -1033,7 +1033,7 @@ function shouldIncludeHintNode(
     ) {
       return false
     }
-    if (hitType === 'protection') return false
+    if (hitType === 'protection' || (hitType === 'endpoint' && refusesRcdOnEndpointZone(symbol.id, node, ctx.circuitId ? findCircuitInProject(project, ctx.circuitId) : undefined))) return false
     if (node.type === 'mcb' || node.type === 'rcd') return false
     if (hitType === 'circuit') {
       const circuit = ctx.circuitId ? findCircuitInProject(project, ctx.circuitId) : undefined

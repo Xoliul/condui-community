@@ -22,6 +22,7 @@ import {
 import { queryAllSupplyTrunkDevices } from '@/lib/feedTopology'
 import { getPanelGridModulesInProject } from '@/lib/panel/panelGridModules'
 import { symbols } from '@/lib/symbols'
+import { queryTelecomOutlets } from '@/lib/projectV2/telecomOutlets'
 import { getPanelModuleInventory } from '@/lib/panel/panelModuleInventory'
 import type { ProjectCommandRegistry } from './registry'
 export { describeProjectCommand } from './commandDiscovery'
@@ -48,6 +49,7 @@ export const inspectableEntityKind = z.enum([
   'junctionAsset',
   'wireRoute',
   'wireRun',
+  'telecomOutlet',
 ])
 export type InspectableEntityKind = z.infer<typeof inspectableEntityKind>
 export interface ProjectEntitySummary {
@@ -367,6 +369,15 @@ export function inspectProjectEntities(project: ProjectV2): ProjectEntity[] {
       pick(note, ['text', 'pos', 'fontSize', 'floorId']),
       note.floorId ?? project.project.id
     )
+  // Plan-only data outlets: not electrical, no circuit, no one-wire presence.
+  for (const outlet of queryTelecomOutlets(project))
+    add(
+      'telecomOutlet',
+      outlet.id,
+      outlet.label ?? outlet.symbolId,
+      { ...pick(outlet, ['symbolId', 'medium', 'count', 'label', 'pos', 'rotationDeg', 'floorId']), planOnly: true },
+      outlet.floorId
+    )
   for (const frame of queryOneWireFrames(project))
     add(
       'frame',
@@ -508,6 +519,12 @@ const AGENT_SYMBOL_HINTS: Readonly<Record<string, string>> = {
   socket: 'Socket without protective earth or child protection. Only for an explicitly ungrounded socket.',
   socket_gnd: 'Socket with protective earth but without child protection.',
   socket_child: 'Socket with child protection but without protective earth.',
+  data_outlet_utp:
+    'Plan-only data outlet (UTP/RJ45). Not electrical: place it with plan_place_symbol on a floor, with no panel or circuit. It never appears on the one-wire diagram, in circuits or in validation.',
+  data_outlet_coax:
+    'Plan-only coax (TV) outlet. Not electrical: place it with plan_place_symbol on a floor, with no panel or circuit. It never appears on the one-wire diagram, in circuits or in validation.',
+  data_outlet_generic:
+    'Plan-only data & telecom outlet drawn as an empty box. Not electrical: place it with plan_place_symbol on a floor, with no panel or circuit. Edit it with a telecomOutlet property edit to show RJ45, TV or an own text (medium custom with customText). It never appears on the one-wire diagram, in circuits or in validation.',
   domotica_horizontal:
     'Library preset: a domotica module in the horizontal one-wire layout, stored as symbol domotica with oneWireLayout horizontal. One-wire only; never on the supply side or an output of another module, and nothing can follow it on its circuit.',
 }

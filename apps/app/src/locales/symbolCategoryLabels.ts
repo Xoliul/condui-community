@@ -11,18 +11,21 @@ export const symbolCategoryLabels = {
     switches: 'Schalter & Bedienung', lighting: 'Beleuchtung', appliances: 'Fest installierte Geräte',
     hvac: 'HVAC', sound: 'Signalgeräte', domotica: 'Gebäudeautomation / Smart Home',
     metering: 'Messgeräte', energyConversion: 'Energieumwandlung', notes: 'Notizen & Beschriftungen',
+    telecom: 'Daten & Telekom',
   },
   pl: {
     grid: 'Sieć i uziemienie', protection: 'Urządzenia zabezpieczające', outlets: 'Gniazda wtyczkowe',
     switches: 'Łączniki i sterowanie', lighting: 'Oświetlenie', appliances: 'Urządzenia stałe',
     hvac: 'HVAC', sound: 'Sygnalizatory dźwiękowe', domotica: 'Automatyka budynkowa / Smart home',
     metering: 'Urządzenia pomiarowe', energyConversion: 'Przekształcanie energii', notes: 'Notatki i etykiety',
+    telecom: 'Dane i telekomunikacja',
   },
   ro: {
     grid: 'Rețea și împământare', protection: 'Dispozitive de protecție', outlets: 'Prize',
     switches: 'Întrerupătoare și comenzi', lighting: 'Iluminat', appliances: 'Aparate fixe',
     hvac: 'HVAC', sound: 'Dispozitive sonore', domotica: 'Domotică / Instalație inteligentă',
     metering: 'Aparate de măsură', energyConversion: 'Conversia energiei', notes: 'Note și etichete',
+    telecom: 'Date și telecomunicații',
   },
   en: {
     grid: 'Grid & Earthing',
@@ -37,6 +40,7 @@ export const symbolCategoryLabels = {
     metering: 'Metering',
     energyConversion: 'Energy Conversion',
     notes: 'Notes & Labels',
+    telecom: 'Data & Telecom',
   },
   'nl-BE': {
     grid: 'Net & Aarding',
@@ -51,6 +55,7 @@ export const symbolCategoryLabels = {
     metering: 'Meettoestellen',
     energyConversion: 'Energie-omzetting',
     notes: 'Notities & labels',
+    telecom: 'Data & Telecom',
   },
   'fr-BE': {
     grid: 'Réseau & Terre',
@@ -65,6 +70,7 @@ export const symbolCategoryLabels = {
     metering: 'Appareils de mesure',
     energyConversion: "Conversion d'énergie",
     notes: 'Notes et étiquettes',
+    telecom: 'Données & Télécom',
   },
 } as const satisfies Record<
   SupportedLanguage,
@@ -79,16 +85,19 @@ export const symbolCategorySingularLabels = {
     grid: 'Versorgung', protection: 'Schutz', outlets: 'Steckdose', switches: 'Schalter',
     lighting: 'Lichtpunkt', appliances: 'Gerät', hvac: 'HVAC', sound: 'Signalgerät',
     domotica: 'Gebäudeautomation', metering: 'Zähler', energyConversion: 'Umrichter', notes: 'Notiz',
+    telecom: 'Datendose',
   },
   pl: {
     grid: 'Zasilanie', protection: 'Zabezpieczenie', outlets: 'Gniazdo', switches: 'Łącznik',
     lighting: 'Punkt świetlny', appliances: 'Urządzenie', hvac: 'HVAC', sound: 'Sygnalizator',
     domotica: 'Automatyka budynkowa', metering: 'Licznik', energyConversion: 'Przekształtnik', notes: 'Notatka',
+    telecom: 'Gniazdo danych',
   },
   ro: {
     grid: 'Alimentare', protection: 'Protecție', outlets: 'Priză', switches: 'Întrerupător',
     lighting: 'Punct de lumină', appliances: 'Aparat', hvac: 'HVAC', sound: 'Dispozitiv sonor',
     domotica: 'Domotică', metering: 'Contor', energyConversion: 'Convertor', notes: 'Notă',
+    telecom: 'Priză de date',
   },
   en: {
     grid: 'Supply',
@@ -103,6 +112,7 @@ export const symbolCategorySingularLabels = {
     metering: 'Meter',
     energyConversion: 'Converter',
     notes: 'Note',
+    telecom: 'Data outlet',
   },
   'nl-BE': {
     grid: 'Voeding',
@@ -117,6 +127,7 @@ export const symbolCategorySingularLabels = {
     metering: 'Meter',
     energyConversion: 'Omvormer',
     notes: 'Notitie',
+    telecom: 'Datapunt',
   },
   'fr-BE': {
     grid: 'Alimentation',
@@ -131,5 +142,6 @@ export const symbolCategorySingularLabels = {
     metering: 'Compteur',
     energyConversion: 'Convertisseur',
     notes: 'Note',
+    telecom: 'Prise de données',
   },
 } as const satisfies Record<SymbolCategoryLabelLang, Record<keyof typeof symbolCategories, string>>

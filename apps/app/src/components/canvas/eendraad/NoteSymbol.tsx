@@ -12,6 +12,12 @@ import {
 import { useUIStore } from '@/stores/uiStore'
 import { getSymbolColor, getEendraadSelectionRectProps } from './canvasSymbols'
 import { noteCanvasChromePadding, noteContentToLines } from '@/utils/noteMarkdown'
+import { useContext } from 'react'
+import { NoteEditContext } from '../noteEditContext'
+import { useTranslation } from 'react-i18next'
+import { saveFreeNoteText } from '@/handlers/properties/editNotesInline'
+import { noteToEditableText } from '@/lib/eendraad/notePlainText'
+import { openInlineEditorOver } from '../noteInlineEdit'
 import type { Note } from '@/types/schema'
 
 type NotePointerEvent = KonvaEventObject<MouseEvent | TouchEvent>
@@ -29,6 +35,8 @@ interface NoteSymbolProps {
 export const NoteSymbol = memo(function NoteSymbol({ note, onDragEnd, onDragMove }: NoteSymbolProps) {
   const theme = useSettingsStore((state) => state.theme)
   const fontFamily = useCanvasFontFamily()
+  const { t } = useTranslation()
+  const canEdit = useContext(NoteEditContext)
   const setSelection = useSetSelection()
   const canvasZoom = useEffectiveCanvasZoom(ZOOM_100, 'eendraad')
   const isDark = theme.mode === 'dark'
@@ -117,6 +125,20 @@ export const NoteSymbol = memo(function NoteSymbol({ note, onDragEnd, onDragMove
     }
   }, [onDragEnd, note.id])
   
+  const handleDoubleClick = (e: NotePointerEvent) => {
+    if (!canEdit) return
+    e.cancelBubble = true
+    openInlineEditorOver(e.currentTarget, { x: -padX, y: -padY, width: textWidth, height: textHeight }, {
+      text: noteToEditableText(note.text ?? ''),
+      fontSize: note.fontSize,
+      fontFamily,
+      color: symbolColor,
+      ariaLabel: t('notes.editOnDiagram', 'Note'),
+      multiline: true,
+      onCommit: (typed) => saveFreeNoteText(note, 'oneWire', typed),
+    })
+  }
+
   // Render parsed text segments
   let yOffset = 0
   const textElements: React.JSX.Element[] = []
@@ -160,6 +182,8 @@ export const NoteSymbol = memo(function NoteSymbol({ note, onDragEnd, onDragMove
       draggable={true}
       onClick={handleClick} 
       onTap={handleClick}
+      onDblClick={handleDoubleClick}
+      onDblTap={handleDoubleClick}
       onDragMove={handleDragMove}
       onDragEnd={handleDragEnd}
       listening={true}

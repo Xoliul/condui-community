@@ -17,6 +17,7 @@ import {
 } from '@/lib/projectV2/buildingFloors'
 import { getUnusedFloorPlanAssetIds } from '@/lib/projectV2/floorPlanAssets'
 import { querySitplanNotes, replaceSitplanNotes } from '@/lib/projectV2/annotations'
+import { reassignTelecomOutletsFloor } from '@/lib/projectV2/telecomOutlets'
 import {
   replacePlanWireRoutesForProject,
   selectProjectPlanWireRoutes,
@@ -76,6 +77,8 @@ export function deleteFloorInProject(
       )
     )
   }
+
+  reassignTelecomOutletsFloor(project, floorId, replacementFloorId)
 
   removeBuildingFloor(project, floorId)
 

@@ -16,7 +16,7 @@
     "validation:help": "node apps/app/scripts/validation-help-cli.mjs"
   },
   "overrides": {
-    "@capacitor/core": "8.5.3",
+    "@capacitor/core": "8.7.1",
     "@napi-rs/canvas": "1.0.11",
     "@node-projects/acad-ts": "3.6.0",
     "@tiptap/extension-text-style": "3.32.0",
@@ -28,7 +28,7 @@
     "@xmldom/xmldom": "0.9.12",
     "autoprefixer": "10.6.1",
     "busboy": "1.6.0",
-    "canvas": "3.2.3",
+    "canvas": "3.2.5",
     "dexie": "4.4.6",
     "i18next": "26.4.4",
     "immer": "11.1.21",

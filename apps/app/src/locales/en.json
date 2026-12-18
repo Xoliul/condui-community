@@ -160,7 +160,12 @@
     "noExisting": "No existing identities"
   },
   "domoticaRowLabel": {
-    "toggleVisibility": "Show or hide label on diagram"
+    "toggleVisibility": "Show or hide label on diagram",
+    "outputNames": "Output names",
+    "outputName": "Name of output {{number}}",
+    "emptyOutput": "Place a device on this output to name it",
+    "editOnDiagram": "Output name",
+    "renameHint": "Double-click to rename"
   },
   "terminalStrip": {
     "pin": "Terminal number",
@@ -352,6 +357,8 @@
     "addPanelAtDomoticaOutput": "Add panel at output",
     "addBreakerAtDomoticaOutput": "Add breaker at output",
     "addFuseAtDomoticaOutput": "Add fuse at output",
+    "addRcdAtDomoticaOutput": "Add RCD at output",
+    "addRcboAtDomoticaOutput": "Add RCBO at output",
     "addSupplyTransformer": "Add supply transformer",
     "placeholder": "Search commands",
     "empty": "No matching commands",
@@ -1119,6 +1126,7 @@
     "deleteEmptyPanelMessage": "Are you sure you want to delete panel(s): {{panelNames}}?\n\nThis will also remove any associated frames and nested panels. You can undo this action."
   },
   "protections": {
+    "nameOnDiagram": "Protection name",
     "title": "Protections",
     "add": "Add protection",
     "type": "Type",
@@ -1265,6 +1273,9 @@
     "switchPoles2": "2 poles",
     "switchPoles3": "3 poles",
     "twoWayPoles": "Two-way poles",
+    "pullSwitchFunction": "Switch function",
+    "pullSwitchSinglePole": "Single-pole",
+    "pullSwitchTwoWay": "Two-way",
     "verklikkerlamp": "Indicator light",
     "protectedPushbutton": "Protected",
     "lightPointOptions": "Light point options",
@@ -1375,6 +1386,8 @@
       "field": "Field"
     },
     "controlLink": {
+      "onLine": "On {{name}} of {{module}}",
+      "sameAsModule": "Same as module",
       "busDevices": "Bus devices",
       "connection": "Connection",
       "standard": "Standard",
@@ -1418,6 +1431,10 @@
       "unlink": "Unlink"
     },
     "domotica": {
+      "map": "Inputs and outputs",
+      "lineIn": "IN",
+      "lineOut": "OUT",
+      "emptyLine": "Nothing is drawn on this line yet.",
       "switchControlEnabled": "Enable control output",
       "switchType": "Control switch type",
       "switchType_1p": "1P switch",
@@ -1712,6 +1729,7 @@
       "cableSpec": "Cable specs",
       "fireClass": "Fire class",
       "cableLength": "Cable length",
+      "conductorColours": "Core colours",
       "apply": "Show on all feeders",
       "applied_one": "{{count}} circuit updated",
       "applied_few": "{{count}} circuits updated",
@@ -2066,7 +2084,19 @@
       }
     }
   },
+  "telecomOutlet": {
+    "title": "Data & telecom outlet",
+    "generic": "Empty",
+    "utp": "RJ45",
+    "coax": "TV",
+    "custom": "Text",
+    "customText": "Text",
+    "type": "Type",
+    "count": "Connections",
+    "label": "Label"
+  },
   "sitplanVisibility": {
+    "telecom": "Data & telecom",
     "colors": "Plan colors",
     "symbolColor": "{{category}} color",
     "title": "Visibility",
@@ -2225,7 +2255,13 @@
     "rotating_switch": "Rotating switch",
     "earthing": "Earthing",
     "earthing_separator": "Earthing Separator",
+    "data_outlet_utp": "Data outlet (UTP / RJ45)",
+    "data_outlet_coax": "Coax outlet (TV)",
+    "data_outlet_generic": "Data & telecom outlet",
     "names": {
+      "data_outlet_utp": "Data outlet (UTP / RJ45)",
+      "data_outlet_coax": "Coax outlet (TV)",
+      "data_outlet_generic": "Data & telecom outlet",
       "mains": "Mains Entry",
       "backup_feed": "Backup Feed",
       "earthing": "Earthing",
@@ -2365,6 +2401,7 @@
       "supplyTrunkMisplacedInMainGrid": "Supply device on wrong panel area",
       "supplyTrunkVisualPlacementMissing": "Supply device missing from panel canvas",
       "splitBusWithoutBackupSupply": "Split bus without backup supply",
+      "fedProtectionAnchorInvalid": "Fed protection without its module output",
       "branchMultiplierEndpointsSplit": "Multiplier symbols split on one branch",
       "danglingReference": "Dangling reference",
       "invalidGeometry": "Invalid geometry"
@@ -2373,6 +2410,14 @@
     "endpoint": "Endpoint"
   },
   "validation": {
+    "engineering": {
+      "voltageDrop": {
+        "message": "Estimated voltage drop above {{limit}} %: {{circuits}}",
+        "details": "The estimated drop from the origin to the end of these circuits is above {{limit}} %. It assumes the lowest protection rating upstream as current, at cos φ {{powerFactor}}.",
+        "remediation": "Use a larger cable cross-section or a shorter route, or check the lengths in the cable schedule.",
+        "subject": "Cable schedule"
+      }
+    },
     "incompleteChecks": {
       "message": "Some checks could not be completed",
       "details": "Some checks lack information or do not support this installation.",
@@ -2597,6 +2642,12 @@
           "details": "Each circuit type has a minimum required cable cross-section according to AREI 5.2.1.",
           "remediation": "Increase the cable cross-section to at least the minimum value for this circuit type."
         },
+        "overcurrent-selectivity": {
+          "shortTitle": "Not selective",
+          "message": "Downstream device not selective with upstream device",
+          "details": "A fault should trip only the nearest device on the supply side. Check the ratings of both devices.",
+          "remediation": "Raise the upstream rating or lower the downstream rating."
+        },
         "cascade-protection": {
           "shortTitle": "Downstream breaker too large",
           "message": "Downstream breaker rated higher than upstream breaker",
@@ -2746,6 +2797,11 @@
         }
       },
       "de.vde0100.basic": {
+        "overcurrent-selectivity": {
+          "message": "Downstream device not selective with upstream device",
+          "details": "A fault should trip only the nearest device on the supply side. Check the ratings of both devices.",
+          "remediation": "Raise the upstream rating or lower the downstream rating."
+        },
         "socket-rcd": {
           "message": "Socket circuits without 30 mA protection",
           "details": "Socket circuits up to 32 A need a residual-current device of 30 mA or less (DIN VDE 0100-410, 411.3.3).",
@@ -2804,6 +2860,7 @@
       "supplyTrunkMisplacedInMainGrid": "Supply device \"{{label}}\" is placed on the main panel grid (row {{row}}, column {{col}}) but must live in the supply strip only — panel canvas and one-line supply chain disagree.",
       "supplyTrunkVisualPlacementMissing": "Supply device \"{{label}}\" exists in the supply topology but has no reachable panel-canvas placement.",
       "splitBusWithoutBackupSupply": "Panel \"{{panelName}}\" has {{busSectionCount}} bus sections but no connected backup supply. Merge it back onto one grid feed.",
+      "fedProtectionAnchorInvalid": "Protection \"{{label}}\" is fed from a domotica module output that no longer exists or is no longer drawn horizontal.",
       "supplyAssemblyHandoffTargetMissing": "Supply handoff references missing circuit {{missingCircuitId}}.",
       "branchMultiplierEndpointsSplit": "Circuit {{circuitCode}}: branch \"{{branchLabel}}\" lists {{absorbCount}} extra multiplier symbol(s) (e.g. lights) as separate endpoints; they should be one endpoint with multiple plan placements. Use Repair in the Orphan Inspector."
     },
@@ -2997,6 +3054,10 @@
         "supplyDetails": "Protective earth is connected at the main bus. The {{roleLabel}} is on the installation side and should include PE in the cable designation (…G), not {{conductorLabel}}.",
         "circuitMessage": "Circuit {{circuitCode}}: outgoing AC wiring uses {{conductorLabel}} without a protective-earth path.",
         "circuitDetails": "Household AC circuits downstream of the main RCD need a continuous PE path. Outgoing wiring may include PE in the cable (…G) or use a correctly installed independent protective conductor. Internal links between protection devices carry only active conductors; DC wiring is not checked."
+      },
+      "overcurrentSelectivity": {
+        "message": "{{downstream}} is not selective with upstream {{upstream}}",
+        "overload": "The upstream rating is only {{ratio}} times the downstream rating, so an overload can trip both."
       },
       "cascadeProtectionRatings": {
         "message": "Downstream protection rating exceeds upstream breaker rating",
@@ -3256,7 +3317,8 @@
       "total": "Total",
       "editablePremiumTooltip": "Unlock this project or upgrade to Premium to embed editable project data.",
       "installDates": "Include install dates",
-      "eendraadPaperSize": "Eendraad paper size",
+      "paperSize": "Paper size",
+      "eendraadFitOnePage": "Fit one-wire diagram on one page",
       "includeSignature": "Include signature",
       "exportButton": "Export",
       "cancelButton": "Cancel"
@@ -3266,6 +3328,18 @@
       "processing": "Processing: {{pageId}}",
       "complete": "{{percent}}% complete",
       "cancel": "Cancel"
+    },
+    "zipIncomplete": {
+      "title": "ZIP is incomplete",
+      "message": "Could not be loaded: {{files}}.",
+      "logo": "logo",
+      "signature": "signature",
+      "importFile": "import file"
+    },
+    "planImageMissing": {
+      "title": "Floor plan missing",
+      "message": "No plan image for: {{floors}}.",
+      "show": "Show in Documents"
     },
     "error": {
       "title": "Export Failed",
@@ -3518,6 +3592,62 @@
     "csvPath": "Path",
     "csvDetails": "Details"
   },
+  "conductorColours": {
+    "short": {
+      "BK": "BK",
+      "BN": "BN",
+      "GY": "GY",
+      "BU": "BU",
+      "GN": "GN",
+      "YE": "YE",
+      "WH": "WH",
+      "PK": "PK",
+      "RD": "RD",
+      "VT": "VT",
+      "OG": "OG",
+      "LGN": "LGN",
+      "TQ": "TQ"
+    },
+    "name": {
+      "BK": "Black",
+      "BN": "Brown",
+      "GY": "Grey",
+      "BU": "Blue",
+      "GN": "Green",
+      "YE": "Yellow",
+      "WH": "White",
+      "PK": "Pink",
+      "RD": "Red",
+      "VT": "Violet",
+      "OG": "Orange",
+      "LGN": "Light green",
+      "TQ": "Turquoise",
+      "GNYE": "Green-yellow",
+      "NC": "No colour"
+    },
+    "scheme": {
+      "hd308-blue": "Older variant (with blue)",
+      "din47100": "DIN 47100",
+      "svv": "SVV",
+      "knx": "KNX",
+      "loxone-tree": "Loxone Tree",
+      "t568a": "CAT T568A",
+      "t568b": "CAT T568B",
+      "numbered": "Numbered"
+    },
+    "listTitle": "Core colours",
+    "preset": "Preset",
+    "presetStandard": "Standard",
+    "core": "Core {{position}}",
+    "coreLabel": "Label of core {{position}}",
+    "reset": "Reset",
+    "resetCore": "Reset core",
+    "neutralNotBlue": "The neutral is not on the blue core.",
+    "fix": "Fix",
+    "ring": "Ring",
+    "ringNone": "None",
+    "pickColour": "Colour of {{core}}"
+  },
   "wires": {
     "material": "Material",
     "copper": "Copper (Cu)",
@@ -3542,6 +3672,8 @@
     "fireClass": "Fire class",
     "inTube": "Tube",
     "conductorMarks": "Conductor markings",
+    "coreColours": "Core colours",
+    "editCoreColours": "Edit core colours",
     "onWall": "On wall",
     "inWall": "In wall",
     "inGround": "Ground",
@@ -3729,6 +3861,7 @@
     "paletteColor": "Apply palette colour"
   },
   "projectDocuments": {
+    "missingFile": "File missing",
     "planDisplay": {
       "title": "Plan display",
       "darkMode": "Adapt to dark mode",
@@ -4089,7 +4222,25 @@
       "socket": "Socket"
     },
     "cableCount_few": "{{count}} cables",
-    "cableCount_many": "{{count}} cables"
+    "cableCount_many": "{{count}} cables",
+    "drop": {
+      "header": "Voltage drop",
+      "assumptions": "Estimate at cos φ {{powerFactor}}, with the lowest protection rating upstream as current. Warning above {{limit}} %.",
+      "section": "This cable: {{percent}} % at {{current}} A",
+      "exceeds": "Above {{limit}} %",
+      "incomplete": "Incomplete, missing: {{items}}",
+      "estimated": "Includes plan estimates",
+      "gap": {
+        "missingLength": "cable length",
+        "missingCable": "cable",
+        "missingSupply": "supply cable",
+        "missingProtection": "protection",
+        "missingRating": "protection rating"
+      },
+      "csvSection": "Voltage drop of cable (%)",
+      "csvCumulative": "Voltage drop from origin (%)",
+      "csvIncomplete": " (incomplete)"
+    }
   },
   "wireLegend": {
     "lighting": "Lighting",
@@ -4103,6 +4254,23 @@
     "selected": "Selected"
   },
   "controlAddresses": {
+    "addGroup": "Add a group",
+    "addGroupIn": "Add a group in {{address}}",
+    "deleteGroup": "Delete group {{address}}",
+    "deleteGroupMessage": "Its name “{{name}}” is removed with it.",
+    "renameGroup": "Number of group {{address}}",
+    "renameHint": "Double-click to change the number",
+    "mergeTitle": "Merge groups?",
+    "mergeMessage": "The names are merged too:\n{{names}}",
+    "mergeConfirm": "Merge",
+    "groupDescription": "Description of {{address}}",
+    "addDescription": "Add a description",
+    "connectionCount": "Connections in this group: {{count}}",
+    "removeFromGroup": "Remove from group {{address}}",
+    "removeFromGroupMessage": "{{connection}} no longer belongs to group {{address}}. The device itself stays in your project.",
+    "removeConfirm": "Remove",
+    "addToGroup": "Add to this group",
+    "removeGroup": "Remove {{group}}",
     "title": "Domotics addresses",
     "module": "Module",
     "channel": "Channel",
@@ -4123,13 +4291,11 @@
     "emptyGroups": "No groups assigned yet.",
     "search": "Find addresses",
     "noResults": "No matches found.",
-    "sortBy": "Sort by",
     "focusSelected": "Focus selected",
     "collapsePanel": "Collapse panel",
     "expandPanel": "Expand panel",
     "collapsePushbutton": "Collapse pushbutton",
     "expandPushbutton": "Expand pushbutton",
-    "view": "View",
     "viewModules": "Modules",
     "filters": "Filters",
     "allSystems": "All systems",
@@ -4330,6 +4496,23 @@
     "agentActive": "An AI agent is editing"
   },
   "shortCircuit": {
+    "selectivity": {
+      "title": "Selectivity",
+      "upstream": "Upstream",
+      "overloadRatio": "Overload ratio",
+      "shortCircuit": "Short circuit",
+      "upTo": "Up to {{ka}}",
+      "status": {
+        "total": "Total",
+        "partial": "Partial",
+        "not-selective": "None",
+        "unverified": "Unverified"
+      },
+      "overload": {
+        "marginal": "{{ratio}} (marginal)",
+        "not-selective": "{{ratio}} (not selective)"
+      }
+    },
     "defaultName": "Short-circuit calculation",
     "origin": "Origin",
     "supplyCable": "Supply cable",
@@ -4497,6 +4680,7 @@
     "expired": "This link has expired",
     "goToPartner": "Go to {{partner}}",
     "partnerWebsite": "Visit the website of {{partner}}",
+    "viewProduct": "View the product at {{partner}}",
     "createFailed": "The project could not be created.",
     "previewTitle": "Cabinet preview",
     "previewLoading": "Loading preview",
@@ -4565,6 +4749,8 @@
     "arei": {
       "symbols": "All symbols explained",
       "protection": "Protection devices",
+      "shortCircuit": "Short circuit and cable length",
+      "selectivity": "Selectivity",
       "wiring": "Cables and wiring",
       "supply": "Solar, batteries and EV charging",
       "issues": "Common rules explained"
@@ -4626,6 +4812,8 @@
     "redo": "Redo"
   },
   "notes": {
+    "editOnDiagram": "Note",
+    "editHint": "Double-click to edit",
     "formatting": "Text Formatting",
     "formattingHint": "Select text and use formatting buttons",
     "notFound": "Note not found"

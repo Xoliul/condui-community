@@ -22,6 +22,8 @@ export interface DomoticaRowLabelPlacement {
   /** Vertical centre of the text line. */
   y: number
   text: string
+  /** Endpoint whose edit renames this row label; absent when the label has no row to rename. */
+  editEndpointId?: string
   /** Bus markers retain their full text on one measured line instead of wrapping into device labels. */
   unwrappedWidth?: number
 }
@@ -74,6 +76,8 @@ export function getDomoticaRowLabelPlacement(
       ? element.position.y + DOMOTICA_BASE_HEIGHT / 2 + 10
       : element.position.y,
     text,
+    // Only a label that is purely the row name is editable; added board names or bus markers are not.
+    ...(text === endpoint.label ? { editEndpointId: endpoint.id } : {}),
     ...(busLabel ? { unwrappedWidth: busLabel.width } : {}),
   }
 }
@@ -94,7 +98,13 @@ export function getHorizontalOutputLabelPlacements(
       candidate.circuit.endpoints.some((item) => item.id === endpoint.id)
     )?.circuit.code ?? ''
   return getHorizontalDomoticaOutputLabels(endpoint, branchEndpoints, element.position, code).map(
-    (label) => ({ endpointId: label.id, x: label.x, y: label.y, text: label.text })
+    (label) => ({
+      endpointId: label.id,
+      x: label.x,
+      y: label.y,
+      text: label.text,
+      ...(label.rootEndpointId ? { editEndpointId: label.rootEndpointId } : {}),
+    })
   )
 }
 

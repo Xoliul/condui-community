@@ -1,3 +1,4 @@
+import { usePlanRenderProject } from '@/hooks/plan/usePlanRenderProject'
 import { useMemo } from 'react'
 import { Circle, Group, Label, Tag, Text } from 'react-konva'
 import { screenPxToCanvasUnits } from '@/constants/canvasConstants'
@@ -12,7 +13,6 @@ import type { CableRouteEstimate, CableRouteLeg } from '@/lib/cableRouting/estim
 import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { PLAN_WIRE_SELECTED_STROKE, planWireStrokeWidth } from '@/lib/plan/planWiring'
 import type { ThemeMode } from '@/lib/theme/types'
-import { useProjectStore } from '@/stores/projectStore'
 import { useUIStore } from '@/stores/uiStore'
 import type { Point2 } from '@/types/schema'
 import { useCableRouteEstimation } from './useCableRouteEstimation'
@@ -43,7 +43,7 @@ export function PlanSelectedCableRoutes({
     selection.type === 'circuit' ||
     selection.type === 'endpoint'
   const estimation = useCableRouteEstimation(relevant)
-  const project = useProjectStore((s) => s.currentProject)
+  const project = usePlanRenderProject()
   const fontFamily = useCanvasFontFamily()
   const selectedRoutes = useMemo(() => {
     if (!estimation) return []

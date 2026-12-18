@@ -47,6 +47,7 @@ import {
 import { useIsPreviewSelected } from '@/contexts/SelectionPreviewContext'
 import { useCanvasFontFamily, useEffectiveCanvasZoom, useTouchPrimaryDevice } from '@/editions/community/communityHooks'
 import { DcBusLabels } from './DcBusLabels'
+import { SupplyVerticalNote } from './SupplyVerticalNote'
 import { SymbolTextLabels } from './SymbolTextLabels'
 import { getTrunkDeviceLeftLabelItems, TRUNK_DEVICE_LEFT_LABEL_STYLE } from '@/lib/eendraad/trunkDeviceLeftLabels'
 import {
@@ -135,6 +136,7 @@ import {
 } from '@/lib/metadataCalloutGrouping'
 import {
   getCircuitConverterDcConnectionCount,
+  getCircuitConverterSymbolWidth,
   getSupplyConverterBodyGeometry,
   supportsCircuitConverterDcConnections,
 } from '@/lib/layout/circuitConverterGeometry'
@@ -171,7 +173,7 @@ interface TrunkDeviceSymbolProps {
   position: Point
   /** Original circuit-trunk anchor when a widened converter's painted center shifts right. */
   circuitConverterAnchor?: Point
-  converterGrowthDirection?: 'left' | 'right'
+  converterOutputPitch?: number; converterGrowthDirection?: 'left' | 'right' // pitch: widened by core colours
   /** Painted width of a selectable DC busbar. */
   dcBusWidth?: number
   /** Circuit-level collision-solved metadata frame for a widened converter. */
@@ -243,7 +245,7 @@ function getSupplyMetadataLinesForDevice(device: TrunkDevice, multiplier = 1): s
     [
       ...conversionParts,
       ...certificationParts,
-      ...(showNotes ? [{ key: 'trunkDeviceNotes', text: notesText }] : []),
+      ...(showNotes ? [{ key: 'trunkDeviceNotes', text: notesText, owner: device }] : []),
     ],
     multiplier
   ).map((item) => item.text)
@@ -273,7 +275,7 @@ export function TrunkDeviceSymbol({
   device,
   position,
   circuitConverterAnchor,
-  converterGrowthDirection,
+  converterOutputPitch, converterGrowthDirection,
   dcBusWidth,
   metadataCallout,
   supplyDevicePositions,
@@ -465,13 +467,13 @@ export function TrunkDeviceSymbol({
         ? certificationLabelParts.map((part) => ({ key: part.key, text: part.text }))
         : []),
       ...(!placeNotesOnTop && !showDeviceLabelLeft && showNotesLabel
-        ? [{ key: 'trunkDeviceNotes', text: notesText }]
+        ? [{ key: 'trunkDeviceNotes', text: notesText, owner: device }]
         : []),
     ],
     [
+      device,
       certificationLabelParts,
       conversionLabelParts,
-      device.symbol,
       isConversionSymbol,
       notesText,
       placeNotesOnTop,
@@ -488,10 +490,11 @@ export function TrunkDeviceSymbol({
         : []),
       ...certificationLabelParts.map((part) => ({ key: part.key, text: part.text })),
       ...(showNotesLabel && !showDeviceLabelLeft && !renderSupplyNotesVertically
-        ? [{ key: 'trunkDeviceNotes' as const, text: notesText }]
+        ? [{ key: 'trunkDeviceNotes' as const, text: notesText, owner: device }]
         : []),
     ],
     [
+      device,
       certificationLabelParts,
       conversionLabelParts,
       placeConversionLabelsOnTop,
@@ -519,9 +522,9 @@ export function TrunkDeviceSymbol({
     () => [
       ...conversionLabelParts.map((part) => ({ key: part.key, text: part.text })),
       ...certificationLabelParts.map((part) => ({ key: part.key, text: part.text })),
-      ...(showNotesLabel ? [{ key: 'trunkDeviceNotes' as const, text: notesText }] : []),
+      ...(showNotesLabel ? [{ key: 'trunkDeviceNotes' as const, text: notesText, owner: device }] : []),
     ],
-    [certificationLabelParts, conversionLabelParts, notesText, showNotesLabel]
+    [certificationLabelParts, device, conversionLabelParts, notesText, showNotesLabel]
   )
   const metadataCalloutPeerCount = (
     supplyDevicePositions?.length
@@ -868,12 +871,11 @@ export function TrunkDeviceSymbol({
     supportsCircuitConverterDcConnections(device) &&
     circuitConverterAnchor != null &&
     !isSupplyConverterResize
-  const converterResizeDirection =
-    converterGrowthDirection ??
+  const converterResizeDirection = converterGrowthDirection ??
     (isSupplyConverterResize ? 'left' : isOrdinaryConverterResize ? 'right' : undefined)
   const renderedSymbolSize = useMemo(() => {
     if (circuitConverterConnectionCount > 1) {
-      return { width: SYMBOL_SIZE * circuitConverterConnectionCount, height: SYMBOL_SIZE }
+      return { width: getCircuitConverterSymbolWidth(circuitConverterConnectionCount, converterOutputPitch), height: SYMBOL_SIZE }
     }
     if (!processedImage || !isDomoticaDevice) {
       return { width: SYMBOL_SIZE, height: SYMBOL_SIZE }
@@ -893,7 +895,7 @@ export function TrunkDeviceSymbol({
       width: SYMBOL_SIZE * (imgWidth / imgHeight),
       height: SYMBOL_SIZE,
     }
-  }, [circuitConverterConnectionCount, isDomoticaDevice, processedImage])
+  }, [circuitConverterConnectionCount, converterOutputPitch, isDomoticaDevice, processedImage])
   const metadataCalloutLeaderPoints =
     metadataCallout?.leaderPoints ??
     getSupplyMetadataCalloutLeaderPoints({
@@ -1454,7 +1456,7 @@ export function TrunkDeviceSymbol({
         )}
         {showNotesLabel && !showDeviceLabelLeft && (
           <SymbolTextLabels
-            items={[{ key: 'trunkDeviceNotes', text: notesText }]}
+            items={[{ key: 'trunkDeviceNotes', text: notesText, owner: device }]}
             config={{ position: 'right', layout: 'stack' }}
             sideLabelBlockAlign="center"
             offsetFromSymbol={5}
@@ -2008,17 +2010,13 @@ export function TrunkDeviceSymbol({
           />
         )}
       {renderSupplyNotesVertically && (
-        <Text
-          name="supply-trunk-vertical-note"
-          x={-(countSymbolLabelVisualLines(notesText) * SUPPLY_METADATA_FONT_SIZE) / 2}
-          y={-renderedSymbolSize.height / 2 - 5}
+        <SupplyVerticalNote
+          owner={device}
           text={notesText}
-          rotation={-90}
+          y={-renderedSymbolSize.height / 2 - 5}
           fontFamily={fontFamily}
           fontSize={SUPPLY_METADATA_FONT_SIZE}
-          fill={getSecondaryTextColor(isDark ?? false)}
-          wrap="none"
-          listening={false}
+          color={getSecondaryTextColor(isDark ?? false)}
         />
       )}
       {placeNotesOnTop &&

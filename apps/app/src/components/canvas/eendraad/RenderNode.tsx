@@ -10,7 +10,8 @@ import { getLayoutNodeIdentityKey, type LayoutNode } from '@/lib/layout/layoutTr
 import { SupplySymbol } from './SupplySymbol'
 import { GroundSymbol } from './GroundSymbol'
 import { ProtectionSymbol } from './ProtectionSymbol'
-import { EndpointMetadataCallout, EndpointSymbol } from './EndpointSymbol'
+import { EndpointSymbol } from './EndpointSymbol'
+import { EndpointMetadataCallout } from './EndpointMetadataCallout'
 import { CircuitLabel } from './CircuitLabel'
 import { OneWireRenderProjectContext } from './oneWireRenderProject'
 import { PanelFrame } from './PanelFrame'
@@ -47,8 +48,13 @@ import {
   getPanelSupplyOrientationContext,
   isVerticalSupplyDevice,
 } from '@/lib/layout/supplyDeviceOrientation'
+import { localizeLayoutNode } from '@/lib/layout/localizeLayoutNode'
 import { reconcileLayoutNode } from '@/lib/layout/eendraadDerivedLayout'
+import { ProtectionNameRenameTarget } from './ProtectionNameRenameTarget'
+import { SymbolNoteEditTarget } from './SymbolNoteEditTarget'
+import { selectOneWireProtection } from '@/handlers/properties/renameProtectionLabel'
 import { getDomoticaOutputPitch } from '@/lib/layout/domoticaOutputWireLabel'
+import { getConverterNodeOutputPitch } from '@/lib/layout/circuitConverterGeometry'
 
 function isPanelOnlySubPanelFeeder(
   protection: ProtectionDevice,
@@ -93,25 +99,6 @@ interface RenderNodeProps {
   disablePositionIsland?: boolean
   /** This node already owns its viewport window; descendants can still create their own. */
   disableViewportIsland?: boolean
-}
-
-function localizeLayoutNode(node: LayoutNode, originX: number, originY: number): LayoutNode {
-  return {
-    ...node,
-    bounds: { ...node.bounds, x: node.bounds.x - originX, y: node.bounds.y - originY },
-    connectionAnchor: node.connectionAnchor
-      ? {
-          x: node.connectionAnchor.x - originX,
-          y: node.connectionAnchor.y - originY,
-        }
-      : undefined,
-    nestedChildXs: node.nestedChildXs?.map((x) => x - originX),
-    // Metadata callouts are positioned relative to their owning symbol node.
-    // The symbol itself is localized by its bounds/position island, so translating
-    // the callout here a second time moves the floating card off-canvas.
-    visual: node.visual,
-    children: node.children.map((child) => localizeLayoutNode(child, originX, originY)),
-  }
 }
 
 /**
@@ -621,7 +608,10 @@ const RenderNode = memo(function RenderNodeImpl({
       // Domotica parents are draggable as a complete group; their resize handle
       // stops propagation separately so resizing still takes precedence there.
       const canDragEndpoint = Boolean(onElementDragEnd)
+      // Circuits fed from an output of this module hang under its node and are drawn with it.
+      const fedHeads = node.children.filter((child) => child.fedLaneY != null)
       return (
+        <Fragment key={node.id}>
         <EndpointSymbol
           key={node.id}
           endpoint={endpoint}
@@ -671,6 +661,26 @@ const RenderNode = memo(function RenderNodeImpl({
           }
           suppressWhenSelected={!renderSelectedEndpoint}
         />
+        {fedHeads.map((child) => (
+          <RenderNode
+            key={getLayoutNodeIdentityKey(child)}
+            node={child}
+            translate={t}
+            advancedPanelLabels={advancedPanelLabels}
+            panelLayout={panelLayout}
+            getProtectionById={getProtectionById}
+            getPanelById={getPanelById}
+            supplyProtectionCollisionIds={resolvedSupplyProtectionCollisionIds}
+            getCanvasPositionFromEvent={getCanvasPositionFromEvent}
+            onElementDragStart={onElementDragStart}
+            onElementDragMove={onElementDragMove}
+            onElementDragEnd={onElementDragEnd}
+            canResizeSymbols={canResizeSymbols}
+            shouldSuppressKonvaDragEnd={shouldSuppressKonvaDragEnd}
+            onGroundDragEnd={onGroundDragEnd}
+          />
+        ))}
+        </Fragment>
       )
     }
 
@@ -710,6 +720,7 @@ const RenderNode = memo(function RenderNodeImpl({
             device={trunkDevice}
             position={{ x: node.bounds.x, y: node.bounds.y }}
             circuitConverterAnchor={node.connectionAnchor}
+            converterOutputPitch={node.connectionAnchor ? getConverterNodeOutputPitch(trunkDevice, node.bounds.width) : undefined}
             converterGrowthDirection={node.converterGrowthDirection}
             dcBusWidth={trunkDevice.type === 'dc_bus' ? node.bounds.width : undefined}
             metadataCallout={
@@ -791,7 +802,15 @@ const RenderNode = memo(function RenderNodeImpl({
         if (node.visual.variant === 'circuit-notes') {
           return (
             <Group key={node.id} id={node.id} name="export-strip-label">
-              <CircuitNotesLabel node={node} />
+              <CircuitNotesLabel
+                node={node}
+                circuit={canResizeSymbols ? (node.domainRef as Circuit | undefined) : undefined}
+                protectionId={
+                  panelLayout?.panel.protections.find((protection) =>
+                    protection.circuits?.some((circuit) => `circuit-notes-${circuit.id}` === node.id)
+                  )?.id
+                }
+              />
             </Group>
           )
         }
@@ -840,6 +859,19 @@ const RenderNode = memo(function RenderNodeImpl({
               }
               protectionId={labelProtection?.id}
             />
+            {canResizeSymbols &&
+              labelProtection &&
+              labelCircuit &&
+              node.id === `label-${labelCircuit.id}` &&
+              node.visual.text && (
+                <ProtectionNameRenameTarget
+                  protectionId={labelProtection.id}
+                  text={node.visual.text}
+                  x={node.bounds.x}
+                  y={node.bounds.y}
+                  align={node.visual.align ?? 'center'}
+                />
+              )}
           </Group>
         )
       }
@@ -881,7 +913,16 @@ export default RenderNode
  * Supports horizontal or vertical (90° rotated) orientation.
  * When notesVisible is false, nothing is drawn (slot still reserved for layout).
  */
-function CircuitNotesLabel({ node }: { node: LayoutNode }) {
+function CircuitNotesLabel({
+  node,
+  circuit,
+  protectionId,
+}: {
+  node: LayoutNode
+  /** Set when the notes may be edited in place. */
+  circuit?: Circuit
+  protectionId?: string
+}) {
   const colors = useThemeColors()
   const fontFamily = useCanvasFontFamily()
   const textColor = colors.secondaryText
@@ -945,6 +986,16 @@ function CircuitNotesLabel({ node }: { node: LayoutNode }) {
           />
         )
       })}
+      {circuit?.notes && (
+        <SymbolNoteEditTarget
+          kind="circuit"
+          owner={circuit}
+          rect={{ x: -hWidth / 2, y: textY, width: hWidth, height: blockHeight }}
+          fontSize={fontSize}
+          color={textColor}
+          onSelect={protectionId ? () => selectOneWireProtection(protectionId) : undefined}
+        />
+      )}
     </Group>
   )
 }

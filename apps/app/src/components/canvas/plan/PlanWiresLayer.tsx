@@ -74,7 +74,8 @@ interface PlanWiresLayerProps {
   pxPerMeter?: number | null
   onInsertWaypoint?: (route: PlanWireRoute, point: Point2, waypointIndex: number) => void
   onMoveWaypoint?: (route: PlanWireRoute, waypointIndex: number, point: Point2) => void
-  onRemoveWaypoint?: (route: PlanWireRoute, waypointIndex: number) => void
+  /** A waypoint index removes that waypoint; null deletes the whole drawn wire. */
+  onRemoveWaypoint?: (route: PlanWireRoute, waypointIndex: number | null) => void
   /** Routes drawn in the selection colour (e.g. the cable selected elsewhere). */
   highlightedRouteIds?: ReadonlySet<string>
   /** Routes hovered elsewhere (e.g. in the cable list): the selection colour, thinner. */
@@ -315,6 +316,20 @@ export function PlanWiresLayer({
     route: PlanWireRoute
     waypointIndex: number
   } | null>(null)
+  // Delete or Backspace on a hovered drawn wire removes it; automatic wires follow their cables.
+  const hoveredDrawnRoute = routes.find((route) => route.id === hoveredRouteId && route.source === 'manual')
+  useEffect(() => {
+    if (!active || selectedWaypoint || !hoveredDrawnRoute) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isActiveViewport() || isKeyboardTypingTarget(event.target) || isKeyboardOwnedByFloatingEditor()) return
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return
+      event.preventDefault()
+      event.stopPropagation()
+      onRemoveWaypoint?.(hoveredDrawnRoute, null)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [active, isActiveViewport, onRemoveWaypoint, selectedWaypoint, hoveredDrawnRoute, window])
   useEffect(() => {
     if (!active || !selectedWaypoint) return
     const clear = () => setSelectedWaypoint(null)

@@ -1,7 +1,7 @@
 ---
 title: Symbole für Stromlaufplan und Lageplan
 description: Elektrische Symbole für Ihren belgischen Stromlaufplan (Eendraadschema) und Lageplan mit kurzer Erklärung je Symbol, von Steckdose und Wechselschalter bis FI-Schutzschalter und Erdungstrennstelle.
-updated: 2026-12-08
+updated: 2026-12-16
 ---
 
 Hier finden Sie die elektrischen Symbole, die auf einem belgischen Stromlaufplan (Eendraadschema) und Lageplan vorkommen, mit einer kurzen Erklärung je Symbol. Die meisten entsprechen Tabelle 2.23 des AREI Buch 1 (Kapitel 2.13), einer nicht abschließenden Liste. Für Bauteile, die dort fehlen, etwa einen Heimspeicher oder einen Überspannungsschutz, verwendet {{brand}} ein eigenes Symbol.
@@ -260,3 +260,15 @@ Ein Heimspeicher oder anderer Energiespeicher.
 
 ### [dc_bus]
 Eine DC-Schiene: eine gemeinsame Gleichstromverbindung für Module, Batterie und Wechselrichter.
+
+## [telecom] Daten und Telekommunikation
+Anschlusspunkte für Netzwerk, Fernsehen und andere Kommunikation. Sie erscheinen nur im Lageplan, nicht im Einlinienschema.
+
+### [data_outlet_utp]
+Eine Datendose mit UTP-Kabel und RJ45-Anschluss für Netzwerk und Internet. Im Plan steht der Code RJ45 im Symbol.
+
+### [data_outlet_coax]
+Eine Koaxialdose für Fernsehen, Antenne oder Kabelverteilung. Im Plan steht der Code TV im Symbol.
+
+### [data_outlet_generic]
+Eine leere Daten- und Telekommunikationsdose. Tragen Sie im Symbol einen eigenen Code ein, zum Beispiel für Telefon oder Gegensprechanlage.

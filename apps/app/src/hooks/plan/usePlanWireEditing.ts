@@ -51,11 +51,13 @@ export function usePlanWireEditing({ activeFloorId, currentProject }: UsePlanWir
     [activeFloorId],
   )
 
-  const removePlanWireWaypoint = useCallback((route: PlanWireRoute, waypointIndex: number) => {
+  /** A waypoint index removes that waypoint; null deletes the whole drawn wire. */
+  const removePlanWireWaypoint = useCallback((route: PlanWireRoute, waypointIndex: number | null) => {
     if (!activeFloorId) return
-    runProjectCommand('plan.editWireRoute', {
-      operation: 'removeWaypoint', floorId: activeFloorId, routeId: route.id, index: waypointIndex,
-    }, { source: 'plan-wire-editing' })
+    runProjectCommand('plan.editWireRoute', waypointIndex === null
+      ? { operation: 'removeRoute', floorId: activeFloorId, routeId: route.id }
+      : { operation: 'removeWaypoint', floorId: activeFloorId, routeId: route.id, index: waypointIndex },
+    { source: 'plan-wire-editing' })
   }, [activeFloorId])
 
   const drawPlanWire = useCallback(

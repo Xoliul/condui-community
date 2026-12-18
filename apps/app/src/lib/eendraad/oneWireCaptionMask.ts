@@ -6,7 +6,7 @@
 import { isSupplyWireSegmentForLabel } from '@/lib/wireLabelVisibility'
 import type { Installation, WireSegment } from '@/types/schema'
 
-export const ONE_WIRE_CAPTION_KINDS = ['cableSpec', 'fireClass', 'cableLength', 'phase'] as const
+export const ONE_WIRE_CAPTION_KINDS = ['cableSpec', 'fireClass', 'cableLength', 'phase', 'conductorColours'] as const
 export type OneWireCaptionKind = (typeof ONE_WIRE_CAPTION_KINDS)[number]
 
 /** Circuit wires only: supply and earthing wires keep their own settings (sub-panel feeders are circuits). */
@@ -34,6 +34,7 @@ export function applyOneWireCaptionMask(
     if (hidden.includes('cableSpec')) segment.hideWireLabel = true
     if (hidden.includes('fireClass')) segment.showFireClassLabel = false
     if (hidden.includes('cableLength')) segment.showWireLengthLabel = false
+    if (hidden.includes('conductorColours')) delete segment.conductorColours
   }
   return segments
 }

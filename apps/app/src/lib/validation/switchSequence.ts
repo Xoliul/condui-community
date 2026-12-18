@@ -14,9 +14,18 @@ export type SwitchSequenceIssueCode =
   | 'crossWithoutTrailingTwoWay'
   | 'twoWayChaining'
 
-export function getSwitchSequenceRole(symbol: SymbolKey | undefined): SwitchSequenceRole | null {
+export function getSwitchSequenceRole(
+  symbol: SymbolKey | undefined,
+  switchProps?: Endpoint['switchProps'],
+): SwitchSequenceRole | null {
   if (symbol === 'switch_cross') return 'cross'
-  if (symbol === 'switch_1p_twoway' || symbol === 'switch_2p_twoway') return 'twoway'
+  if (
+    symbol === 'switch_1p_twoway' ||
+    symbol === 'switch_2p_twoway' ||
+    (symbol === 'switch_1p_pull' && switchProps?.pullTwoWay)
+  ) {
+    return 'twoway'
+  }
   return null
 }
 
@@ -73,7 +82,7 @@ export function collectBranchSwitchSequenceIssues(circuit: Circuit): BranchSwitc
   branchGroups.forEach((branchEndpoints, index) => {
     const sequence = branchEndpoints
       .map((ep) => {
-        const role = getSwitchSequenceRole(ep.symbol)
+        const role = getSwitchSequenceRole(ep.symbol, ep.switchProps)
         return role ? { endpointId: ep.id, role } : null
       })
       .filter((entry): entry is { endpointId: string; role: SwitchSequenceRole } => entry != null)
@@ -102,11 +111,14 @@ export function collectBranchSwitchSequenceIssues(circuit: Circuit): BranchSwitc
     for (const ep of group) covered.add(ep.id)
   }
   const orphanSwitches = (circuit.endpoints ?? []).filter(
-    (ep) => ep.type === 'switch' && !covered.has(ep.id) && getSwitchSequenceRole(ep.symbol),
+    (ep) =>
+      ep.type === 'switch' &&
+      !covered.has(ep.id) &&
+      getSwitchSequenceRole(ep.symbol, ep.switchProps),
   )
   if (orphanSwitches.length > 0) {
     const roles = orphanSwitches
-      .map((ep) => getSwitchSequenceRole(ep.symbol)!)
+      .map((ep) => getSwitchSequenceRole(ep.symbol, ep.switchProps)!)
     const code = validateSwitchSequenceRoles(roles)
     if (code) {
       issues.push({

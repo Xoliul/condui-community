@@ -14,6 +14,7 @@ import {
   getFloorPlanImportAssetIds,
   getFloorsShowingPlanAssets,
 } from '@/lib/projectV2/floorPlanAssets'
+import { isProjectAssetRef } from '@/lib/projectStorage/projectAssetBlobs'
 
 /** The single registry for project document categories and their display order. */
 export const PROJECT_DOCUMENT_CATEGORY_REGISTRY = {
@@ -150,6 +151,8 @@ export interface ProjectDocument {
   /** Shown as a reference on the one-wire canvas (scanned one-wire pages). */
   oneWire?: OneWireReferenceV2
   roomScan?: RoomScanDocumentMetadataV2
+  /** The project refers to a stored file that could not be found: nothing to show or export. */
+  missing?: true
 }
 
 export interface ProjectDocumentGroup {
@@ -341,6 +344,19 @@ function isProjectDocumentCategory(value: unknown): value is ProjectDocumentCate
   return (PROJECT_DOCUMENT_CATEGORIES as readonly unknown[]).includes(value)
 }
 
+/** Only a ref to stored content is left: the file behind it was not found. */
+function isMissingAssetFile(asset: AssetModelV2): boolean {
+  return (
+    !assetDocumentUrl(asset) &&
+    (isProjectAssetRef(asset.dataUrl) || isProjectAssetRef(asset.svgContent))
+  )
+}
+
+/** A missing file stays listed, so it can be replaced or removed, but never goes into exports. */
+function missingDocument(document: ProjectDocument): ProjectDocument {
+  return { ...document, url: '', includeInExport: false, missing: true }
+}
+
 function applyDocumentMetadata(
   document: ProjectDocument,
   metadata: ProjectDocumentMetadataV2 | undefined
@@ -391,10 +407,11 @@ function uploadedDocumentFromAsset(
   asset: AssetModelV2,
   fallbackAddedAt: string
 ): ProjectDocument | null {
-  if (!asset.dataUrl?.startsWith('data:')) return null
-  const mimeType = asset.mimeType ?? mimeTypeFromDataUrl(asset.dataUrl)
+  const missing = isMissingAssetFile(asset)
+  if (!missing && !asset.dataUrl?.startsWith('data:')) return null
+  const mimeType = asset.mimeType ?? mimeTypeFromDataUrl(asset.dataUrl ?? '')
   const name = asset.document?.name || asset.sourceName || ''
-  const kind = getProjectDocumentKind(mimeType, name)
+  const kind = getProjectDocumentKind(mimeType, name) ?? (missing ? 'image' : null)
   if (!kind) return null
   const document = applyDocumentMetadata(
     {
@@ -403,7 +420,7 @@ function uploadedDocumentFromAsset(
       category: guessProjectDocumentCategory(name),
       kind,
       mimeType,
-      url: asset.dataUrl,
+      url: asset.dataUrl ?? '',
       origin: 'upload',
       visibleToViewers: false,
       includeInExport: false,
@@ -413,7 +430,8 @@ function uploadedDocumentFromAsset(
     },
     asset.document
   )
-  return { ...document, visibleToViewers: document.links.length > 0 }
+  const listed = { ...document, visibleToViewers: document.links.length > 0 }
+  return missing ? missingDocument(listed) : listed
 }
 
 /**
@@ -475,12 +493,17 @@ export function getProjectDocuments(
     }
     const preference = FLOOR_PLAN_ASSET_PREFERENCE[asset.kind]
     if (preference === undefined) continue
-    if (!assetDocumentUrl(asset)) continue
+    const missing = isMissingAssetFile(asset)
+    if (!missing && !assetDocumentUrl(asset)) continue
     const key = floorPlanImportKey(asset)
     const current = floorPlanByImport.get(key)
-    if (!current || preference < (FLOOR_PLAN_ASSET_PREFERENCE[current.kind] ?? Infinity)) {
-      floorPlanByImport.set(key, asset)
-    }
+    // A variant that still has its file wins: the plan is missing only when none has.
+    const better =
+      !current ||
+      (missing === isMissingAssetFile(current)
+        ? preference < (FLOOR_PLAN_ASSET_PREFERENCE[current.kind] ?? Infinity)
+        : !missing)
+    if (better) floorPlanByImport.set(key, asset)
   }
 
   const pushAssetDocument = (
@@ -488,9 +511,10 @@ export function getProjectDocuments(
     category: ProjectDocumentCategory,
     sourceKind: NonNullable<ProjectDocument['sourceKind']>
   ) => {
-    const source = assetDocumentUrl(asset)
+    const missing = isMissingAssetFile(asset)
+    const source = missing ? { url: '', mimeType: asset.mimeType ?? '' } : assetDocumentUrl(asset)
     if (!source) return
-    const kind = getProjectDocumentKind(source.mimeType)
+    const kind = getProjectDocumentKind(source.mimeType) ?? (missing ? 'image' : null)
     if (!kind) return
     const pageSuffix =
       asset.pageCount && asset.pageCount > 1 && asset.pageIndex !== undefined
@@ -512,7 +536,8 @@ export function getProjectDocuments(
     }
     const metadata = derivedMetadataBySourceId.get(asset.id)
     // The name of a derived document follows its source file.
-    documents.push(applyDocumentMetadata(document, metadata && { ...metadata, name: undefined }))
+    const listed = applyDocumentMetadata(document, metadata && { ...metadata, name: undefined })
+    documents.push(missing ? missingDocument(listed) : listed)
   }
 
   for (const asset of floorPlanByImport.values()) pushAssetDocument(asset, 'sourcePlan', 'floorPlan')
@@ -729,8 +754,9 @@ export function getDocumentsLinkedTo(
  */
 export function canExportProjectDocument(
   document: Pick<ProjectDocument, 'sourceKind'> &
-    Partial<Pick<ProjectDocument, 'kind' | 'origin'>>
+    Partial<Pick<ProjectDocument, 'kind' | 'origin' | 'missing'>>
 ): boolean {
+  if (document.missing) return false
   if (document.kind === 'sourceFile') return false
   if (document.kind === 'roomScanModel' || document.kind === 'roomScanPlacements') return false
   if (document.kind === 'shortCircuitCalculation') return false
@@ -768,9 +794,10 @@ export function getCategoryAfterLinking(
 
 /** User documents can be removed; so can a floor plan, which also takes it off the situation plan. */
 export function canRemoveProjectDocument(
-  document: Pick<ProjectDocument, 'origin' | 'sourceKind'>
+  document: Pick<ProjectDocument, 'origin' | 'sourceKind' | 'missing'>
 ): boolean {
   return (
+    document.missing === true ||
     document.origin === 'upload' ||
     document.origin === 'generated' ||
     document.sourceKind === 'floorPlan'

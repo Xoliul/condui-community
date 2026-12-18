@@ -22,6 +22,8 @@ const PLACING_COMMAND_IDS: ReadonlySet<string> = new Set([
   'electrical.addPanelAtDomoticaOutput',
   'electrical.addBreakerAtDomoticaOutput',
   'electrical.addFuseAtDomoticaOutput',
+  'electrical.addRcdAtDomoticaOutput',
+  'electrical.addRcboAtDomoticaOutput',
   'electrical.addDomoticaHorizontal',
 ])
 
@@ -36,6 +38,8 @@ const bindings = [
   ['electrical.addPanelAtDomoticaOutput', 'addPanelAtDomoticaOutput'],
   ['electrical.addBreakerAtDomoticaOutput', 'addBreakerAtDomoticaOutput'],
   ['electrical.addFuseAtDomoticaOutput', 'addFuseAtDomoticaOutput'],
+  ['electrical.addRcdAtDomoticaOutput', 'addRcdAtDomoticaOutput'],
+  ['electrical.addRcboAtDomoticaOutput', 'addRcboAtDomoticaOutput'],
   ['electrical.addDomoticaHorizontal', 'addDomoticaHorizontal'],
   ['eendraad.displayCaptions', 'oneWireCaptionDisplay'],
   ['electrical.assignEndpoints', 'moveToCircuit'],

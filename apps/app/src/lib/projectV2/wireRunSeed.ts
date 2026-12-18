@@ -1,6 +1,6 @@
 import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { circuitWireNodeKind } from '@/lib/wires/circuitWireIdentity'
-import { controlCableConductors, isControlCable } from '@/lib/wires/controlCableCores'
+import { controlCableConductors, hasOpenCores } from '@/lib/wires/controlCableCores'
 import { getBranchStem } from '@/lib/wires/riserStems'
 import { withConductorIds } from '@/lib/wires/conductorIdentity'
 import type { CableSpec, Circuit, Panel } from '@/types/schema'
@@ -181,6 +181,7 @@ function seedCircuitWireRuns(circuit: Circuit, panelId: string, add: AddSection)
         hideWireLabel: override.hideWireLabel ?? circuit.hideWireLabel,
         showFireClassLabel: override.showFireClassLabel ?? circuit.showFireClassLabel,
         showWireLengthLabel: override.showWireLengthLabel ?? circuit.showWireLengthLabel,
+        showConductorColours: override.showConductorColours ?? circuit.showConductorColours,
       }),
       lengthM: override.wireLengthM ?? circuit.wireLengthM,
     })
@@ -205,6 +206,7 @@ function seedFeedWireRuns(project: ProjectWithOptionalV2Electrical, add: AddSect
           hideWireLabel: props.hideWireLabel,
           showFireClassLabel: props.showFireClassLabel,
           showWireLengthLabel: props.showWireLengthLabel,
+          showConductorColours: props.showConductorColours,
         }),
         lengthM: props.wireLengthM,
       })
@@ -232,6 +234,7 @@ function seedSupplyWireRuns(project: ProjectWithOptionalV2Electrical, add: AddSe
           hideWireLabel: props.hideWireLabel,
           showFireClassLabel: props.showFireClassLabel,
           showWireLengthLabel: props.showWireLengthLabel,
+          showConductorColours: props.showConductorColours,
         }),
         lengthM: props.wireLengthM,
       })
@@ -277,7 +280,7 @@ function anchorForSectionOverride(
  * `conductorsOverridden` unset so phase reconciliation can refine it.
  */
 export function deriveSeedConductors(cable: CableSpec): WireConductor[] {
-  if (isControlCable(cable.kind)) return controlCableConductors(cable)
+  if (hasOpenCores(cable)) return controlCableConductors(cable)
   const total = Math.max(0, Math.floor(cable.conductors || 0))
   const pe = cable.hasPE ? 1 : 0
   const active = Math.max(0, total - pe)

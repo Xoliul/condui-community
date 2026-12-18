@@ -23,6 +23,23 @@ const rules: RuleDef[] = definitions.map(([id, check, scope, standard, section])
   tags: ['germany', 'basic'],
 }))
 
+/** Selectivity between overcurrent devices (IEC 60898-1, IEC 60947-2); an indication, not a verification. */
+rules.push({
+  id: 'de.vde0100.basic.overcurrent-selectivity',
+  title: 'Overcurrent selectivity',
+  severity: 'info',
+  appliesTo: ['board'],
+  checks: [{
+    name: 'overcurrentSelectivity',
+    params: { ruleId: 'de.vde0100.basic.overcurrent-selectivity', jurisdiction: 'DE', rulesetVersion: '1' },
+  }],
+  message: 'validation.rules.de.vde0100.basic.overcurrent-selectivity.message',
+  details: 'validation.rules.de.vde0100.basic.overcurrent-selectivity.details',
+  remediation: 'validation.rules.de.vde0100.basic.overcurrent-selectivity.remediation',
+  citations: [],
+  tags: ['germany', 'protection', 'overcurrent', 'selectivity'],
+})
+
 /** A few basic checks for German installations. This is not a DIN VDE verification. */
 export const deVdeBasic: RulePack = {
   id: 'de.vde0100.basic',

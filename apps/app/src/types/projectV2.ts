@@ -32,6 +32,12 @@ export const PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION = '2.7.0' as const
 /** Contacts in parallel (a leg branch with `parallelTo`): a 2.7.0 reader would draw the leg as a stray root row. */
 export const PROJECT_V2_PARALLEL_SCHEMA_VERSION = '2.8.0' as const
 
+/** A protection fed from a domotica module output (`feedFrom`): a 2.8.0 reader would draw it on the main bus. */
+export const PROJECT_V2_FED_PROTECTION_SCHEMA_VERSION = '2.9.0' as const
+
+/** Plan-only telecom outlets (`telecom.outlet` elements): a 2.9.0 reader would not know them and would drop them on save. */
+export const PROJECT_V2_TELECOM_OUTLET_SCHEMA_VERSION = '2.10.0' as const
+
 export type ProjectV2SchemaVersion =
   | typeof PROJECT_V2_SCHEMA_VERSION
   | typeof PROJECT_V2_FORK_SCHEMA_VERSION
@@ -39,6 +45,8 @@ export type ProjectV2SchemaVersion =
   | typeof PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION
   | typeof PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION
   | typeof PROJECT_V2_PARALLEL_SCHEMA_VERSION
+  | typeof PROJECT_V2_FED_PROTECTION_SCHEMA_VERSION
+  | typeof PROJECT_V2_TELECOM_OUTLET_SCHEMA_VERSION
 
 export const PROJECT_SCOPE_IDS = {
   sharedBuilding: 'shared-building',
@@ -94,6 +102,8 @@ export interface ProjectV2Meta {
   lastViewportLayout?: ViewportLayout
   planFloorOverlayVisibleByBaseFloorId?: Record<string, string[]>
   protectionCreationTemplates?: ProjectMetadata['protectionCreationTemplates']
+  /** Optional names of domotics group addresses and functions. */
+  controlGroupNames?: ProjectMetadata['controlGroupNames']
   customer?: ProjectMetadata['customer']
   inspectionAgency?: ProjectMetadata['inspectionAgency']
   showInspectionAgencyInInfoBlock?: ProjectMetadata['showInspectionAgencyInInfoBlock']
@@ -591,6 +601,12 @@ export interface WireConductor {
   sectionMm2?: number
   /** Derived from function and cable kind when absent; an explicit value overrides. */
   colour?: string
+  /**
+   * Authored core colour, IEC 60757 (`BN`, `GNYE`, `WHGN` = white with a green ring). Absent means
+   * derived from the cable (`lib/wires/conductorColours`); a code equal to the derived one is never stored.
+   * Dropped when the cable kind or its core scheme changes. Never set on a PE core.
+   */
+  colourCode?: string
   /** Printed core number or marking on control cables. */
   marking?: string
   /** What this core serves when it serves one specific port: the output it switches, the traveller it is. */
@@ -689,6 +705,8 @@ export interface WireRun {
      * stem (the stem and its first branch share one run). Toggled apart from the stem.
      */
     showBranchConductorMarks?: boolean
+    /** Draw the cable's core colours beside its wire (once per cable, where the cable caption sits). */
+    showConductorColours?: boolean
   }
 }
 

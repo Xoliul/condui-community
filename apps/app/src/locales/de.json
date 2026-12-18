@@ -160,7 +160,12 @@
     "noExisting": "Keine vorhandenen Bezeichner"
   },
   "domoticaRowLabel": {
-    "toggleVisibility": "Etikett im Schema ein- oder ausblenden"
+    "toggleVisibility": "Etikett im Schema ein- oder ausblenden",
+    "outputNames": "Ausgangsnamen",
+    "outputName": "Name von Ausgang {{number}}",
+    "emptyOutput": "Platzieren Sie ein Gerät an diesem Ausgang, um ihn zu benennen",
+    "editOnDiagram": "Name des Ausgangs",
+    "renameHint": "Doppelklick zum Umbenennen"
   },
   "terminalStrip": {
     "pin": "Klemmennummer",
@@ -352,6 +357,8 @@
     "addPanelAtDomoticaOutput": "Verteiler am Ausgang hinzufügen",
     "addBreakerAtDomoticaOutput": "Leitungsschutzschalter am Ausgang hinzufügen",
     "addFuseAtDomoticaOutput": "Sicherung am Ausgang hinzufügen",
+    "addRcdAtDomoticaOutput": "Fehlerstromschutzschalter am Ausgang hinzufügen",
+    "addRcboAtDomoticaOutput": "FI/LS-Schalter am Ausgang hinzufügen",
     "addSupplyTransformer": "Speisetransformator hinzufügen",
     "placeholder": "Befehle suchen",
     "empty": "Keine Befehle gefunden",
@@ -1023,8 +1030,8 @@
     "headerInstallation": "Installationsadresse",
     "headerInstaller": "Installateur",
     "viewTitle": {
-      "oneWire": "Eindrahtdiagramm",
-      "panel": "Verteilertafel",
+      "oneWire": "Einpoliger Stromlaufplan",
+      "panel": "Verteiler",
       "sitplan": "Lageplan"
     }
   },
@@ -1076,8 +1083,8 @@
     "location": "Standort",
     "panelType": "Verteilertyp",
     "secondaryPanelRole": "Unterverteiler",
-    "parentSupply": "Eltern-/Netzteil",
-    "supply": "Netzteil",
+    "parentSupply": "Übergeordnete Einspeisung",
+    "supply": "Einspeisung",
     "distribution": "Verteiler",
     "mainPanel": "Kopfteil",
     "secondaryPanel": "Verteiler {{number}}",
@@ -1098,7 +1105,7 @@
       "IT": "IT"
     },
     "diagramTitleNumbered": "{{code}} – {{name}}",
-    "diagramFedFrom": "Netzteil von {{source}}",
+    "diagramFedFrom": "Einspeisung von {{source}}",
     "diagramNetMain": "Netz: {{net}} – {{frequency}} Hz",
     "diagramNetSecondary": "Netz: {{net}} – {{frequency}} Hz – {{earthing}}",
     "diagramNetWithEarthing": "Netz: {{net}} – {{earthing}}",
@@ -1115,11 +1122,12 @@
     "deleteLastMainTitle": "Letzte Hauptverteiler kann nicht entfernt werden",
     "deleteLastMainMessage": "Mindestens eine Hauptverteiler muss übrig bleiben. Hauptverteiler „{{panelNames}}“ kann nicht entfernt werden.",
     "deleteMainConfirmMessage": "Hauptverteiler(n) entfernen {{panelNames}}?\nDie ausgewählten Karten, ihre Stromkreise, Schutzgeräte, Unterkarten und zugehörigen Rahmen werden gelöscht. Sie können dies rückgängig machen.",
-    "deleteConfirmMessage": "Die folgenden Karten enthalten Stromkreise, Sicherheitsgeräte oder Unterkarten: {{panelNames}}\n\nDurch das Löschen werden auch alle Inhalte gelöscht. Sie können dies rückgängig machen.\n\nSind Sie sicher, dass Sie fortfahren möchten?",
+    "deleteConfirmMessage": "Die folgenden Karten enthalten Stromkreise, Schutzgeräte oder Unterkarten: {{panelNames}}\n\nDurch das Löschen werden auch alle Inhalte gelöscht. Sie können dies rückgängig machen.\n\nSind Sie sicher, dass Sie fortfahren möchten?",
     "deleteEmptyPanelMessage": "Sind Sie sicher, dass Sie die Verteiler(n) {{panelNames}} löschen möchten?\n\nDadurch werden auch alle zugehörigen Frames und verschachtelten Verteiler entfernt. Sie können dies rückgängig machen."
   },
   "protections": {
-    "title": "Sicherheitsgeräte",
+    "nameOnDiagram": "Name der Schutzeinrichtung",
+    "title": "Schutzgeräte",
     "add": "Sicherheitsgerät hinzufügen",
     "type": "Typ",
     "rating": "Nennstrom",
@@ -1152,10 +1160,10 @@
     "residualTypeHelp_B": "Auch glatter Gleichstrom. Nicht jede Ladestation oder jeder PV-Wechselrichter benötigt Typ B; prüfen Sie die Herstellervorgaben und den integrierten DC-Fehlerstromschutz.",
     "description": "Beschreibung",
     "labelText": "Etikettentext",
-    "type_MCB": "Automatik",
+    "type_MCB": "LS-Schalter",
     "type_RCD": "Fehlerstromschutzschalter",
     "type_RCBO": "FI/LS-Schalter",
-    "MCB": "Automatik",
+    "MCB": "LS-Schalter",
     "RCD": "Fehlerstromschutzschalter",
     "RCBO": "FI/LS-Schalter",
     "deleteLinkedPanelTitle": "Sicherheit entfernen?",
@@ -1169,7 +1177,7 @@
   },
   "circuits": {
     "title": "Stromkreise",
-    "legendTitle": "Flow-Track-Legende",
+    "legendTitle": "Stromkreislegende",
     "add": "Stromkreis hinzufügen",
     "code": "Code",
     "kind": "Typ",
@@ -1265,6 +1273,9 @@
     "switchPoles2": "2 Pole",
     "switchPoles3": "3 Pole",
     "twoWayPoles": "Pole (Schalter)",
+    "pullSwitchFunction": "Schaltfunktion",
+    "pullSwitchSinglePole": "Einpolig",
+    "pullSwitchTwoWay": "Wechselschaltung",
     "verklikkerlamp": "Warnleuchte",
     "protectedPushbutton": "Geschützt",
     "lightPointOptions": "Optionen Lichtpunkt",
@@ -1375,6 +1386,8 @@
       "field": "Vor Ort"
     },
     "controlLink": {
+      "onLine": "Auf {{name}} von {{module}}",
+      "sameAsModule": "Wie das Modul",
       "busDevices": "Busgeräte",
       "connection": "Verbindung",
       "standard": "Standard",
@@ -1418,6 +1431,10 @@
       "unlink": "Verknüpfung lösen"
     },
     "domotica": {
+      "map": "Ein- und Ausgänge",
+      "lineIn": "EIN",
+      "lineOut": "AUS",
+      "emptyLine": "Auf dieser Leitung ist noch nichts gezeichnet.",
       "switchControlEnabled": "Steuerausgang aktivieren",
       "switchType": "Typ Lenkerschalter",
       "switchType_1p": "1P-Schalter",
@@ -1571,7 +1588,7 @@
     "links": "Beziehungen",
     "diagnostics": "Diagnosen",
     "viewOptions": "Anzeigeoptionen",
-    "supply": "Netzteil",
+    "supply": "Einspeisung",
     "panelGraph": "Verteiler-Routen",
     "circuitGraph": "Stromkreise",
     "panelOrphans": "Nicht verknüpfte Verteiler-Daten",
@@ -1627,8 +1644,8 @@
     "moveToMainPanel": "Zur Hauptverteiler wechseln",
     "hideFromPanel": "In der Verteiler-Ansicht ausblenden",
     "showHiddenDescription": "Wählen Sie ein oder mehrere Geräte zur Anzeige aus.",
-    "supplyPanel": "Netboard",
-    "virtualEnclosure": "Netzteilkasten",
+    "supplyPanel": "Zählerfeld",
+    "virtualEnclosure": "Einspeisekasten",
     "moduleEnclosure": "Gehäuse",
     "hideSupplyPanel": "Netzbrett verstecken",
     "rewireTool": "Reset-Tool",
@@ -1700,8 +1717,8 @@
     "dragSymbolsHere": "(Symbole hier ziehen)",
     "noFloors": "Keine Böden",
     "supplyFrame": {
-      "title": "Netzteil",
-      "supplyLabel": "Netzteil",
+      "title": "Einspeisung",
+      "supplyLabel": "Einspeisung",
       "mainPanelLabel": "Kopfteil"
     },
     "eendraadDisplay": {
@@ -1712,6 +1729,7 @@
       "cableSpec": "Kabeldaten",
       "fireClass": "Brandklasse",
       "cableLength": "Kabellänge",
+      "conductorColours": "Aderfarben",
       "apply": "Bei allen Stromkreisen anzeigen",
       "applied_one": "{{count}} Stromkreis geändert",
       "applied_few": "{{count}} Stromkreise geändert",
@@ -2066,7 +2084,19 @@
       }
     }
   },
+  "telecomOutlet": {
+    "title": "Daten- und Telekomdose",
+    "generic": "Leer",
+    "utp": "RJ45",
+    "coax": "TV",
+    "custom": "Text",
+    "customText": "Text",
+    "type": "Typ",
+    "count": "Anschlüsse",
+    "label": "Bezeichnung"
+  },
   "sitplanVisibility": {
+    "telecom": "Daten & Telekom",
     "colors": "Planfarben",
     "symbolColor": "Farbe: {{category}}",
     "title": "Sichtbarkeit",
@@ -2216,7 +2246,7 @@
     "solar_panel": "Solarpanel",
     "battery": "Batterie",
     "dc_bus": "DC-Schiene",
-    "mcb": "Automatik",
+    "mcb": "LS-Schalter",
     "rcd": "Fehlerstromschutzschalter",
     "rcbo": "FI/LS-Schalter",
     "fuse": "Sicherung",
@@ -2225,7 +2255,13 @@
     "rotating_switch": "Drehschalter",
     "earthing": "Erdung",
     "earthing_separator": "Erdungstrenner",
+    "data_outlet_utp": "Netzwerkdose (UTP / RJ45)",
+    "data_outlet_coax": "Antennendose (Koax / TV)",
+    "data_outlet_generic": "Daten- und Telekomdose",
     "names": {
+      "data_outlet_utp": "Netzwerkdose (UTP / RJ45)",
+      "data_outlet_coax": "Antennendose (Koax / TV)",
+      "data_outlet_generic": "Daten- und Telekomdose",
       "mains": "Netzanschluss",
       "backup_feed": "Notstromversorgung",
       "earthing": "Erdung",
@@ -2365,6 +2401,7 @@
       "supplyTrunkMisplacedInMainGrid": "Leistungskomponente im falschen Panelbereich",
       "supplyTrunkVisualPlacementMissing": "Leistungskomponente fehlt im Bedienfeldbereich",
       "splitBusWithoutBackupSupply": "Geteilte Schiene ohne Notstromversorgung",
+      "fedProtectionAnchorInvalid": "Gespeiste Schutzeinrichtung ohne Modulausgang",
       "branchMultiplierEndpointsSplit": "Multiplikationssymbole sind auf einen Zweig aufgeteilt",
       "danglingReference": "Dangling-Referenz",
       "invalidGeometry": "Ungültige Geometrie"
@@ -2373,6 +2410,14 @@
     "endpoint": "Endpunkt"
   },
   "validation": {
+    "engineering": {
+      "voltageDrop": {
+        "message": "Geschätzter Spannungsfall über {{limit}} %: {{circuits}}",
+        "details": "Der geschätzte Spannungsfall vom Ursprung bis zum Ende dieser Stromkreise liegt über {{limit}} %. Er nimmt den niedrigsten vorgeschalteten Schutzorgan-Bemessungsstrom als Strom an, bei cos φ {{powerFactor}}.",
+        "remediation": "Verwenden Sie einen größeren Kabelquerschnitt oder einen kürzeren Weg, oder prüfen Sie die Längen in der Kabelliste.",
+        "subject": "Kabelliste"
+      }
+    },
     "incompleteChecks": {
       "message": "Einige Prüfungen konnten nicht abgeschlossen werden",
       "details": "Für einige Prüfungen fehlen Angaben oder diese Installation wird nicht unterstützt.",
@@ -2597,6 +2642,12 @@
           "details": "Das AREI 5.2.1 schreibt für jeden Stromkreistyp einen Mindestquerschnitt vor.",
           "remediation": "Erhöhen Sie den Kabelquerschnitt mindestens auf den für diesen Stromkreistyp vorgeschriebenen Wert."
         },
+        "overcurrent-selectivity": {
+          "shortTitle": "Nicht selektiv",
+          "message": "Nachgeschaltetes Schutzorgan nicht selektiv zum vorgeschalteten",
+          "details": "Ein Fehler soll nur das nächstgelegene Gerät auf der Einspeiseseite auslösen. Prüfen Sie die Nennströme beider Geräte.",
+          "remediation": "Erhöhen Sie den vorgeschalteten Nennstrom oder senken Sie den nachgeschalteten."
+        },
         "cascade-protection": {
           "shortTitle": "Nachgeschalteter Schutz zu hoch bemessen",
           "message": "Nachgeschalteter Schutz höher bemessen als vorgeschalteter Schutz",
@@ -2746,6 +2797,11 @@
         }
       },
       "de.vde0100.basic": {
+        "overcurrent-selectivity": {
+          "message": "Nachgeschaltetes Schutzorgan nicht selektiv zum vorgeschalteten",
+          "details": "Ein Fehler soll nur das nächstgelegene Gerät auf der Einspeiseseite auslösen. Prüfen Sie die Nennströme beider Geräte.",
+          "remediation": "Erhöhen Sie den vorgeschalteten Nennstrom oder senken Sie den nachgeschalteten."
+        },
         "socket-rcd": {
           "message": "Steckdosenstromkreise ohne 30-mA-Schutz",
           "details": "Steckdosenstromkreise bis 32 A benötigen eine Fehlerstrom-Schutzeinrichtung mit höchstens 30 mA (DIN VDE 0100-410, 411.3.3).",
@@ -2804,6 +2860,7 @@
       "supplyTrunkMisplacedInMainGrid": "Einspeisekomponente „{{label}}“ befindet sich im Hauptfeld (Reihe {{row}}, Spalte {{col}}), gehört aber in den Einspeisebereich. Die Verteilerdarstellung und die Einspeisung im Stromlaufplan stimmen nicht überein.",
       "supplyTrunkVisualPlacementMissing": "Die Einspeisekomponente „{{label}}“ ist in der Einspeisetopologie vorhanden, hat aber keine sichtbare Platzierung im Verteiler.",
       "splitBusWithoutBackupSupply": "Verteiler „{{panelName}}“ hat {{busSectionCount}} Sammelschienenabschnitte, aber keine angeschlossene Notstromversorgung. Führen Sie die Abschnitte wieder zu einer gemeinsamen Netzversorgung zusammen.",
+      "fedProtectionAnchorInvalid": "Die Schutzeinrichtung „{{label}}“ wird von einem Domotik-Modulausgang gespeist, der nicht mehr existiert oder nicht mehr horizontal gezeichnet ist.",
       "supplyAssemblyHandoffTargetMissing": "Die Einspeiseverbindung verweist auf den fehlenden Stromkreis {{missingCircuitId}}.",
       "branchMultiplierEndpointsSplit": "Stromkreis {{circuitCode}}: Abzweig „{{branchLabel}}“ hat {{absorbCount}} zusätzliche Multiplikationssymbole als separate Endpunkte; sie sollten einen Endpunkt mit mehreren Platzierungen bilden. Verwenden Sie die Reparaturfunktion in der Prüfung verwaister Elemente."
     },
@@ -2997,6 +3054,10 @@
         "supplyDetails": "Der Schutzleiter ist an der Hauptsammelschiene angeschlossen. Der Abschnitt {{roleLabel}} liegt installationsseitig und muss PE im Kabel (…G) enthalten, nicht {{conductorLabel}}.",
         "circuitMessage": "Stromkreis {{circuitCode}}: Die abgehende AC-Leitung verwendet {{conductorLabel}} ohne Schutzleiterpfad.",
         "circuitDetails": "Haushalts-AC-Stromkreise hinter dem Haupt-RCD benötigen einen durchgängigen PE-Pfad. Die abgehende Leitung kann PE im Kabel (…G) enthalten oder einen korrekt installierten separaten Schutzleiter verwenden. Interne Verbindungen zwischen Schutzgeräten führen nur aktive Leiter; DC-Leitungen werden nicht geprüft."
+      },
+      "overcurrentSelectivity": {
+        "message": "{{downstream}} ist nicht selektiv zum vorgeschalteten {{upstream}}",
+        "overload": "Der Nennstrom des vorgeschalteten Geräts ist nur das {{ratio}}-Fache des nachgeschalteten, daher kann eine Überlast beide auslösen."
       },
       "cascadeProtectionRatings": {
         "message": "Der nachgeschaltete Schutz ist höher bemessen als der vorgeschaltete Schutz",
@@ -3256,7 +3317,8 @@
       "total": "Gesamt",
       "editablePremiumTooltip": "Schalten Sie dieses Projekt frei oder aktualisieren Sie auf Premium, um bearbeitbare Projektdaten einzubetten.",
       "installDates": "Installationsdaten aufzeichnen",
-      "eendraadPaperSize": "Einzelfaden-Papierformat",
+      "paperSize": "Papierformat",
+      "eendraadFitOnePage": "Einlinienschaltplan auf einer Seite",
       "includeSignature": "Signatur einschließen",
       "exportButton": "Export",
       "cancelButton": "Abbrechen"
@@ -3266,6 +3328,18 @@
       "processing": "Verarbeitung: {{pageId}}",
       "complete": "{{percent}}% abgeschlossen",
       "cancel": "Abbrechen"
+    },
+    "zipIncomplete": {
+      "title": "ZIP ist unvollständig",
+      "message": "Konnte nicht geladen werden: {{files}}.",
+      "logo": "Logo",
+      "signature": "Unterschrift",
+      "importFile": "Importdatei"
+    },
+    "planImageMissing": {
+      "title": "Grundriss fehlt",
+      "message": "Kein Grundriss für: {{floors}}.",
+      "show": "In Dokumente anzeigen"
     },
     "error": {
       "title": "Export fehlgeschlagen",
@@ -3300,7 +3374,7 @@
     "overflowWarningMessage": "{{count}} Ausgewählte Module befinden sich in der Überlaufzone und werden weggelassen. Überprüfen Sie vor dem Exportieren das Verteilerlayout.",
     "sourcesTitle": "Panels einschließen",
     "noSources": "Keine Panels verfügbar",
-    "virtualSource": "Netzteilkasten",
+    "virtualSource": "Einspeisekasten",
     "paperSettings": "Papier",
     "exportFormat": "Exportformat",
     "brotherLbx": "Brother LBX",
@@ -3479,7 +3553,7 @@
   },
   "tally": {
     "title": "Materialliste",
-    "categoryProtection": "Sicherheitsgeräte",
+    "categoryProtection": "Schutzgeräte",
     "categoryEnergyMeters": "Energiezähler",
     "categorySockets": "Steckdosen",
     "categorySwitches": "Schalter",
@@ -3498,7 +3572,7 @@
     "typesCount": "Typen",
     "exportCsv": "Export nach CSV",
     "supplyWarningTitle": "Am Stromkabel – kann vorinstalliert oder nicht modifizierbar sein",
-    "supplyPathSegment": "Netzteil",
+    "supplyPathSegment": "Einspeisung",
     "groundPathSegment": "Erdung",
     "panelGrid": "Reihen × Module",
     "panelNoGrid": "Verteiler (kein Raster)",
@@ -3517,6 +3591,62 @@
     "csvPanel": "Verteiler",
     "csvPath": "Pfad",
     "csvDetails": "Details"
+  },
+  "conductorColours": {
+    "short": {
+      "BK": "sw",
+      "BN": "br",
+      "GY": "gr",
+      "BU": "bl",
+      "GN": "gn",
+      "YE": "ge",
+      "WH": "ws",
+      "PK": "rs",
+      "RD": "rt",
+      "VT": "vi",
+      "OG": "or",
+      "LGN": "hgn",
+      "TQ": "tk"
+    },
+    "name": {
+      "BK": "Schwarz",
+      "BN": "Braun",
+      "GY": "Grau",
+      "BU": "Blau",
+      "GN": "Grün",
+      "YE": "Gelb",
+      "WH": "Weiß",
+      "PK": "Rosa",
+      "RD": "Rot",
+      "VT": "Violett",
+      "OG": "Orange",
+      "LGN": "Hellgrün",
+      "TQ": "Türkis",
+      "GNYE": "Grün-Gelb",
+      "NC": "Keine Farbe"
+    },
+    "scheme": {
+      "hd308-blue": "Ältere Variante (mit Blau)",
+      "din47100": "DIN 47100",
+      "svv": "SVV",
+      "knx": "KNX",
+      "loxone-tree": "Loxone Tree",
+      "t568a": "CAT T568A",
+      "t568b": "CAT T568B",
+      "numbered": "Nummeriert"
+    },
+    "listTitle": "Aderfarben",
+    "preset": "Voreinstellung",
+    "presetStandard": "Standard",
+    "core": "Ader {{position}}",
+    "coreLabel": "Bezeichnung von Ader {{position}}",
+    "reset": "Zurücksetzen",
+    "resetCore": "Ader zurücksetzen",
+    "neutralNotBlue": "Der Neutralleiter liegt nicht auf der blauen Ader.",
+    "fix": "Korrigieren",
+    "ring": "Ring",
+    "ringNone": "Keiner",
+    "pickColour": "Farbe von {{core}}"
   },
   "wires": {
     "material": "Material",
@@ -3537,11 +3667,13 @@
     "showPhaseLabel": "Phase auf einem Draht anzeigen",
     "hidePhaseLabel": "Phase auf einem Draht ausblenden",
     "type": "Typ",
-    "conductors": "Anleitungen",
+    "conductors": "Leiter",
     "thickness": "Dicke",
     "fireClass": "Brandklasse",
     "inTube": "Rohr",
     "conductorMarks": "Leitermarkierungen",
+    "coreColours": "Aderfarben",
+    "editCoreColours": "Aderfarben bearbeiten",
     "onWall": "An der Wand",
     "inWall": "In der Wand",
     "inGround": "Land",
@@ -3697,15 +3829,15 @@
   },
   "feedOrganization": {
     "title": "Power-Layout",
-    "single": "Ein Netzteil",
+    "single": "Eine Einspeisung",
     "splitSwitchable": "Net + umschaltbares Backup",
     "splitBackup": "Net + Backup",
     "bus": "Schiene",
-    "gridFeed": "Netzteil",
+    "gridFeed": "Einspeisung",
     "backupFeed": "Notstromversorgung",
     "gridMarker": "Netz",
     "backupMarker": "Sicherung",
-    "switchableBackupMarker": "Backup/Netzwerk",
+    "switchableBackupMarker": "Backup/Netz",
     "changeoverInput1": "Eingang 1",
     "changeoverInputGrid": "Netz",
     "changeoverInputConverter": "Wechselrichter-Zuleitung",
@@ -3729,6 +3861,7 @@
     "paletteColor": "Palettenfarbe anwenden"
   },
   "projectDocuments": {
+    "missingFile": "Datei fehlt",
     "planDisplay": {
       "title": "Plan anzeigen",
       "darkMode": "Stellen Sie den Dunkelmodus ein",
@@ -3881,7 +4014,7 @@
     "warnings": {
       "newSymbolsAwaitPlacement": "Neue Symbole warten darauf, auf dem Lageplan platziert zu werden.",
       "inverterDisconnectedBypassRemains": "Der Netzeingang des Wechselrichters ist nicht angeschlossen. Der manuelle Umschalter sorgt für die direkte Netzstromversorgung.",
-      "supplyValuesAsSpecified": "Netzteile und Schutzwerte werden wie angegeben übernommen. Die elektrische Konformität wurde nicht überprüft.",
+      "supplyValuesAsSpecified": "Einspeise- und Schutzwerte werden wie angegeben übernommen. Die elektrische Konformität wurde nicht überprüft.",
       "electricalComplianceNotVerified": "Die elektrische Konformität wurde nicht überprüft."
     },
     "decline": "Ablehnen",
@@ -3895,7 +4028,7 @@
     "alternatives": "Probieren Sie es aus",
     "validation": {
       "unknown_target": "Ein angegebenes Element wurde nicht gefunden. Wählen Sie das gewünschte Element aus und versuchen Sie es erneut.",
-      "unsupported_topology": "Diese Änderung wird für den aktuellen Schaltkreis, die Verteiler oder das Netzteil nicht unterstützt. Nehmen Sie diese Änderung im Editor vor.",
+      "unsupported_topology": "Diese Änderung wird für den aktuellen Schaltkreis, die Verteiler oder die Einspeisung nicht unterstützt. Nehmen Sie diese Änderung im Editor vor.",
       "socket_limit": "Dieser Steckdose unterstützt diese Nummer nicht. Fordern Sie weniger Verbindungspunkte an.",
       "missing_specification": "Elektrische Daten fehlen. Geben Sie den Schaltkreiscode, das Kabel und die erforderlichen Werte an und versuchen Sie es erneut.",
       "duplicate_code": "Dieser Kreiscode wird bereits verwendet. Wählen Sie einen anderen Code."
@@ -3907,14 +4040,14 @@
       "update_endpoint": "Verbindungspunkt ändern",
       "add_circuit": "Schaltung hinzufügen",
       "create": "Schaltplan erstellen",
-      "update_supply_device": "Netzteil wechseln",
+      "update_supply_device": "Einspeisung ändern",
       "disconnect_supply_grid_input": "Trennen Sie den Netzeingang des Wechselrichters",
       "set_circuit_cable": "Kabel wechseln",
       "update_protection": "Sicherheit ändern",
       "rename_circuit": "Kreis umbenennen",
       "move_panel_to_circuit": "Bewegen Sie das Brett zum Kreis",
       "append_endpoints": "Geräte hinzufügen",
-      "add_supply_system": "Netzteil hinzufügen"
+      "add_supply_system": "Einspeisung hinzufügen"
     },
     "errors": {
       "configuration": "Legen Sie zunächst den OpenRouter-Schlüssel und das OpenRouter-Modell auf dem Server fest.",
@@ -3956,7 +4089,7 @@
       "after": "Na",
       "kind": "Kabeltyp",
       "customKind": "Kundenspezifischer Kabeltyp",
-      "conductors": "Anleitungen",
+      "conductors": "Leiter",
       "sectionMm2": "Querschnitt (mm²)",
       "hasPE": "Schutzleiter",
       "fireClass": "Brandklasse",
@@ -3984,11 +4117,11 @@
     }
   },
   "supplyImportReview": {
-    "title": "Netzteil",
+    "title": "Einspeisung",
     "unknown": "Unbekannt",
     "yes": "Ja",
     "no": "Nr",
-    "unspecified": "Das Netzteil ist nicht angegeben; Es werden keine Netzteile importiert.",
+    "unspecified": "Die Einspeisung ist nicht angegeben; es werden keine Einspeisungen importiert.",
     "incomingCable": "Stromkabel",
     "connections": "Verbindungen",
     "allLoads": "Alle importierten Schaltkreise werden über den Hauptausgang an {{panel}} versorgt.",
@@ -4043,7 +4176,7 @@
       "capacity": "Kapazität pro Batterie",
       "neutralTreatment": "Neutralleiter",
       "cableType": "Kabeltyp",
-      "conductors": "Anleitungen",
+      "conductors": "Leiter",
       "section": "Querschnitt",
       "earthConductor": "Erdleiter",
       "fireClass": "Brandklasse"
@@ -4089,7 +4222,25 @@
       "socket": "Steckdose"
     },
     "cableCount_few": "{{count}} Kabel",
-    "cableCount_many": "{{count}} Kabel"
+    "cableCount_many": "{{count}} Kabel",
+    "drop": {
+      "header": "Spannungsfall",
+      "assumptions": "Schätzung bei cos φ {{powerFactor}}, mit dem niedrigsten vorgeschalteten Schutzorgan-Bemessungsstrom als Strom. Warnung über {{limit}} %.",
+      "section": "Dieses Kabel: {{percent}} % bei {{current}} A",
+      "exceeds": "Über {{limit}} %",
+      "incomplete": "Unvollständig, es fehlt: {{items}}",
+      "estimated": "Enthält Schätzungen aus dem Plan",
+      "gap": {
+        "missingLength": "Kabellänge",
+        "missingCable": "Kabel",
+        "missingSupply": "Zuleitung",
+        "missingProtection": "Schutzorgan",
+        "missingRating": "Bemessungsstrom des Schutzorgans"
+      },
+      "csvSection": "Spannungsfall des Kabels (%)",
+      "csvCumulative": "Spannungsfall ab Ursprung (%)",
+      "csvIncomplete": " (unvollständig)"
+    }
   },
   "wireLegend": {
     "lighting": "Beleuchtung",
@@ -4103,6 +4254,23 @@
     "selected": "Ausgewählt"
   },
   "controlAddresses": {
+    "addGroup": "Gruppe hinzufügen",
+    "addGroupIn": "Gruppe in {{address}} hinzufügen",
+    "deleteGroup": "Gruppe {{address}} löschen",
+    "deleteGroupMessage": "Der Name „{{name}}“ wird mit entfernt.",
+    "renameGroup": "Nummer der Gruppe {{address}}",
+    "renameHint": "Doppelklicken, um die Nummer zu ändern",
+    "mergeTitle": "Gruppen zusammenführen?",
+    "mergeMessage": "Auch die Namen werden zusammengeführt:\n{{names}}",
+    "mergeConfirm": "Zusammenführen",
+    "groupDescription": "Beschreibung von {{address}}",
+    "addDescription": "Beschreibung hinzufügen",
+    "connectionCount": "Verbindungen in dieser Gruppe: {{count}}",
+    "removeFromGroup": "Aus Gruppe {{address}} entfernen",
+    "removeFromGroupMessage": "{{connection}} gehört dann nicht mehr zur Gruppe {{address}}. Das Gerät selbst bleibt im Projekt.",
+    "removeConfirm": "Entfernen",
+    "addToGroup": "Zu dieser Gruppe hinzufügen",
+    "removeGroup": "{{group}} entfernen",
     "title": "Hausautomations-Adressen",
     "module": "Modul",
     "channel": "Kanal",
@@ -4123,13 +4291,11 @@
     "emptyGroups": "Noch keine Gruppen zugewiesen.",
     "search": "Adressen suchen",
     "noResults": "Keine Treffer gefunden.",
-    "sortBy": "Sortieren nach",
     "focusSelected": "Auswahl zentrieren",
     "collapsePanel": "Verteiler einklappen",
     "expandPanel": "Verteiler ausklappen",
     "collapsePushbutton": "Taster einklappen",
     "expandPushbutton": "Taster ausklappen",
-    "view": "Ansicht",
     "viewModules": "Module",
     "filters": "Filter",
     "allSystems": "Alle Systeme",
@@ -4284,7 +4450,7 @@
     "etimNotice": "ETIM 10.0. Bei nicht klassifizierten Artikeln bleiben die ETIM-Felder leer.",
     "cableMargin": "Kabelreserve (%)",
     "invalidCableMargin": "Geben Sie einen gültigen Prozentsatz ab 0 ein.",
-    "skipSupplyPanel": "Material im Netboard überspringen",
+    "skipSupplyPanel": "Material im Zählerfeld überspringen",
     "title": "Materialliste exportieren",
     "menu": "Aufmaß / Materialliste",
     "export": "Exportieren",
@@ -4330,6 +4496,23 @@
     "agentActive": "Ein KI-Agent bearbeitet gerade"
   },
   "shortCircuit": {
+    "selectivity": {
+      "title": "Selektivität",
+      "upstream": "Vorgeschaltet",
+      "overloadRatio": "Verhältnis Überlast",
+      "shortCircuit": "Kurzschluss",
+      "upTo": "Bis {{ka}}",
+      "status": {
+        "total": "Voll",
+        "partial": "Teilweise",
+        "not-selective": "Keine",
+        "unverified": "Nicht geprüft"
+      },
+      "overload": {
+        "marginal": "{{ratio}} (knapp)",
+        "not-selective": "{{ratio}} (nicht selektiv)"
+      }
+    },
     "defaultName": "Kurzschlussberechnung",
     "origin": "Ursprung",
     "supplyCable": "Zuleitung",
@@ -4497,6 +4680,7 @@
     "expired": "Dieser Link ist abgelaufen",
     "goToPartner": "Zu {{partner}}",
     "partnerWebsite": "Website von {{partner}} besuchen",
+    "viewProduct": "Produkt bei {{partner}} ansehen",
     "createFailed": "Das Projekt konnte nicht erstellt werden.",
     "previewTitle": "Vorschau des Schaltschranks",
     "previewLoading": "Vorschau wird geladen",
@@ -4565,6 +4749,8 @@
     "arei": {
       "symbols": "Alle Symbole erklärt",
       "protection": "Schutzeinrichtungen",
+      "shortCircuit": "Kurzschluss und Leitungslänge",
+      "selectivity": "Selektivität",
       "wiring": "Kabel und Verdrahtung",
       "supply": "Solar, Batterien und Ladestationen",
       "issues": "Häufige Vorschriften erklärt"
@@ -4626,6 +4812,8 @@
     "redo": "Wiederholen"
   },
   "notes": {
+    "editOnDiagram": "Notiz",
+    "editHint": "Zum Bearbeiten doppelklicken",
     "formatting": "Textformatierung",
     "formattingHint": "Text markieren und Formatierungsschaltflächen verwenden",
     "notFound": "Notiz nicht gefunden"

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 48 48" width="48" height="48">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: none;
+        stroke: #000;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 2px;
+      }
+      .cls-2 {
+        fill: #000;
+        font-family: Figtree, Arial, Helvetica, sans-serif;
+        font-weight: 600;
+        font-size: 12px;
+      }
+    </style>
+  </defs>
+  <path class="cls-1" d="M8,12.7v16h32v-16"/>
+  <line class="cls-1" x1="24" y1="28.7" x2="24" y2="47.7"/>
+  <text class="cls-2" x="24" y="20.7" text-anchor="middle" dominant-baseline="central">TV</text>
+</svg>

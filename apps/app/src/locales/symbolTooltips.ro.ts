@@ -71,5 +71,8 @@ export const symbolTooltipsRo: Record<SymbolTooltipId, string> = {
   "solar_panel": "Șir PV sau panou fotovoltaic în curent continuu.",
   "battery": "Stocare în baterii în curent continuu.",
   "dc_dc_converter": "Convertor DC-DC pentru utilizare directă între panouri fotovoltaice și baterii.",
-  "note": "Notă sau etichetă liberă în schemă."
+  "note": "Notă sau etichetă liberă în schemă.",
+  "data_outlet_utp": "Priză de date (UTP/RJ45), doar pe planul etajului. Nu face parte din schema electrică.",
+  "data_outlet_coax": "Priză coaxială pentru TV sau antenă, doar pe planul etajului. Nu face parte din schema electrică.",
+  "data_outlet_generic": "Priză de date sau telecom (casetă goală), doar pe planul etajului. Nu face parte din schema electrică."
 }

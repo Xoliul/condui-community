@@ -4,11 +4,19 @@
  */
 import type { Circuit, Endpoint } from '@/types/schema'
 import { DOMOTICA_MAX_OUTPUTS } from '@/lib/eendraad/projectElectricalDomain'
+import { circuitWantsHorizontalDomotica, drawCircuitDomoticaHorizontal } from '@/lib/eendraad/domoticaLayoutDefault'
+import { getDomoticaOutputLegs, nextDomoticaLegNumber } from '@/lib/eendraad/domoticaForkLegs'
 import { getHorizontalDomoticaSwitchBlock } from '@/lib/eendraad/horizontalDomoticaTerminal'
+import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import type { TrikNode } from '@/lib/import/trik/shared'
 import { generateId } from '@/utils/project'
 
 const DOMOTICA_OUTPUT_LIMIT = DOMOTICA_MAX_OUTPUTS
+
+/** The rating of a fuse or breaker on a module output, drawn without poles and breaking capacity as TRiK does. */
+export function trikOutputProtectionFields(protectionProps: Endpoint['protectionProps']): Partial<Endpoint> {
+  return { protectionProps, symbolLabelDisplay: { visibility: { protectionPoles: false, protectionShortCircuit: false } } }
+}
 
 /** Where the walk stands inside one domotica module output. */
 export type TrikDomoticaLine = {
@@ -18,6 +26,18 @@ export type TrikDomoticaLine = {
   leg?: { afterNodeId: string; leg: number }
   /** The symbol a Leiding hangs from; a Leiding first in its parent branches off after it. */
   ownerNodeId?: string
+}
+
+/**
+ * The output names of a TRiK DomoticaModule (`NamenUitgangen`, space separated, in output order).
+ * TRiK marks some names with a leading underscore (drawn as a line); that mark is dropped. Returns
+ * undefined without usable names so the generated numbering stays.
+ */
+export function parseTrikOutputNames(module: Element): string[] | undefined {
+  const raw = module.getAttribute('NamenUitgangen')
+  if (!raw?.trim()) return undefined
+  const names = raw.trim().split(/\s+/).map((name) => name.replace(/^_+/, ''))
+  return names.some(Boolean) ? names : undefined
 }
 
 /** A domotica control CombiNode's outputs: its Children (its cells are the control itself). */
@@ -88,7 +108,6 @@ export function assignTrikDomoticaOutputs({
     // Keep all descendants on the same branch as the domotica module (no extra A2/A3… flattening).
     for (const [endpointId, sourceNode] of sourceNodeByEndpointId.entries()) {
       if (sourceNode.domoticaParentNodeId !== parentNodeId) continue
-      if (sourceNode.type === 'domotica' && !sourceNode.domoticaDirectChild) continue
       const remappedId = remapEndpointId(endpointId)
       const idx = endpointIndexById.get(remappedId)
       if (idx == null) continue
@@ -147,13 +166,16 @@ export function assignTrikDomoticaOutputs({
           outputIndex,
           ...(sourceNode?.controlChannel ? { channel: sourceNode.controlChannel } : {}),
         }
+        // The name TRiK gives this output replaces the generated `{module}.{n}` row label.
+        const outputName = sourceNodeByEndpointId.get(parentEndpointId)?.domoticaOutputNames?.[chunkIdx * DOMOTICA_OUTPUT_LIMIT + outputIndex]
+        if (outputName) childEndpoint.domoticaRowLabel = { kind: 'literal', text: outputName }
       })
     })
 
     // Include deeper descendants of each direct child on the same domotica output row.
     for (const [epId, sourceNode] of sourceNodeByEndpointId.entries()) {
       if (sourceNode.domoticaParentNodeId !== parentNodeId) continue
-      if (sourceNode.domoticaDirectChild || sourceNode.type === 'domotica') continue
+      if (sourceNode.domoticaDirectChild) continue
       const outputRootNodeId = sourceNode.domoticaOutputRootNodeId
       if (!outputRootNodeId) continue
       const slot = outputSlotByRootNodeId.get(outputRootNodeId)
@@ -243,11 +265,46 @@ function trikDomoticaFork(
   return afterEndpointId && node.domoticaFork ? { afterEndpointId, leg: node.domoticaFork.leg } : undefined
 }
 
-/** Keeps the horizontal layout TRiK drew only where the editor allows it; the module stays vertical otherwise. */
+/**
+ * Keeps the horizontal layout TRiK drew only where the editor allows it; the module stays vertical otherwise.
+ * Big modules go horizontal as in TRiK, with everything on one cable beside a module on a leg of its own.
+ */
 export function settleTrikHorizontalDomotica(circuit: Circuit): void {
   for (const endpoint of circuit.endpoints) {
     if (endpoint.domoticaProps?.oneWireLayout !== 'horizontal') continue
     delete endpoint.domoticaProps.oneWireLayout
     if (getHorizontalDomoticaSwitchBlock(circuit, endpoint.id) === null) endpoint.domoticaProps.oneWireLayout = 'horizontal'
+  }
+  if (circuit.endpoints.some(isHorizontalDomotica) || !circuitWantsHorizontalDomotica(circuit)) return
+  const original = new Map(circuit.endpoints.map((endpoint) => [endpoint, endpoint.domoticaChildProps]))
+  tapBesideNestedModules(circuit.endpoints)
+  if (!drawCircuitDomoticaHorizontal(circuit)) for (const [endpoint, place] of original) endpoint.domoticaChildProps = place
+}
+
+/** Symbols after a module on its line are taps of the same cable (a module ends its line): each gets a leg. */
+function tapBesideNestedModules(endpoints: readonly Endpoint[]): void {
+  const outputs = new Map<string, Endpoint[]>()
+  for (const endpoint of endpoints) {
+    const place = endpoint.domoticaChildProps
+    if (!place) continue
+    const key = `${place.parentEndpointId}|${place.outputGroup}|${place.outputIndex}`
+    outputs.set(key, [...(outputs.get(key) ?? []), endpoint])
+  }
+  for (const children of outputs.values()) {
+    const moduleId = children[0]!.domoticaChildProps!.parentEndpointId
+    const feedOfModule = new Map<string, string>()
+    for (const line of getDomoticaOutputLegs(children)) {
+      let fork = line.afterEndpointId ? { afterEndpointId: feedOfModule.get(line.afterEndpointId) ?? line.afterEndpointId, leg: line.leg } : undefined
+      if (fork && fork.afterEndpointId !== line.afterEndpointId) fork.leg = nextDomoticaLegNumber(children, fork.afterEndpointId)
+      let feed = fork?.afterEndpointId ?? moduleId
+      for (const [position, member] of line.members.entries()) {
+        if (position > 0 && line.members[position - 1]!.symbol === 'domotica') {
+          fork = { afterEndpointId: feed, leg: nextDomoticaLegNumber(children, feed) }
+        }
+        if (fork) member.domoticaChildProps = { ...member.domoticaChildProps!, fork }
+        if (member.symbol === 'domotica') feedOfModule.set(member.id, feed)
+        else feed = member.id
+      }
+    }
   }
 }

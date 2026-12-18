@@ -14,7 +14,14 @@ import {
   getDcWireTypeOptions,
   getWireSectionOptions,
 } from '@/lib/wires/cableWireTypes'
-import { getExtendedWireConductorOptions, getWireConductorOptions, resolveConductorDropdownValue } from '@/lib/wireConductorOptions'
+import {
+  getExtendedWireConductorOptions,
+  getFreeWireConductorOptions,
+  getWireConductorOptions,
+  resolveConductorDropdownValue,
+  withCurrentConductorOption,
+} from '@/lib/wireConductorOptions'
+import { isControlCableKind } from '@/lib/wires/conductorColours'
 import { ExtendedCableChoicesContext } from './extendedCableChoices'
 import {
   formatPhaseAssignment,
@@ -279,8 +286,11 @@ export function WireRouteAndCableForm({
   lengthPlaceholder,
   lengthHint,
   conductorMarks,
+  coreColours,
   t,
 }: {
+  /** The core colours toggle and list of this wire, shown under the conductor marks toggle. */
+  coreColours?: ReactNode
   /** This wire's conductor marks; offers the marks toggle with their preview when set. */
   conductorMarks?: ConductorMarks
   busbar?: boolean
@@ -339,7 +349,11 @@ export function WireRouteAndCableForm({
         }))
     : groundConductor
       ? [{ value: '1G', label: 'PE', conductors: 1, hasPE: true }]
-      : extended ? getExtendedWireConductorOptions() : getWireConductorOptions(isDC)
+      : withCurrentConductorOption(
+          state.cable.kind === 'other' || isControlCableKind(state.cable.kind) ? getFreeWireConductorOptions()
+            : extended ? getExtendedWireConductorOptions() : getWireConductorOptions(isDC),
+          state.cable
+        )
   const selectedConductorValue = busbar
     ? String(state.cable.conductors)
     : resolveConductorDropdownValue(state.cable, isDC)
@@ -742,6 +756,7 @@ export function WireRouteAndCableForm({
             <span>{t('wires.conductorMarks', 'Conductor markings')}</span>
           </button>
         )}
+        {coreColours}
       </div>
       <div>
         <div className="flex items-center gap-2 mb-2">

@@ -101,6 +101,10 @@ const PASS_THROUGH_SYMBOL_IDS: ReadonlySet<string> = new Set([
   'junction_panel',
 ])
 
+export function isDomoticaPassThroughSymbol(symbol: string | undefined): boolean {
+  return symbol != null && PASS_THROUGH_SYMBOL_IDS.has(symbol)
+}
+
 /** The symbols in the chain of one output, in order from the module. */
 export function getDomoticaOutputChain(circuit: Circuit, parentEndpointId: string, outputIndex: number): Endpoint[] {
   const members = (endpoint: Endpoint) =>

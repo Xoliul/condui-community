@@ -2,7 +2,6 @@ import { INTERACTIVE_OVERLAY_EXPORT_NAME } from '@/lib/export/interactiveOverlay
 import { useState } from 'react'
 import { Group, Rect, Text } from 'react-konva'
 import {
-  getMultiplierBadgePosition,
   getMultiplierBadgeText,
   getMultiplierBadgeWidth,
   MULTIPLIER_BADGE_FONT_SIZE,
@@ -17,6 +16,7 @@ interface MultiplierBadgeProps {
   fill: string
   fontFamily?: string
   onActivate: () => void
+  scale?: number
 }
 
 export function MultiplierBadge({
@@ -26,18 +26,20 @@ export function MultiplierBadge({
   fill,
   fontFamily,
   onActivate,
+  scale = 1,
 }: MultiplierBadgeProps) {
   const [hovered, setHovered] = useState(false)
   const text = getMultiplierBadgeText(count)
   const width = getMultiplierBadgeWidth(count)
   const height = MULTIPLIER_BADGE_HEIGHT
-  const position = getMultiplierBadgePosition({ x: anchorX, y: anchorY }, count)
   const gestureHandlers = useCanvasPanOrClickGesture(() => onActivate())
 
   return (
     <Group
-      x={position.x}
-      y={position.y}
+      x={anchorX - (width * scale) / 2}
+      y={anchorY - height * scale}
+      scaleX={scale}
+      scaleY={scale}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       {...gestureHandlers}

@@ -3,6 +3,7 @@ import {
   collectControlLinkEntries,
   findControlLinkDevices,
 } from '@/lib/controlLink/controlLink'
+import { isDaliCapable, isDaliConsumer } from '@/lib/controlLink/daliControl'
 import type { Endpoint, Panel } from '@/types/schema'
 
 /** TRiK `Adres="PLC Q1"` on a contact, imported as the endpoint note line `address PLC Q1`. */
@@ -39,6 +40,8 @@ export function linkTrikControlAddresses(panels: Panel[]): number {
       lines[lineIndex]!.trim().match(TRIK_CONTROL_ADDRESS_NOTE) ?? []
     const candidates = modules.filter((module) => matchesDeviceName(module, deviceName))
     if (candidates.length !== 1) continue
+    // A lamp is only addressed over DALI; elsewhere the note stays a note.
+    if (isDaliConsumer(endpoint) && !isDaliCapable(candidates[0])) continue
 
     endpoint.controlLink = { deviceId: candidates[0]!.id, channel }
     lines.splice(lineIndex, 1)

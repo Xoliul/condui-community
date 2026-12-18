@@ -14,6 +14,8 @@ import { addGroundTrunkDeviceInProject, addSupplyTrunkDeviceInProject } from '@/
 import { updateCircuitInProject } from '@/lib/eendraad/circuitMutations'
 import { clonePlacementsForDuplicate, ensureSitplanPlacementsAt } from '@/lib/eendraad/duplicateSitplanHelpers'
 import { remapClonedEndpointDependencies } from '@/lib/eendraad/cloneCircuitContent'
+import { duplicateFedSubtrees } from '@/lib/eendraad/fedChildCircuitDuplicate'
+import { persistAutomaticPanelSlotsInProject } from '@/lib/panel/panelAutomaticSlots'
 import { cloneDomoticaEndpointGroup, restoreDomoticaGroupSlots } from '@/lib/eendraad/duplicateDomoticaEndpointGroup'
 import { duplicateEndpointAtDropTargetInProject } from '@/lib/eendraad/duplicateEndpointAtDropTarget'
 import { moveSupplyTrunkDeviceAtDropTarget } from '@/lib/eendraad/supplyTrunkDeviceMove'
@@ -218,6 +220,9 @@ export function applyElectricalDuplicateElements(
           if (!result.ok || !result.newEndpointId) throw new CommandError('check_failed', 'Endpoint could not be duplicated', { reason: result.reason ?? 'duplicate_failed' })
           clonedEndpoints.push(result.newEndpointId)
           clonedEndpoints.push(...copyDomoticaOutputs(project, source.endpoint.id, result.newEndpointId, env.newId))
+          // The circuits fed from the module's outputs are copied with it, fed from the copy.
+          for (const panelId of duplicateFedSubtrees(project, { endpoints: new Map([[source.endpoint.id, result.newEndpointId]]), circuits: new Map() }, env.newId))
+            persistAutomaticPanelSlotsInProject(project, panelId)
           relatedCircuits.add(source.circuit.id)
         }
       } else {

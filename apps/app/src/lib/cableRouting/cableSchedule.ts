@@ -1,6 +1,7 @@
 import { formatCableTypeLabel } from '@/lib/wireTextLabel'
 import type { WireRun } from '@/types/projectV2'
 import type { CableSpec } from '@/types/schema'
+import type { CircuitVoltageDrop, VoltageDropReport, VoltageDropSection } from '@/lib/shortCircuit/voltageDrop'
 import type { CableRoutePoint, CableRouteEstimate } from './estimateCableRoutes'
 
 /** Where a row's length comes from. */
@@ -26,6 +27,8 @@ export interface CableScheduleRow {
   estimateHighM?: number
   /** Length used for totals: stored, else the high estimate. */
   quantityM?: number
+  /** Estimated voltage drop of this cable (Engineering add-on); absent without a result. */
+  voltageDrop?: VoltageDropSection
 }
 
 export interface CableScheduleTotal {
@@ -47,8 +50,23 @@ export function formatCableSpec(cable: CableSpec | undefined): string {
   return [formatCableTypeLabel(cable), section].filter(Boolean).join(' ')
 }
 
+function voltageDropOf(
+  route: CableRouteEstimate,
+  report: VoltageDropReport | undefined
+): { voltageDrop: VoltageDropSection } | undefined {
+  if (!report) return undefined
+  const section = [route.anchor, ...(route.aliasAnchors ?? [])]
+    .map((anchor) => report.sections[anchor])
+    .find((candidate) => candidate != null)
+  return section ? { voltageDrop: section } : undefined
+}
+
 /** Rows grouped by board and circuit in feed order, plus totals per cable for purchasing. */
-export function buildCableSchedule(routes: readonly CableRouteEstimate[], runs: readonly WireRun[] = []): CableSchedule {
+export function buildCableSchedule(
+  routes: readonly CableRouteEstimate[],
+  runs: readonly WireRun[] = [],
+  voltageDrop?: VoltageDropReport
+): CableSchedule {
   const materialByAnchor = new Map(runs.flatMap((run) => run.members.map((anchor) => [anchor, run.material] as const)))
   const rows = routes
     .map((route): CableScheduleRow => {
@@ -77,6 +95,7 @@ export function buildCableSchedule(routes: readonly CableRouteEstimate[], runs: 
         lengthSource,
         ...(estimated ? { estimateLowM: route.lowM, estimateHighM: route.highM } : {}),
         quantityM: route.enteredLengthM ?? (estimated ? route.highM : undefined),
+        ...voltageDropOf(route, voltageDrop),
       }
     })
     .sort(
@@ -121,11 +140,14 @@ export interface CableScheduleCircuitGroup {
   /** Cables without any length. */
   missingCount: number
   sourceCounts: Partial<Record<CableScheduleLengthSource, number>>
+  /** Estimated drop at the circuit's end (Engineering add-on); absent without a result. */
+  endDrop?: CircuitVoltageDrop
 }
 
 /** Schedule rows per circuit, keeping the schedule's board and circuit order. */
 export function groupCableScheduleByCircuit(
-  rows: readonly CableScheduleRow[]
+  rows: readonly CableScheduleRow[],
+  voltageDrop?: VoltageDropReport
 ): CableScheduleCircuitGroup[] {
   const groups = new Map<string, CableScheduleCircuitGroup>()
   for (const row of rows) {
@@ -144,6 +166,7 @@ export function groupCableScheduleByCircuit(
         includesEstimates: false,
         missingCount: 0,
         sourceCounts: {},
+        ...(voltageDrop?.circuits[row.circuitId] ? { endDrop: voltageDrop.circuits[row.circuitId] } : {}),
       }
       groups.set(key, group)
     }
@@ -181,9 +204,11 @@ export function cableScheduleCsv(
   headers: string[],
   sourceLabel: (source: CableScheduleLengthSource) => string,
   pointLabel: (point: CableRoutePoint | undefined, fallback: string) => string = (_, fallback) =>
-    fallback
+    fallback,
+  /** Engineering add-on: appends the section and cumulative drop (%), with a suffix when incomplete. */
+  voltageDrop?: { headers: [string, string]; incompleteSuffix: string }
 ): string {
-  const lines = [headers.map(csvCell).join(';')]
+  const lines = [[...headers, ...(voltageDrop?.headers ?? [])].map(csvCell).join(';')]
   for (const row of schedule.rows) {
     lines.push(
       [
@@ -197,6 +222,13 @@ export function cableScheduleCsv(
         row.estimateLowM,
         row.estimateHighM,
         sourceLabel(row.lengthSource),
+        ...(voltageDrop
+          ? [row.voltageDrop?.percent, row.voltageDrop?.cumulativePercent].map((value) =>
+              value == null || row.voltageDrop?.currentA == null
+                ? ''
+                : `${value.toFixed(2)}${row.voltageDrop.gaps.length > 0 ? voltageDrop.incompleteSuffix : ''}`
+            )
+          : []),
       ]
         .map((value) => csvCell(value === '' ? undefined : value))
         .join(';')

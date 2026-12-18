@@ -1,10 +1,12 @@
 import type { ProjectV2 } from '@/types/projectV2'
+import type { PlanWireRoute } from '@/types/schema'
 import {
   buildManualOtherPlanWireRoute,
   buildManualPlanWireRoutesForPlacementMove,
   healPlanWiring,
   resolvePlanLightingBranchConnection,
 } from './planWiring'
+import { planWireSupersedesFeed } from './planWireFeeds'
 import { replacePlanWireSpanRoutes } from './planWiringRouteEdits'
 import {
   replacePlanWireRoutesForProject,
@@ -47,7 +49,10 @@ export function drawPlanWireInProject(project: ProjectV2, input: DrawPlanWireInp
     syncSequentialEndpointBranchLabelsToCircuit(connection.circuit)
     syncDerivedEndpointFlags(connection.circuit)
   }
-  const stored = selectProjectPlanWireRoutes(project)
+  const drawn = drawing.other ? [drawing.other] : drawing.routes!
+  // A point has one feeding wire: drawing a new one into it replaces the drawn wire that fed it before.
+  const feedsDrawnTarget = (route: PlanWireRoute) => drawn.some((next) => planWireSupersedesFeed(next, route))
+  const stored = selectProjectPlanWireRoutes(project).filter((route) => !feedsDrawnTarget(route))
   const proposed = drawing.other
     ? [...stored.filter((route) => route.id !== drawing.other!.id), drawing.other]
     : replacePlanWireSpanRoutes(stored, drawing.routes!)

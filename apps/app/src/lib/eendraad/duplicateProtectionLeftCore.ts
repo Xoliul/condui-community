@@ -39,6 +39,7 @@ import {
 import { findPanelById } from '@/lib/panel/panelTree'
 import { cloneCircuitWireRuns } from '@/lib/wires/cloneCircuitWireRuns'
 import { remapClonedEndpointDependencies } from '@/lib/eendraad/cloneCircuitContent'
+import { duplicateFedSubtrees } from '@/lib/eendraad/fedChildCircuitDuplicate'
 
 function findPanelDirectlyContainingProtection(panels: Panel[], protectionId: string): Panel | undefined {
   for (const panel of panels) {
@@ -459,6 +460,8 @@ export function runDuplicateProtectionLeft(
           )
         }
       }
+      // Circuits fed from the outputs of a copied module are copied with it.
+      duplicateFedSubtrees(state.currentProject, { endpoints: maps.endpoint, circuits: maps.circuit }, newId)
       cloneCircuitWireRuns(state.currentProject, panel.id, {
         ...maps,
         protection: new Map(Array.from(newProtectionByOldId, ([id, protection]) => [id, protection.id])),

@@ -13,13 +13,13 @@ export function hasOneWireForks(circuit: Pick<Circuit, 'branches'>): boolean {
 
 /** One contract for command checks, readers and the ordinary AC layout. */
 export function canEditOneWireForks(circuit: Circuit, options: { plainConverterOk?: boolean } = {}): boolean {
-  // Solar panels sit on the DC outputs of a stem's converter. A plain converter circuit counts only where it is about to get risers (`canEditOneWireRisers`), which turn its converter into the converter of stem 0.
+  // Solar panels and batteries sit on the DC outputs of a stem's converter (a hybrid inverter takes both). A plain converter circuit counts only where it is about to get risers (`canEditOneWireRisers`), which turn its converter into the converter of stem 0.
   const plainConverter = !!options.plainConverterOk && !circuitHasRootStems(circuit) && circuit.trunkDevices?.filter(isRiserConverterDevice).length === 1
   const hasStemConverter = getStemConverters(circuit).length > 0 || plainConverter
   if (circuit.code === 'PANEL' || circuit.subCircuitIds?.length ||
     circuit.trunkDevices?.some((device) => device.type === 'protection' || device.type === 'changeover' || !!device.supplyPath) ||
     circuit.sectionWireOverrides?.some((section) => section.phaseAssignment) ||
-    circuit.endpoints.some((endpoint) => ['panel_distribution', 'junction_panel', ...(hasStemConverter ? [] : ['solar_panel']), 'battery'].includes(endpoint.symbol ?? '')))
+    circuit.endpoints.some((endpoint) => ['panel_distribution', 'junction_panel', ...(hasStemConverter ? [] : ['solar_panel', 'battery'])].includes(endpoint.symbol ?? '')))
     return false
   const topology = resolveOneWireBranchTopology({ ...circuit, branches: circuit.branches?.length ? circuit.branches :
     [{ id: 'implicit-root', label: '', endpointIds: circuit.endpoints.map((endpoint) => endpoint.id) }] })

@@ -1,7 +1,7 @@
 ---
 title: Symbole do schematu jednokreskowego i planu rozmieszczenia
 description: Symbole elektryczne do belgijskiego schematu jednokreskowego i planu rozmieszczenia z krótkim opisem każdego symbolu, od gniazda i łącznika schodowego po wyłącznik różnicowoprądowy i złącze kontrolne uziemienia.
-updated: 2026-12-08
+updated: 2026-12-16
 ---
 
 Poniżej znajdziesz symbole elektryczne, które występują na belgijskim schemacie jednokreskowym (eendraadschema) i planie rozmieszczenia, z krótkim opisem każdego z nich. Większość odpowiada tabeli 2.23 belgijskiego AREI, Księga 1 (rozdział 2.13), która jest listą otwartą. Dla elementów, których tam brakuje, na przykład magazynu energii lub ogranicznika przepięć, {{brand}} używa własnego symbolu.
@@ -260,3 +260,15 @@ Domowy magazyn energii lub inny akumulator.
 
 ### [dc_bus]
 Szyna DC: wspólne połączenie prądu stałego dla paneli, baterii i falownika.
+
+## [telecom] Dane i telekomunikacja
+Punkty przyłączeniowe dla sieci, telewizji i innej komunikacji. Występują tylko na planie sytuacyjnym, nie na schemacie jednokreskowym.
+
+### [data_outlet_utp]
+Gniazdo danych z kablem UTP i złączem RJ45, dla sieci i internetu. Na planie w symbolu widnieje kod RJ45.
+
+### [data_outlet_coax]
+Gniazdo koncentryczne dla telewizji, anteny lub sieci kablowej. Na planie w symbolu widnieje kod TV.
+
+### [data_outlet_generic]
+Puste gniazdo danych i telekomunikacyjne. Wpisz w symbolu własny kod, na przykład dla telefonu lub domofonu.

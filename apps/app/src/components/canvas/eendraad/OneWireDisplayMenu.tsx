@@ -13,7 +13,7 @@ import { liveProjectSession } from '@/stores/liveProjectCommandSession'
 import { useProjectStore } from '@/stores/projectStore'
 
 /** The captions whose stored per-circuit choice "show on all feeders" can switch on. */
-const APPLIED_KINDS = ['cableSpec', 'fireClass', 'cableLength'] as const
+const APPLIED_KINDS = ['cableSpec', 'fireClass', 'cableLength', 'conductorColours'] as const
 
 /** Prototype: display-only eyes for the circuit captions, and one action that writes them to every feeder. */
 export function OneWireDisplayMenu({

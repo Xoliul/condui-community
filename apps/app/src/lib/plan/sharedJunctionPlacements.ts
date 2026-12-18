@@ -1,4 +1,4 @@
-import { getAllCircuits } from '@/lib/eendraad/projectElectricalDomain'
+import { getAllCircuits } from '@/lib/panel/panelTree'
 import { collectAllGroundTrunkDevices } from '@/lib/eendraad/panelGround'
 import { queryAllSupplyTrunkDevices } from '@/lib/feedTopology'
 import { getJunctionIdentity } from '@/lib/junctionIdentity'

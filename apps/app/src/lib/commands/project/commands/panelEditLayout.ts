@@ -152,6 +152,7 @@ export const panelEditLayoutInputSchema = z
           targetId: z.string().min(1),
           row: z.number().int().nonnegative(),
           col: measure,
+          moduleWidth: panelSlotSchema.shape.moduleWidth,
         })
       )
       .optional(),
@@ -414,7 +415,13 @@ export const panelEditLayout = defineProjectCommand({
           ...slots.filter(
             (slot) => panelGridModuleRefKey(slot.module) !== panelGridModuleRefKey(ref)
           ),
-          { ...old, row: move.row, col: move.col, module: ref },
+          {
+            ...old,
+            row: move.row,
+            col: move.col,
+            module: ref,
+            ...(move.moduleWidth != null ? { moduleWidth: move.moduleWidth, moduleWidthManual: true } : {}),
+          },
         ]
         validateSlots(project, destinationSlots, slots, supply.rows, supply.cols, grid)
         plannedDestinationSlots.set(destinationKey, destinationSlots)
@@ -613,7 +620,10 @@ export const panelEditLayout = defineProjectCommand({
           : move.destination === 'panel'
             ? mount?.kind === 'panel' && mount.panelId === move.targetId
             : mount?.kind === 'auxiliary' && mount.enclosureId === move.targetId
-      if (sameMount && previous?.row === move.row && previous.col === move.col) continue
+      if (
+        sameMount && previous?.row === move.row && previous.col === move.col &&
+        (move.moduleWidth == null || (previous.moduleWidthManual && previous.moduleWidth === move.moduleWidth))
+      ) continue
       const moved =
         move.destination === 'auxiliary'
           ? moveSupplyDeviceToAuxiliaryEnclosure(
@@ -639,12 +649,12 @@ export const panelEditLayout = defineProjectCommand({
                 move.col
               )
       if (!moved) fail('Supply module transfer failed')
-      // A physical transfer preserves explicit width overrides.
-      if (previous?.moduleWidthManual) {
+      // Keep the existing manual width unless the layout provides a new one.
+      if (move.moduleWidth != null || previous?.moduleWidthManual) {
         const slot = (
           move.destination === 'grid' ? owner!.gridView!.supplyPanelSlots! : owner!.gridView!.slots
         ).find((slot) => slot.module.kind === 'trunkDevice' && slot.module.id === move.deviceId)!
-        slot.moduleWidth = previous.moduleWidth
+        slot.moduleWidth = move.moduleWidth ?? previous?.moduleWidth
         slot.moduleWidthManual = true
       }
       changed.push({ kind: 'trunkDevice', id: move.deviceId })

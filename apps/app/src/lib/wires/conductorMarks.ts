@@ -57,7 +57,7 @@ export function circuitIdFromWireAnchor(anchor: string | undefined): string | un
   return anchor ? /^circuit:([^:]+):/.exec(anchor)?.[1] : undefined
 }
 
-function findCircuit(panels: readonly Panel[], circuitId: string): Circuit | undefined {
+export function findCircuit(panels: readonly Panel[], circuitId: string): Circuit | undefined {
   for (const panel of panels) {
     const circuit =
       panel.circuits.find((candidate) => candidate.id === circuitId) ??

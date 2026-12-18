@@ -29,6 +29,9 @@ import { flattenBoardPanels } from '@/lib/panel/panelTree'
 import { createPlanGraphicElementDraft } from '@/lib/plan/graphicElements'
 import { selectProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { isSupportedPlanImportFile } from '@/components/plan/planImportFiles'
+import { placeTelecomOutlet } from '@/handlers/plan/telecomOutletHandlers'
+import { isTelecomOutletSymbolId } from '@/lib/projectV2/telecomOutletConstants'
+import { resolveSitplanSymbolSizeCm } from '@/lib/plan/sitplanSymbolMetrics'
 
 interface PlanLibraryDropControllerOptions {
   currentProject: import('@/types/projectV2').ProjectV2 | null
@@ -187,6 +190,19 @@ export function usePlanLibraryDropController({
         return
       }
 
+      // Plan-only data outlets: no board, circuit or one-wire symbol; wall-facing like sockets.
+      if (isTelecomOutletSymbolId(symbol.id)) {
+        const outletId = placeTelecomOutlet({
+          symbolId: symbol.id,
+          floorId: activeFloorId,
+          pos: snappedPosition,
+          baseSymbolSizePx: (resolveSitplanSymbolSizeCm(activeFloor) / 100) * canvasPxPerMeter,
+        })
+        if (outletId) applySelection({ type: 'telecomOutlet', ids: [outletId] })
+        else flashRefusedDrop(snappedPosition)
+        return
+      }
+
       if (symbol.id === 'panel_distribution') {
         const outcome = runProjectCommand('plan.placeSymbol', {
           symbolId: symbol.id,
@@ -300,6 +316,7 @@ export function usePlanLibraryDropController({
       getFloorById,
       requestFitToView,
       applySelection,
+      canvasPxPerMeter,
       snapPlacementPosition,
       window,
       viewportUI,

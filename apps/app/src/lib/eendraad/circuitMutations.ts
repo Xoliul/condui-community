@@ -14,6 +14,7 @@ import {
   syncManualChronologyForInstallDateUpdate,
 } from '@/lib/eendraad/projectElectricalDomain'
 import { insertTrunkDeviceInOrder } from './trunkSlotPosition'
+import { pruneOrphanFedSubtrees } from './fedChildCircuitLifecycle'
 import { logger } from '@/lib/logger'
 import { findPanelById } from '@/lib/panel/panelTree'
 import { syncPanelAndSituationPlanDeviceVisibility } from '@/lib/plan/panelPlanPlacementVisibility'
@@ -44,6 +45,8 @@ export function deleteCircuitFromProject(project: ProjectV2, id: string): boolea
     const index = rows?.findIndex((circuit) => circuit.id === id) ?? -1
     if (!rows || index < 0) return false
     rows.splice(index, 1)
+    // Subtrees fed from a module in the circuit leave with it.
+    pruneOrphanFedSubtrees(project)
     pruneEendraadFrames(project, {
       removedMemberIds: frameRemoval.memberIds,
       removedCircuitIds: frameRemoval.circuitIds,

@@ -72,13 +72,11 @@ export function ViewportMountedDiagram({
   const [overviewScale, setOverviewScale] = useState(() => initialZoom <= OVERVIEW_ENTER_ZOOM)
   const overviewScaleRef = useRef(overviewScale)
   useLayoutEffect(() => { overviewScaleRef.current = overviewScale }, [overviewScale])
-  const detailScope = useMemo(
-    () => ({
-      localized: virtualized || parentDetail.localized,
-      materialized: (forceMounted && materializeForcedDetail) || exportMounts > 0 || parentDetail.materialized,
-    }),
-    [virtualized, forceMounted, materializeForcedDetail, exportMounts, parentDetail]
-  )
+  // Memoize on the derived booleans: selecting here flips forceMounted without changing the detail,
+  // and a new context object would re-render every symbol of the diagram.
+  const localized = virtualized || parentDetail.localized
+  const materialized = (forceMounted && materializeForcedDetail) || exportMounts > 0 || parentDetail.materialized
+  const detailScope = useMemo(() => ({ localized, materialized }), [localized, materialized])
   const mounted = !virtualized || forceMounted || detailScope.materialized || viewportVisible
   const mountedRef = useRef(mounted)
   useLayoutEffect(() => { mountedRef.current = mounted }, [mounted])

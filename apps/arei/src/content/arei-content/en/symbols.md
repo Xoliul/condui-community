@@ -1,7 +1,7 @@
 ---
 title: Symbols for one-line diagrams and situation plans
 description: Electrical symbols for your Belgian one-line diagram and situation plan with a short explanation of each, from socket and two-way switch to RCD and earthing separator.
-updated: 2026-12-08
+updated: 2026-12-16
 ---
 
 Below are the electrical symbols you find on a one-line diagram (eendraadschema) and situation plan, with a short explanation of each. Most match table 2.23 of AREI Book 1 (chapter 2.13), a non-exhaustive list. For components it does not cover, such as a home battery or a surge protection device, {{brand}} uses its own symbol.
@@ -260,3 +260,15 @@ A home battery or other energy storage.
 
 ### [dc_bus]
 A DC busbar: a shared direct-current connection for panels, battery and inverter.
+
+## [telecom] Data and telecom
+Connection points for network, TV and other communication. They appear on the situation plan only, not on the one-line diagram.
+
+### [data_outlet_utp]
+A data outlet with UTP cable and RJ45 connector, for network and internet. On the plan the code RJ45 is shown in the symbol.
+
+### [data_outlet_coax]
+A coax outlet for TV, antenna or cable distribution. On the plan the code TV is shown in the symbol.
+
+### [data_outlet_generic]
+An empty data and telecom outlet. Enter your own code in the symbol, for example for telephone or intercom.

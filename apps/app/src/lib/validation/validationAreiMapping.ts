@@ -11,6 +11,8 @@ const DEFAULT_VALIDATION_AREI_LINK: ValidationAreiLink = {
 }
 
 const NL_AREI_PATHS: Record<string, string> = {
+  '/terms/short-circuit': '/begrippen/kortsluiting',
+  '/terms/selectivity': '/begrippen/selectiviteit',
   '/issues': '/arei-regels',
   '/issues/protection': '/arei-regels/bescherming',
   '/issues/overcurrent-protection': '/arei-regels/overstroombeveiliging',
@@ -33,7 +35,8 @@ export const VALIDATION_AREI_LINKS: Record<string, ValidationAreiLink> = {
     path: '/issues/protection', hash: 'main-rcd',
   },
   'be.areibook1.2025.breaking-capacity-known': {
-    path: '/issues/overcurrent-protection', hash: 'overload-short-circuit',
+    path: '/terms/short-circuit',
+    hash: 'uitschakelvermogen',
   },
   'be.areibook1.2025.earthing-separator': {
     path: '/issues/protection', hash: 'earthing',
@@ -55,16 +58,20 @@ export const VALIDATION_AREI_LINKS: Record<string, ValidationAreiLink> = {
     path: '/issues/special-environments', hash: 'laadpaal_differentieel',
   },
   'be.areibook1.2025.household-breaking-capacity': {
-    path: '/issues/overcurrent-protection', hash: 'overload-short-circuit',
+    path: '/terms/short-circuit',
+    hash: 'uitschakelvermogen',
   },
   'be.areibook1.2025.household-supply-breaking-capacity': {
-    path: '/issues/overcurrent-protection', hash: 'overload-short-circuit',
+    path: '/terms/short-circuit',
+    hash: 'uitschakelvermogen',
   },
   'be.areibook1.2025.maximum-protected-length': {
-    path: '/issues/wiring-installation', hash: 'wiring-data',
+    path: '/terms/short-circuit',
+    hash: 'maximale_lengte',
   },
   'be.areibook1.2025.short-circuit-verification': {
-    path: '/issues/overcurrent-protection', hash: 'overload-short-circuit',
+    path: '/terms/short-circuit',
+    hash: 'maximale_lengte',
   },
   'be.areibook1.2025.supply-mode-paths': {
     path: '/issues/special-environments',
@@ -126,12 +133,12 @@ export const VALIDATION_AREI_LINKS: Record<string, ValidationAreiLink> = {
     hash: 'earthing',
   },
   'be.areibook1.2025.nonhousehold-board-short-circuit-current': {
-    path: '/issues/overcurrent-protection',
-    hash: 'overload-short-circuit',
+    path: '/terms/short-circuit',
+    hash: 'uitschakelvermogen',
   },
   'be.areibook1.2025.nonhousehold-breaking-capacity': {
-    path: '/issues/overcurrent-protection',
-    hash: 'overload-short-circuit',
+    path: '/terms/short-circuit',
+    hash: 'uitschakelvermogen',
   },
   'be.areibook1.2025.nonhousehold-breaking-capacity-shown': {
     path: '/issues/documentation-inspection-responsibility',
@@ -236,6 +243,10 @@ export const VALIDATION_AREI_LINKS: Record<string, ValidationAreiLink> = {
   'be.areibook1.2025.cascade-protection': {
     path: '/issues/overcurrent-protection',
     hash: 'protection-cable',
+  },
+  'be.areibook1.2025.overcurrent-selectivity': {
+    path: '/terms/selectivity',
+    hash: 'overbelasting',
   },
   'be.areibook1.2025.switch-load-reference': {
     path: '/issues/circuit-structure',

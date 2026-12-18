@@ -902,6 +902,23 @@ export const beAreiBook1_2025: RulePack = {
       tags: ['protection', 'overcurrent'],
     },
     {
+      id: 'be.areibook1.2025.overcurrent-selectivity',
+      title: 'Overcurrent selectivity',
+      severity: 'info',
+      appliesTo: ['board'],
+      checks: [
+        {
+          name: 'overcurrentSelectivity',
+          params: { ruleId: 'be.areibook1.2025.overcurrent-selectivity', jurisdiction: 'BE', rulesetVersion: '2025' },
+        },
+      ],
+      message: 'validation.rules.be.areibook1.2025.overcurrent-selectivity.message',
+      details: 'validation.rules.be.areibook1.2025.overcurrent-selectivity.details',
+      remediation: 'validation.rules.be.areibook1.2025.overcurrent-selectivity.remediation',
+      citations: [],
+      tags: ['protection', 'overcurrent', 'selectivity'],
+    },
+    {
       id: 'be.areibook1.2025.switch-load-reference',
       title: 'Switch-load reference',
       severity: 'info',

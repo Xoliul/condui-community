@@ -83,9 +83,9 @@ import {
 import { AutomaticNamingLockedField } from '../shared/AutomaticNamingLockedField'
 import { getTerminalStripPin, terminalStripOccurrenceId } from '@/lib/terminalStrip/labels'
 import { editProperties } from '@/handlers/properties/editProperties'
+import { DomoticaEndpointSection } from './DomoticaEndpointSection'
 import {
   ApplianceTypeDropdown,
-  DomoticaEndpointFields,
   EnergyMeterEndpointFields,
   LightPointOptionsGrid,
   LightSpotBeamTypeGrid,
@@ -101,6 +101,7 @@ import {
   SwitchTypeDropdown,
   TwoWayPolesGrid,
 } from './EndpointControls'
+import { PullSwitchFunctionField } from './PullSwitchFunctionField'
 import {
   hasApplianceTypePicker,
   HVAC_TYPE_SYMBOLS,
@@ -619,9 +620,7 @@ export function EndpointProperties({
           t={panelStringT(t)}
         />
       )}
-      {symbol === 'domotica' && (
-        <DomoticaEndpointFields endpointId={endpointId} endpoint={endpoint} onUpdate={onUpdate} t={panelStringT(t)} />
-      )}
+      {symbol === 'domotica' && <DomoticaEndpointSection endpointId={endpointId} endpoint={endpoint} onUpdate={onUpdate} t={panelStringT(t)} />}
       {isDomoticaOutputProtection(endpoint) && (
         <DomoticaOutputProtectionFields endpointId={endpointId} endpoint={endpoint} onUpdate={onUpdate} />
       )}
@@ -1054,6 +1053,7 @@ export function EndpointProperties({
               }
             />
           )}
+          {endpoint.symbol === 'switch_1p_pull' && <PullSwitchFunctionField endpoint={endpoint} endpointId={endpointId} onUpdate={onUpdate} />}
           <SwitchVisualOptions
             symbol={normalizeSwitchSymbol(endpoint.symbol)}
             value={endpoint.switchProps}
@@ -1178,7 +1178,7 @@ export function EndpointProperties({
             currentSymbol={normalizeSocketSymbol(endpoint.symbol)}
             onChangeSymbol={(sym) => onUpdate(endpointId, { symbol: sym })}
           />
-          {/* Socket count (1-4, or 1-2 for modular DIN sockets) */}
+          {/* Socket count (1-10, or 1-2 for modular DIN sockets) */}
           <div>
             <label className={labelClass}>{t('endpoints.socketCount', 'Number of sockets')}</label>
             <CustomDropdown

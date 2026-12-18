@@ -1,6 +1,7 @@
 import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { buildWireBusIndex } from './wireBusIndex'
 import { circuitIdFromWireAnchor, resolveConductorMarks } from './conductorMarks'
+import { stampConductorColours } from './conductorColourStamp'
 import { isWireLabelVisibleForSegment } from '@/lib/wireLabelVisibility'
 import { wireRunAppearance } from './wireRunAppearance'
 import { getTrunkDevicePath } from '@/lib/eendraad/trunkDeviceStems'
@@ -271,7 +272,8 @@ export function stampWireSegmentAnchors(
       const stems = circuitHasRootStems(circuit)
       const stem = segment.riserStem ?? 0
       const targets = (circuit.branches ?? [])
-        .filter((b) => !b.dcBusId && (!stems || (isOneWireRootRow(b) && getBranchStem(b) === stem)))
+        // A forked branch starts at its fork on another branch, not on the shared stem.
+        .filter((b) => !b.dcBusId && !b.forkFrom && (!stems || (isOneWireRootRow(b) && getBranchStem(b) === stem)))
         .flatMap((b) => {
           const first = [
             ...(b.branchDevices ?? []).map((device) => `trunk-device:${device.id}`),
@@ -412,6 +414,7 @@ export function applyWireRunsToSegments(
     if (run.medium === 'busbar') hideRailDecorations(segment)
   }
   keepConductorMarksOnOnePiece(segments.filter((segment) => !segment.conductorMarksBranchPiece))
+  stampConductorColours(segments, runs, panels, installation)
 }
 
 /** Horizontal pieces sharing an anchor with a vertical piece: a stem's first branch. */
@@ -453,6 +456,7 @@ function keepConductorMarksOnOnePiece(segments: WireSegment[]): void {
 
 function hideRailDecorations(segment: WireSegment): void {
   delete segment.conductorMarks
+  delete segment.conductorColours
   segment.hideWireLabel = true
   segment.showFireClassLabel = false
   segment.showWireLengthLabel = false

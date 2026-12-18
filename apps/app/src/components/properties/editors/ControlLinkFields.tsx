@@ -16,6 +16,11 @@ import {
 } from '@/types/schema'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { editProperties } from '@/handlers/properties/editProperties'
+import { updateLineAddressing } from '@/handlers/properties/updateLineAddressing'
+import { getDomoticaModuleLines } from '@/lib/eendraad/domoticaModuleLines'
+import { isDomoticaPassThroughSymbol } from '@/lib/eendraad/domoticaOutputProtection'
+import { isDaliCapable, isDaliConsumer } from '@/lib/controlLink/daliControl'
+import { DomoticaLineMap } from './DomoticaLineMap'
 import { getDomoticaBusContext, getDomoticaBusLabel } from '@/lib/controlLink/domoticaBus'
 import {
   buildControlDeviceIndex,
@@ -27,6 +32,7 @@ import {
   getChannelCapacity,
   getNextFreeChannel,
   issuesForConnection,
+  issuesForFedOutput,
   normalizeChannel,
   validateControlDevices,
   type ConnectedEndpointEntry,
@@ -202,8 +208,8 @@ function ChannelChips({
   if (!options) return null
   const usedBy = new Map<string, string>()
   for (const entry of device.connections) {
-    if (entry.bus || entry.direction !== 'output' || entry.endpoint.id === endpointId || entry.channel == null) continue
-    usedBy.set(addressKey(entry.channel), entry.endpoint.label.trim() || '?')
+    if (entry.bus || entry.direction !== 'output' || (entry.fedOutput ? entry.connectionId : entry.endpoint.id) === endpointId || entry.channel == null) continue
+    usedBy.set(addressKey(entry.channel), (entry.fedOutput?.label ?? entry.endpoint.label).trim() || '?')
   }
   const current = channel != null ? addressKey(channel) : undefined
   return (
@@ -270,7 +276,7 @@ function ControlAddressingInputs({
           id={channelId}
           type="text"
           className={inputClass}
-          placeholder={t('endpoints.controlLink.channelPlaceholder', '3, C, Q7')}
+          placeholder={getChannelSystem(device) === 'dali' ? '0' : t('endpoints.controlLink.channelPlaceholder', '3, C, Q7')}
           value={normalizeChannel(addressing.channel) ?? ''}
           resetKey={resetKey}
           onCommit={(value) =>
@@ -295,7 +301,7 @@ function ControlAddressingInputs({
             id={groupsId}
             type="text"
             className={inputClass}
-            placeholder={namedFunctions ? undefined : t('endpoints.controlLink.groupsPlaceholder', '1/1/3, 1/4/3')}
+            placeholder={namedFunctions ? undefined : getChannelSystem(device) === 'dali' ? 'G0, G3' : t('endpoints.controlLink.groupsPlaceholder', '1/1/3, 1/4/3')}
             value={formatGroups(addressing.groups)}
             resetKey={resetKey}
             onCommit={(value) => {
@@ -432,7 +438,9 @@ function DomoticaStringConnectionFields({
         <CustomDropdown id={systemId} ariaLabel={t('endpoints.controlLink.busSystem', 'Bus system')}
           value={wire.busSystem ?? ''} onChange={(value) => onChange({ busSystem: (value || undefined) as ControlSystem | undefined })}
           options={[
-            { value: '', label: [t('endpoints.controlLink.moduleSystem', 'Module system'), inherited].filter(Boolean).join(' · ') },
+            { value: '', label: inherited && parent.domoticaProps?.system
+              ? `${t('endpoints.controlLink.sameAsModule', 'Same as module')} (${inherited})`
+              : t('endpoints.controlLink.sameAsModule', 'Same as module') },
             ...CONTROL_SYSTEMS.map((system) => ({ value: system, label: systemLabel(system) })),
           ]} />
       </div>
@@ -462,8 +470,83 @@ export function DomoticaOutputConnectionFields({
   </DomoticaGroup>
 }
 
+/**
+ * Channel and groups of a module output that feeds a circuit of its own, named after that circuit. The whole
+ * circuit is the one addressed load; the address stays on the module output when the circuit is deleted.
+ */
+export function FedOutputAddressFields({ moduleEndpointId, outputIndex }: { moduleEndpointId: string; outputIndex: number }) {
+  const { t } = useTranslation()
+  const { index, issues } = useControlDeviceState()
+  const device = index.devices.get(moduleEndpointId)
+  const entry = device?.connections.find((candidate) => candidate.fedOutput?.outputIndex === outputIndex)
+  if (!device || !entry?.fedOutput) return null
+  return (
+    <DomoticaGroup title={`${t('endpoints.controlLink.section', 'Domotics')} · ${entry.fedOutput.label}`} summary={entry.channel} warning={issuesForFedOutput(issues, entry.connectionId).length > 0}>
+      <ControlAddressingInputs
+        endpointId={entry.connectionId}
+        device={device.fields}
+        chipsDevice={device}
+        addressing={{ channel: entry.channel, groups: entry.groups }}
+        issues={issuesForFedOutput(issues, entry.connectionId)}
+        onChange={({ channel, groups }) => editProperties({ edits: [{
+          kind: 'domoticaOutputWire', ids: [moduleEndpointId], outputGroup: 'endpoint', outputIndex,
+          set: { channel: normalizeChannel(channel), groups: groups?.length ? groups : undefined },
+        }] })}
+      />
+    </DomoticaGroup>
+  )
+}
+
 /** Channel and groups for an endpoint wired to a domotica module. */
-export function DomoticaChildAddressFields({
+export function DomoticaChildAddressFields(props: {
+  endpointId: string
+  endpoint: Endpoint
+  onUpdate: (id: string, updates: Partial<Endpoint>) => void
+}) {
+  const { endpointId, endpoint } = props
+  const { t } = useTranslation()
+  const { panels, issues } = useControlDeviceState()
+  const setSelection = useUIStore((state) => state.setSelection)
+  const child = endpoint.domoticaChildProps
+  if (!child) return null
+  const { module, line } = findModuleLine(panels, endpoint)
+  const bus = getDomoticaBusContext(panels, endpoint)
+  // A symbol the output only passes through has nothing of its own to set.
+  const passesThrough = !bus && line?.primary != null && line.primary.id !== endpointId && isDomoticaPassThroughSymbol(endpoint.symbol)
+  const link = module && line && (
+    <button type="button" className="text-left text-sm text-sky-700 hover:underline dark:text-sky-300"
+      onClick={() => setSelection({ type: 'endpoint', ids: [module.id] })}>
+      {t('endpoints.controlLink.onLine', 'On {{name}} of {{module}}', { name: line.name, module: module.label })}
+    </button>
+  )
+  return (
+    <DomoticaGroup
+      title={t('endpoints.controlLink.section', 'Domotics')}
+      summary={bus ? getDomoticaBusLabel(bus) || t('endpoints.controlLink.bus', 'Bus') : getConnectionDirection(endpoint) === 'input'
+        ? getControlButtonAddress(child, 0).channel
+        : normalizeChannel(child.channel)}
+      warning={issuesForConnection(issues, endpointId).length > 0}
+    >
+      {link}
+      {!passesThrough && <DomoticaLineAddressFields {...props} />}
+    </DomoticaGroup>
+  )
+}
+
+function findModuleLine(panels: ReturnType<typeof useElectricalPanels>, endpoint: Endpoint) {
+  const child = endpoint.domoticaChildProps
+  const entry = child && child.outputGroup === 'endpoint'
+    ? collectControlLinkEntries(panels).find((candidate) => candidate.endpoint.id === child.parentEndpointId)
+    : undefined
+  return {
+    module: entry?.endpoint,
+    line: entry && getDomoticaModuleLines(entry.circuit, entry.endpoint)
+      .find((candidate) => candidate.endpoints.some((member) => member.id === endpoint.id)),
+  }
+}
+
+/** Connection, bus identity and addressing of the output line `endpoint` stands on. */
+function DomoticaLineAddressFields({
   endpointId,
   endpoint,
   onUpdate,
@@ -485,14 +568,17 @@ export function DomoticaChildAddressFields({
     (issue.kind === 'duplicate-bus-device-address' && issue.endpointIds.includes(endpointId)))
   const connectionIssues = issuesForConnection(issues, endpointId)
   const isOutput = getConnectionDirection(endpoint, 'wired') === 'output'
+  // One output is one channel: a chain shows and edits it as a whole.
+  const members = !bus && isOutput
+    ? (findModuleLine(panels, endpoint).line?.endpoints ?? []).filter((member) => getConnectionDirection(member, 'wired') === 'output')
+    : []
+  const channels = members.flatMap((member) => normalizeChannel(member.domoticaChildProps?.channel) ?? [])
+  const chained = members.length > 1 && new Set(channels.map(addressKey)).size <= 1
+  const addressing = chained
+    ? { ...child, channel: channels[0], groups: normalizeGroups(members.flatMap((member) => member.domoticaChildProps?.groups ?? [])) }
+    : child
   return (
-    <DomoticaGroup
-      title={t('endpoints.controlLink.section', 'Domotics')}
-      summary={bus ? getDomoticaBusLabel(bus) || t('endpoints.controlLink.bus', 'Bus') : getConnectionDirection(endpoint) === 'input'
-        ? getControlButtonAddress(child, 0).channel
-        : normalizeChannel(child.channel)}
-      warning={connectionIssues.length > 0}
-    >
+    <>
       {parent && <DomoticaStringConnectionFields key={`${parent.id}:${child.outputGroup}:${child.outputIndex}`} parent={parent} wire={wire} onChange={(set) => {
         editProperties({ edits: [{ kind: 'domoticaOutputWire', ids: [parent.id], outputGroup: child.outputGroup, outputIndex: child.outputIndex, set }] })
       }} />}
@@ -520,13 +606,47 @@ export function DomoticaChildAddressFields({
         device={bus ? { system: bus.system } : device?.fields}
         chipsDevice={isOutput && !bus ? device : undefined}
         bus={!!bus}
-        addressing={child}
+        addressing={addressing}
         issues={connectionIssues}
-        onChange={(addressing) =>
-          onUpdate(endpointId, { domoticaChildProps: { ...child, ...addressing } })
-        }
+        onChange={(next) => {
+          if (chained) updateLineAddressing(members, { channel: next.channel, groups: next.groups })
+          else onUpdate(endpointId, { domoticaChildProps: { ...child, ...next } })
+        }}
       />
-    </DomoticaGroup>
+    </>
+  )
+}
+
+/** The module's line map with the fields of the clicked line. */
+function DomoticaModuleLines({ endpoint, onUpdate }: { endpoint: Endpoint; onUpdate: (id: string, updates: Partial<Endpoint>) => void }) {
+  const { t } = useTranslation()
+  const { panels, index } = useControlDeviceState()
+  const entry = collectControlLinkEntries(panels).find((candidate) => candidate.endpoint.id === endpoint.id)
+  if (!entry) return null
+  const wires = endpoint.domoticaProps?.endpointOutputWires
+  const fed = new Map(index.devices.get(endpoint.id)?.connections
+    .flatMap((connection) => connection.fedOutput ? [[connection.fedOutput.outputIndex, connection.fedOutput.label] as const] : []))
+  return (
+    <DomoticaLineMap
+      lines={getDomoticaModuleLines(entry.circuit, endpoint)}
+      isBus={(line) => wires?.[line.outputIndex]?.connectionType === 'bus'}
+      fedName={(line) => line.primary ? undefined : fed.get(line.outputIndex)}
+      renderLine={(line) => {
+        if (!line.primary) return <FedOutputAddressFields moduleEndpointId={endpoint.id} outputIndex={line.outputIndex} />
+        // Switches and bus devices are addressed one by one; other loads share the line's channel.
+        const bus = wires?.[line.outputIndex]?.connectionType === 'bus'
+        const shown = line.endpoints.filter((member) => member === line.primary ||
+          (!isDomoticaPassThroughSymbol(member.symbol) && (bus || getConnectionDirection(member, 'wired') === 'input')))
+        return shown.map((member, position) => (
+          <div key={member.id} className="space-y-2">
+            {shown.length > 1 && <div className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+              {position + 1}. {t(`symbols.${member.symbol}`, member.symbol ?? '')}
+            </div>}
+            <DomoticaLineAddressFields endpointId={member.id} endpoint={member} onUpdate={onUpdate} />
+          </div>
+        ))
+      }}
+    />
   )
 }
 
@@ -549,13 +669,18 @@ export function ControlLinkOperatedByFields({
   const link = endpoint.controlLink
   const direction = getConnectionDirection(endpoint, 'linked')
   const devices = useMemo(() => [...index.devices.values()].filter((device) =>
-    canLinkControlDevice(panels, endpoint, device.endpoint.id)
+    canLinkControlDevice(panels, endpoint, device.endpoint.id) &&
+      (!isDaliConsumer(endpoint) || isDaliCapable(device.endpoint) || endpoint.controlLink?.deviceId === device.endpoint.id)
   ), [index, panels, endpoint])
+  const dali = isDaliConsumer(endpoint)
   const linkedDevice = link ? index.devices.get(link.deviceId) : undefined
   const contextCircuitId = useMemo(
     () => collectControlLinkEntries(panels).find((entry) => entry.endpoint.id === endpointId)?.circuit.id,
     [panels, endpointId]
   )
+
+  // No section on every lamp in a project that has nothing to control it with.
+  if (dali && !link && devices.length === 0) return null
 
   const connectionIssues = issuesForConnection(issues, endpointId)
   const summary = linkedDevice
@@ -610,8 +735,8 @@ export function ControlLinkOperatedByFields({
           key={endpointId}
           endpoint={endpoint}
           endpointId={endpointId}
-          device={linkedDevice?.fields}
-          chipsDevice={direction === 'output' ? linkedDevice : undefined}
+          device={dali ? { system: 'dali' } : linkedDevice?.fields}
+          chipsDevice={direction === 'output' && !dali ? linkedDevice : undefined}
           addressing={link}
           issues={connectionIssues}
           onChange={(addressing) =>
@@ -675,15 +800,19 @@ export function ControlDeviceAddressingFields({
           options={systemOptions(t('endpoints.domotica.systems.unspecified', 'Not specified'))}
         />
       </div>
-      {deviceProps.system && (
+      {/* A module runs one system. Older projects may still hold a gateway: shown only so it can be removed. */}
+      {deviceProps.outputSystem && (
         <div>
           <label className={labelClass}>{t('endpoints.domotica.outputSystem', 'Gateway to')}</label>
           <CustomDropdown
-            value={deviceProps.outputSystem ?? NONE_VALUE}
-            onChange={(value) =>
-              update({ outputSystem: value === NONE_VALUE ? undefined : (value as ControlSystem) })
-            }
-            options={systemOptions(t('endpoints.domotica.outputSystem_none', 'No gateway'))}
+            value={deviceProps.outputSystem}
+            onChange={(value) => {
+              if (value === NONE_VALUE) update({ outputSystem: undefined })
+            }}
+            options={[
+              { value: NONE_VALUE, label: t('endpoints.domotica.outputSystem_none', 'No gateway') },
+              { value: deviceProps.outputSystem, label: systemLabel(deviceProps.outputSystem) },
+            ]}
           />
         </div>
       )}
@@ -740,6 +869,7 @@ export function ControlDeviceAddressingFields({
           </p>
         )}
       </div>
+      <DomoticaModuleLines endpoint={endpoint} onUpdate={onUpdate} />
       <ControlLinkConnectedList deviceId={endpointId} />
     </DomoticaGroup>
   )
@@ -805,14 +935,14 @@ function ConnectionRows({
         <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400">{count}</span>
       </div>
       <ul className="space-y-1">
-        {connections.map(({ endpoint, circuit, channel, groups, connectionId, buttonIndex, bus }) => {
-          const hasIssue = issuesForConnection(issues, endpoint.id, buttonIndex).length > 0
+        {connections.map(({ endpoint, circuit, channel, groups, connectionId, buttonIndex, bus, fedOutput }) => {
+          const hasIssue = (fedOutput ? issuesForFedOutput(issues, connectionId) : issuesForConnection(issues, endpoint.id, buttonIndex)).length > 0
           return (
             <li key={connectionId}>
               <button
                 type="button"
                 className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={() => setSelection({ type: 'endpoint', ids: [endpoint.id] })}
+                onClick={() => setSelection(fedOutput ? { type: 'protection', ids: [fedOutput.protectionId] } : { type: 'endpoint', ids: [endpoint.id] })}
               >
                 <span
                   className={`min-w-8 max-w-24 shrink-0 truncate tabular-nums ${hasIssue ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}`}
@@ -820,7 +950,7 @@ function ConnectionRows({
                   {channel ?? '–'}
                 </span>
                 <span className="min-w-0 flex-1 truncate">
-                  {endpoint.label.trim() || '?'}
+                  {(fedOutput?.label ?? endpoint.label).trim() || '?'}
                   {bus?.deviceAddress && <span className="ml-1 text-xs text-gray-500 dark:text-gray-400">{bus.deviceAddress}</span>}
                   {buttonIndex != null && <span className="ml-1 text-xs text-gray-500 dark:text-gray-400">
                     {t('endpoints.controlLink.buttonNumber', 'Button {{number}}', { number: buttonIndex + 1 })}
@@ -853,9 +983,12 @@ function ControlLinkConnectedList({ deviceId }: { deviceId: string }) {
   const device = index.devices.get(deviceId)
   if (!device || device.connections.length === 0) return null
   const capacity = getChannelCapacity(device)
-  const outputs = device.connections.filter((entry) => !entry.bus && entry.direction === 'output')
-  const inputs = device.connections.filter((entry) => !entry.bus && entry.direction === 'input')
-  const busDevices = device.connections.filter((entry) => entry.bus)
+  // Symbols drawn on the module's outputs are in the map; these lists hold the rest.
+  const offMap = device.connections.filter((entry) => !entry.fedOutput &&
+    !(entry.source === 'wired' && entry.endpoint.domoticaChildProps?.outputGroup === 'endpoint'))
+  const outputs = offMap.filter((entry) => !entry.bus && entry.direction === 'output')
+  const inputs = offMap.filter((entry) => !entry.bus && entry.direction === 'input')
+  const busDevices = offMap.filter((entry) => entry.bus)
 
   return (
     <>

@@ -206,6 +206,15 @@ export function getOneWireConductorMarkLabelShift(
   )
 }
 
+/** Route and supply glyph intervals along the wire that a neighbouring decoration must clear. */
+export function getOneWireRouteObstacles(
+  segment: WireSegment,
+  decorations: OneWireConductorMarkDecorations
+): Array<[number, number]> {
+  const vertical = segment.startPoint.x === segment.endPoint.x
+  return routeObstacles(segment, decorations, vertical).fixed
+}
+
 function padded(centre: number, halfLength: number, gap = DECORATION_GAP): [number, number] {
   return [centre - halfLength - gap, centre + halfLength + gap]
 }

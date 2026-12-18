@@ -24,11 +24,15 @@ export function getEendraadSymbolSizeReports(
   paperSize: ExportPaperSize,
   getPanelTitle: (panelLayout: BottomUpPanelLayout) => string,
   getFreeNotes?: (panelLayout: BottomUpPanelLayout) => readonly PaintRect[],
+  /** Scale of a board printed on a one-page sheet; undefined for one on its ordinary pages. */
+  getSheetScale?: (panelLayout: BottomUpPanelLayout) => number | undefined,
 ): EendraadSymbolSizeReport[] {
   return panelLayouts.flatMap((panelLayout) => {
     if (panelLayout.frameRole === 'supply' || panelLayout.circuits.length === 0) return []
     const title = getPanelTitle(panelLayout)
-    const symbolMm = getEendraadBoardScale(panelLayout, paperSize, title, getFreeNotes?.(panelLayout)) * EENDRAAD_SYMBOL_ARTWORK_PX
+    const scale = getSheetScale?.(panelLayout) ??
+      getEendraadBoardScale(panelLayout, paperSize, title, getFreeNotes?.(panelLayout))
+    const symbolMm = scale * EENDRAAD_SYMBOL_ARTWORK_PX
     return [{
       panelId: panelLayout.diagramId ?? panelLayout.panel.id,
       title: title.split('\n')[0] ?? title,
@@ -44,6 +48,7 @@ export function getUndersizedEendraadBoards(
   paperSize: ExportPaperSize,
   getPanelTitle: (panelLayout: BottomUpPanelLayout) => string,
   getFreeNotes?: (panelLayout: BottomUpPanelLayout) => readonly PaintRect[],
+  getSheetScale?: (panelLayout: BottomUpPanelLayout) => number | undefined,
 ): EendraadSymbolSizeReport[] {
-  return getEendraadSymbolSizeReports(panelLayouts, paperSize, getPanelTitle, getFreeNotes).filter((report) => report.belowMinimum)
+  return getEendraadSymbolSizeReports(panelLayouts, paperSize, getPanelTitle, getFreeNotes, getSheetScale).filter((report) => report.belowMinimum)
 }

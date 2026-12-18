@@ -71,5 +71,8 @@ export const symbolTooltipsDE = {
   "solar_panel": "PV-String oder Solarpanel mit Gleichspannung",
   "battery": "DC-Batteriespeicher.",
   "dc_dc_converter": "DC-DC-Wandler zur direkten Verwendung zwischen Solarmodulen und Batterien.",
-  "note": "Freie Notiz oder Beschriftung im Schaltplan."
+  "note": "Freie Notiz oder Beschriftung im Schaltplan.",
+  "data_outlet_utp": "Netzwerkdose (UTP/RJ45), nur im Grundriss. Nicht Teil des elektrischen Schaltplans.",
+  "data_outlet_coax": "Koaxialdose für TV oder Antenne, nur im Grundriss. Nicht Teil des elektrischen Schaltplans.",
+  "data_outlet_generic": "Daten- oder Telekommunikationsdose (leeres Feld), nur im Grundriss. Nicht Teil des elektrischen Schaltplans."
 } as const

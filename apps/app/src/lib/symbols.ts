@@ -1,15 +1,11 @@
-/**
- * Symbol Library Catalog
- *
- * Metadata for all electrical symbols in Eendra
- * Based on Belgian electrical diagram standards (AREI/RGIE)
- */
+/** Symbol library catalog: metadata for all symbols in Eendra (Belgian AREI/RGIE electrical diagram standards). */
 
 import { getPushbuttonOverlayPath, type SwitchSymbolProps } from './switchSymbolProps'
 export type { SwitchSymbolProps } from './switchSymbolProps'
 import type { ElectricalDomain } from '../types/schema'
 import { DEFAULT_ELECTRICAL_DOMAIN as DEFAULT_DOMAIN } from '../types/schema'
 import { DOMOTICA_SHARED_TAGS, libraryPresetEntries } from './libraryPresetEntries'
+import { telecomSymbols } from './telecomSymbols'
 
 export interface SymbolMetadata {
   id: string
@@ -58,6 +54,7 @@ export const symbolCategories = {
   metering: 'Metering',
   energyConversion: 'Energy Conversion',
   notes: 'Notes & Labels',
+  telecom: 'Data & Telecom',
 } as const
 
 export const symbols: SymbolMetadata[] = [
@@ -1194,6 +1191,7 @@ export const symbols: SymbolMetadata[] = [
     svgPath: '/symbols/notes/note.svg',
     tags: ['note', 'label', 'text', 'notitie', 'étiquette'],
   },
+  ...telecomSymbols,
 ]
 
 /** Get symbols by category */
@@ -1488,7 +1486,9 @@ export function getSwitchSymbolPaths(
       basePath = '/symbols/switches/switch_1p_changeover.svg'
       break
     case 'switch_1p_pull':
-      basePath = '/symbols/switches/switch_1p_pull.svg'
+      basePath = sp.pullTwoWay
+        ? '/symbols/switches/switch_1p_pull_twoway.svg'
+        : '/symbols/switches/switch_1p_pull.svg'
       if (verklikkerlamp) overlayPath = SWITCH_OVERLAY_PATHS.overlayLight
       break
     case 'switch_shutter':

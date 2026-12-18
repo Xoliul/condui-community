@@ -92,6 +92,9 @@ export const symbolTooltipsEn = {
   solar_panel: 'PV string or solar panel on DC.',
   battery: 'Battery storage on DC.',
   note: 'Free note or label on the diagram.',
+  data_outlet_utp: 'Network outlet (UTP/RJ45) on the floor plan only. Not part of the electrical diagram.',
+  data_outlet_coax: 'Coax outlet for TV or antenna on the floor plan only. Not part of the electrical diagram.',
+  data_outlet_generic: 'Data or telecom outlet (empty box) on the floor plan only. Not part of the electrical diagram.'
 } as const
 
 export type SymbolTooltipId = keyof typeof symbolTooltipsEn

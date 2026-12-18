@@ -45,8 +45,8 @@ import {
   getHorizontalDomoticaFeedNode,
 } from './deriveHorizontalDomoticaFeed'
 import { CIRCUIT_WIRE_LABEL_BASE_SPAN, TERMINAL_STRIP_WIRE_LABEL_SPAN } from './trunkDeviceSpacing'
+import { getFirstTrunkRowY, getTrunkSectionLabelPoints } from './trunkSectionLabelPoints'
 import { isStripLedSupplyTapCircuit } from '@/lib/supplyTaps/stripTapLoads'
-import { isSharedJunctionSymbol } from '@/lib/junctionIdentity'
 import {
   DOMOTICA_BRANCH_LEAD,
   DOMOTICA_BOX_WIDTH,
@@ -56,6 +56,7 @@ import {
 import {
   CIRCUIT_CONVERTER_OUTPUT_BRANCH_LEAD,
   getCircuitConverterDcPorts,
+  getConverterNodeOutputPitch,
   getCircuitConverterDcConnectionCount,
   supportsCircuitConverterDcConnections,
 } from './circuitConverterGeometry'
@@ -195,7 +196,7 @@ function deriveCircuitConverterDcConnectionWires(
     x: converterNode.bounds.x,
     y: converterNode.bounds.y,
   }
-  const geometry = { dcPorts: getCircuitConverterDcPorts(device, anchor, converterNode.converterGrowthDirection) }
+  const geometry = { dcPorts: getCircuitConverterDcPorts(device, anchor, converterNode.converterGrowthDirection, getConverterNodeOutputPitch(device, converterNode.bounds.width)) }
   const wireProps = getCircuitWirePropertiesForDomain(circuit, 'DC')
   const result: WireSegment[] = []
 
@@ -659,6 +660,7 @@ export function deriveMcbWires(
       const firstTrunkDevice = trunkDeviceNodes[0]?.domainRef as TrunkDevice | undefined
       const terminalStripDirectlyAfterProtection = firstTrunkDevice?.symbol === 'terminal_strip'
       let lastTrunkSegment: WireSegment | undefined
+      const firstOwnRowY = crossbarY ?? getFirstTrunkRowY(getTrunkOwnBranchNodes(branchNodes)) // where route symbols above the top device stop
       for (let i = 0; i < waypoints.length - 1; i++) {
         const from = waypoints[i]
         const to = waypoints[i + 1]
@@ -671,10 +673,6 @@ export function deriveMcbWires(
         const toNode = allTrunkNodes[i + 1] // undefined for the last segment (→ branch/endpoint)
         const toEndpointRef = to.deviceId ?? toNode?.domainId
         const fromTrunkDevice = fromNode?.domainRef as TrunkDevice | undefined
-        const toTrunkDevice = toNode?.domainRef as TrunkDevice | undefined
-        const bordersSharedJunction =
-          isSharedJunctionSymbol(fromTrunkDevice?.symbol) ||
-          isSharedJunctionSymbol(toTrunkDevice?.symbol)
 
         const endsAtDedicatedConverterOutput =
           i === waypoints.length - 2 &&
@@ -721,14 +719,13 @@ export function deriveMcbWires(
                   y: Math.max(adjustedEnd.y, adjustedStart.y - TERMINAL_STRIP_WIRE_LABEL_SPAN),
                 },
               }
-            : {}),
-          // A shared junction creates a real wire-section boundary, so both
-          // adjacent sections expose their own label by default. Other trunk
-          // runs retain the single-label default. A section override always
-          // wins, allowing either side to be hidden independently.
+            : getTrunkSectionLabelPoints({ start: adjustedStart, end: adjustedEnd, last: i === waypoints.length - 2, lastBaseEnd: baseWireLabelEndPoint(adjustedStart, adjustedEnd), firstRowY: firstOwnRowY })),
+          // Keep the circuit's default wire specs and route markers on the
+          // lower section beside its protection. A section override can still
+          // reveal or hide labels on any individual trunk section.
           hideWireLabel:
             segmentWireProps.hideWireLabel ??
-            (hideAllWireLabels ? true : i === 0 || bordersSharedJunction ? undefined : true),
+            (hideAllWireLabels ? true : i !== 0),
         })
 
         // After this segment, update domain if the next node is a conversion component

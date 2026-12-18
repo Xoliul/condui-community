@@ -19,5 +19,5 @@ export function useInfoBlockHeight(enabled = true): number {
   const font = useCanvasFontFamily()
   const country = t('installation.countryBelgium', 'Belgium')
   return useProjectStore((state) =>
-    getInfoBlockContent(enabled ? state.currentProject : null, profile, country, font).height)
+    enabled ? getInfoBlockContent(state.currentProject, profile, country, font).height : 0)
 }

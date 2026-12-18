@@ -95,6 +95,9 @@ export const symbolTooltipsFrBE = {
   solar_panel: 'Chaîne PV ou panneau solaire en courant continu.',
   battery: 'Stockage batterie en courant continu.',
   note: 'Note libre ou étiquette sur le schéma.',
+  data_outlet_utp: 'Prise réseau (UTP/RJ45), uniquement sur le plan. Ne fait pas partie du schéma électrique.',
+  data_outlet_coax: 'Prise coaxiale pour TV ou antenne, uniquement sur le plan. Ne fait pas partie du schéma électrique.',
+  data_outlet_generic: 'Prise de données ou de télécommunication (case vide), uniquement sur le plan. Ne fait pas partie du schéma électrique.'
 } as const
 
 export type SymbolTooltipId = keyof typeof symbolTooltipsFrBE

@@ -82,13 +82,16 @@ export function searchLibrarySymbols(
   const available = symbols.filter(isSymbolAvailableInLibrary)
   const variants = findVariantMatches(query)
 
-  // One or two letters only complete the start of a name; presets then need the exact alias.
+  // One or two letters only complete the start of a name (or equal a whole tag); presets then need the exact alias.
   const shortPrefix =
     normalizedQuery.length > 0 && normalizedQuery.length <= 2 && !normalizedQuery.includes(' ')
   let generic: SymbolMetadata[]
   if (shortPrefix) {
-    generic = available.filter((symbol) =>
-      normalizePresetQuery(getLocalizedSymbolName(symbol, locale)).startsWith(normalizedQuery)
+    // A tag that is exactly the query ("tv", "pv") counts as well: it is a whole word, not a prefix.
+    generic = available.filter(
+      (symbol) =>
+        normalizePresetQuery(getLocalizedSymbolName(symbol, locale)).startsWith(normalizedQuery) ||
+        symbol.tags.some((tag) => normalizePresetQuery(tag) === normalizedQuery)
     )
   } else if (variants.length > 0) {
     // Variants answer the query; fuzzy fallback would only add noise next to them.

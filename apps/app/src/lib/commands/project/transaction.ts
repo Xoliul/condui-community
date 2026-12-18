@@ -17,8 +17,8 @@ import type { ParsedInvocation } from './registry'
 import { CommandError, type CommandEnv, type CommandResult } from './types'
 import { resolveCreatedReferences } from './batchReferences'
 import { assertNoNewDuplicateIds, assertNoNewPlanPlacementConflicts } from './planPlacementIntegrity'
-import { assertNoNewHorizontalDomoticaViolations } from './horizontalDomoticaIntegrity'
-import { assertNoNewLooseOutputProtections } from './outputProtectionIntegrity'
+import { assertNoNewHorizontalDomoticaViolations, drawGrownDomoticaHorizontal } from './horizontalDomoticaIntegrity'
+import { assertNoNewDanglingFedAnchors, assertNoNewLooseOutputProtections } from './outputProtectionIntegrity'
 import { assertNoNewClampMeterViolations } from './clampMeterIntegrity'
 import { assertDirectTrunkFeedersCarryNoLoads, assertStripLedSupplyTapsCarryNoLoads, assertBackupTapsKeepTheirLine } from './directTrunkFeederIntegrity'
 import { hasDirectBackupRail, reconcileDirectBackupRailFeeds } from '@/lib/supplyAssembly/directBackupRailFeed'
@@ -51,7 +51,7 @@ function finalizeProjectDomain(base: ProjectV2, edited: ProjectV2): ProjectV2 {
         clearClampTargets(draft as ProjectV2, stale)
       })
     : followed
-  return raiseSchemaVersionFromContent(unlinked)
+  return raiseSchemaVersionFromContent(drawGrownDomoticaHorizontal(base, unlinked))
 }
 
 /**
@@ -160,6 +160,7 @@ export function applyCommandBatch(
   assertNoNewDuplicateIds(base, project)
   assertNoNewHorizontalDomoticaViolations(base, project)
   assertNoNewLooseOutputProtections(base, project)
+  assertNoNewDanglingFedAnchors(base, project)
   assertNoNewClampMeterViolations(base, project)
   assertDirectTrunkFeedersCarryNoLoads(base, project)
   assertStripLedSupplyTapsCarryNoLoads(base, project)

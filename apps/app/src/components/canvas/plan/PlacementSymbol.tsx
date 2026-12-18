@@ -12,6 +12,9 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { planSymbolColor } from '@/lib/plan/planColors'
 import { selectProjectPlanWiringVisibility } from '@/lib/projectV2/planWiring'
 import { useThemeColors } from '@/lib/theme/hooks'
+import { SocketMultiplierBadge } from '@/components/canvas/eendraad/SocketMultiplierBadge'
+import { getSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
+import { PlacementDebugOutline } from './PlacementDebugOutline'
 import { logger } from '@/lib/logger'
 import {
   getSymbolById,
@@ -675,7 +678,7 @@ function PlacementSymbolInner({
   const outlineWidth = isPanelLike ? symbolWidth : symbolSize
   const outlineHeight = isPanelLike ? symbolHeight : symbolSize
   const socketOffset = MULTI_SOCKET_OFFSET * (symbolSize / SYMBOL_SIZE)
-  const socketExtraWidth = Math.max(0, socketCount - 1) * socketOffset
+  const socketExtraWidth = getSocketExtraWidth(socketCount) * (symbolSize / SYMBOL_SIZE)
   const finalOutlineWidth = outlineWidth + socketExtraWidth
 
   const touchPrimary = useTouchPrimaryDevice()
@@ -965,21 +968,14 @@ function PlacementSymbolInner({
       onClick={handleClick}
       onTap={handleClick}
     >
-      {planPlacementDebug && (
-        <Rect
-          x={-outlineWidth / 2}
-          y={-outlineHeight / 2}
-          width={finalOutlineWidth}
-          height={outlineHeight}
-          fill={isHoveredAny ? 'rgba(234, 88, 12, 0.18)' : 'rgba(14, 165, 233, 0.12)'}
-          stroke={isHoveredAny ? '#ea580c' : '#0ea5e9'}
-          strokeWidth={1}
-          dash={[4, 3]}
-          listening={false}
-        />
-      )}
-      {/* Render socket symbols (1-4 copies offset in local +X, which rotates with the group) */}
-      {Array.from({ length: socketCount }, (_, i) => (
+      <PlacementDebugOutline
+        visible={planPlacementDebug}
+        hovered={isHoveredAny}
+        width={finalOutlineWidth}
+        height={outlineHeight}
+      />
+      {/* Render up to four socket symbols; larger groups use a multiplier badge. */}
+      {Array.from({ length: socketCount > 4 ? 1 : socketCount }, (_, i) => (
         <Group key={i} x={i * socketOffset}>
           {isPanelSymbol ? (
             <Rect
@@ -1354,6 +1350,10 @@ function PlacementSymbolInner({
           )}
         </Group>
       ))}
+
+      {isSocket && endpoint && socketCount > 4 && (
+        <SocketMultiplierBadge endpoint={endpoint} count={socketCount} x={outlineWidth / 2 + socketExtraWidth / 2} y={-outlineHeight / 2} rotation={-(rotationOverrideDeg ?? dragRotation ?? placement.rotationDeg)} fontFamily={fontFamily} fill={symbolColor} scale={symbolSize / SYMBOL_SIZE} />
+      )}
 
       {/* Circuit indicator lines for panel symbols */}
       {isPanelSymbol &&

@@ -184,7 +184,7 @@ export interface SupplyConnectionWireProperties {
   hideWireLabel?: boolean
   showFireClassLabel?: boolean
   wireLengthM?: number
-  showWireLengthLabel?: boolean
+  showWireLengthLabel?: boolean; showConductorColours?: boolean
 }
 
 export interface SupplyConnection {

@@ -81,6 +81,8 @@ export function anchorConductorIdSeed(anchor: string): string {
   return `default:${anchor}`
 }
 
+const isPositionalMarking = (marking: string) => /^\d+$/.test(marking)
+
 /**
  * Carries core ids from the previous list onto a rebuilt one (reseed after a cable or phase change).
  *
@@ -89,7 +91,9 @@ export function anchorConductorIdSeed(anchor: string): string {
  *   that are unchanged in place (same index, same key); the rest get new ids.
  * - Cores of the previous list without a counterpart disappear; new cores get new ids.
  *
- * Kept cores retain their colour and marking unless the new list sets them.
+ * Kept cores retain their colour, authored colour code and marking unless the new list sets them.
+ * A numbered core's marking follows its position, so a previous marking that is not just its old
+ * position number (an authored `+24V`) wins over the new position number.
  */
 export function reconcileConductors(
   previous: readonly WireConductor[],
@@ -122,7 +126,11 @@ export function reconcileConductors(
     const kept: WireConductor = { ...conductor, id }
     if (keptId && match) {
       if (kept.colour === undefined && match.colour !== undefined) kept.colour = match.colour
-      if (kept.marking === undefined && match.marking !== undefined) kept.marking = match.marking
+      if (kept.colourCode === undefined && match.colourCode !== undefined) kept.colourCode = match.colourCode
+      if (match.marking !== undefined && (kept.marking === undefined || isPositionalMarking(kept.marking))) {
+        const previousIndex = previous.indexOf(match)
+        if (kept.marking === undefined || match.marking !== String(previousIndex + 1)) kept.marking = match.marking
+      }
     }
     return kept
   })

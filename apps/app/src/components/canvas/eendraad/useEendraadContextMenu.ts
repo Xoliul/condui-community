@@ -410,6 +410,19 @@ export function useEendraadContextMenu({
         }
       }
 
+      if (selection.type === 'wire') {
+        const refs = resolveSelectionDeleteRefs(selection, 'oneWire')
+        if (refs.length > 0) {
+          items.push({
+            label: t(refs.length > 1 ? 'contextMenu.deleteAll' : 'contextMenu.delete'),
+            icon: getContextMenuIcon('delete'),
+            onClick: () => deleteProjectEntities(refs, { onDeleted: clearSelection }),
+            variant: 'danger',
+          })
+        }
+        return items
+      }
+
       // Check for multi-selection (2+ items selected, regardless of whether right-click hit an element)
       const hasMultiSelection = selection.ids.length > 1
 

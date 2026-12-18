@@ -9,6 +9,8 @@ import {
   getSupplyDeviceSerialNumbers,
 } from '@/lib/supplyAssembly/inverterMultipliers'
 import { getSupplyInverterUnitPhaseAssignments } from '@/lib/supplyAssembly/supplyConverterPhases'
+import { setControlGroupNameInProject } from '@/lib/controlLink/controlGroupNames'
+import { renumberControlGroupInProject } from '@/lib/controlLink/renumberControlGroupInProject'
 import { normalizePatch } from './propertyPatch'
 import {
   ensureInstallationFeedTopology,
@@ -60,7 +62,7 @@ import {
   setOneWireLabelVisibilityInProject,
 } from '@/lib/eendraad/oneWireLabelVisibility'
 import { findWireRunForAnchor, selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import { resizeConverterDcConnectionsInProject } from './resizeConverterProperties'
 import { planTerminalStripPairAssignment } from '@/lib/terminalStrip/labels'
 import { queryAllSupplyTrunkDevices } from '@/lib/feedTopology'
@@ -154,7 +156,7 @@ export function checkExtraElectricalAction(
       }
     return { ok: true }
   }
-  if (action.kind === 'oneWireLabelVisibility' || action.kind === 'oneWireCaptionDisplay') return { ok: true }
+  if (action.kind === 'oneWireLabelVisibility' || action.kind === 'oneWireCaptionDisplay' || action.kind === 'controlGroupName' || action.kind === 'controlGroupRenumber') return { ok: true }
   let exists = false
   if (action.kind === 'auxiliaryPlanVisibility')
     exists = selectProjectAuxiliaryElectricalEnclosures(project).some(
@@ -163,7 +165,7 @@ export function checkExtraElectricalAction(
   else if (action.kind === 'panelFeedOrganization' || action.kind === 'supplyWire')
     exists = !!findPanelById(getProjectElectricalPanels(project), action.panelId)
   else if (action.kind === 'wireCableDefault')
-    exists = buildElectricalStructureSnapshot(project).relationships.some(
+    exists = readElectricalStructureSnapshot(project).relationships.some(
       (e) => e.properties?.wireAnchor === action.anchor
     )
   else if (action.kind === 'terminalStripPins')
@@ -438,6 +440,13 @@ export function applyExtraElectricalAction(
   }
   if (action.kind === 'oneWireCaptionDisplay') {
     return setOneWireCaptionDisplayInProject(project, action.caption, action.visible)
+  }
+  if (action.kind === 'controlGroupName') {
+    setControlGroupNameInProject(project, action.system, action.address, action.name)
+    return []
+  }
+  if (action.kind === 'controlGroupRenumber') {
+    return renumberControlGroupInProject(project, action.system, action.from, action.to)
   }
   if (action.kind === 'oneWireLabelVisibility') {
     return setOneWireLabelVisibilityInProject(project, action.label, action.visible)

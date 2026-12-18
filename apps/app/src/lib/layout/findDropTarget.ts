@@ -1460,11 +1460,11 @@ function getHitTestChildren(
 }
 
 /**
- * Accumulate context as we descend the tree.
- * When entering an MCB's subtree, extract the circuitId from the protection's circuits.
- * When entering a branch, collect ordered endpoint IDs for that branch.
+ * Accumulate context while descending: an MCB's subtree gets its circuitId, a branch its ordered endpoint IDs, and the head
+ * of a fed circuit (it hangs inside the parent's branch node) starts without the parent's branch.
  */
-function accumulateContext(node: LayoutNode, ctx: WalkContext): WalkContext {
+function accumulateContext(node: LayoutNode, walk: WalkContext): WalkContext {
+  const ctx = node.fedLaneY != null ? { ...walk, branchEndpoints: undefined, branchEndpointPositions: undefined, branchId: undefined } : walk
   if (node.type === 'mcb' && node.domainRef) {
     const protection = node.domainRef as ProtectionDevice
     const circuitId = protection.circuits?.[0]?.id

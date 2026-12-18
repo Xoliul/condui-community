@@ -10,8 +10,11 @@ import {
   validateDeviceChannel,
   validateDeviceGroup,
 } from './controlAddress'
+import { isDaliConsumer } from './daliControl'
 import { busDeviceAddressKey, busRowLabelKey, rowAddressKey } from './controlLinkNoteContext'
+import { mergeDomoticaLineConnections } from './domoticaLineConnections'
 import { getDomoticaBusContext, getDomoticaBusDeviceFields, getDomoticaBusLabel, type DomoticaBusContext } from './domoticaBus'
+import { fedOutputConnectionId, getFedOutputAddressings } from './fedOutputAddressing'
 import { controlConnectionId, getActiveControlButtonAddresses, getControlButtonCount, setControlButtonAddress } from './buttonAddressing'
 
 export { normalizeChannel } from './controlAddress'
@@ -57,7 +60,8 @@ function contextualOperatingKind(
  */
 export function canHaveControlLink(endpoint: Endpoint | undefined): boolean {
   if (!endpoint || endpoint.domoticaChildProps) return false
-  return endpoint.symbol === 'contact' || endpoint.symbol === 'relay' || isSwitchSymbol(endpoint.symbol)
+  return endpoint.symbol === 'contact' || endpoint.symbol === 'relay' || isSwitchSymbol(endpoint.symbol) ||
+    isDaliConsumer(endpoint)
 }
 
 /** Shared picker/command eligibility: a relay may be both a consumer and an operator,
@@ -74,6 +78,8 @@ export function canLinkControlDevice(
   )
   let current = endpoints.get(deviceId)
   if (!contextualOperatingKind(panels, current, endpoints)) return false
+  // A relay-switched lamp is drawn behind its contact; only a module takes a lamp or driver.
+  if (isDaliConsumer(endpoint) && current?.symbol !== 'domotica') return false
   const visited = new Set([endpoint.id])
   while (current) {
     if (visited.has(current.id) || !contextualOperatingKind(panels, current, endpoints)) return false
@@ -201,6 +207,12 @@ function addRowAddressNotes(entries: ControlLinkEntry[], notes: Map<string, stri
   }
 }
 
+/** A lamp or driver keeps its own note under the address; a contact shows the address only. */
+function linkedNoteText(endpoint: Endpoint, label: string): string {
+  const own = isDaliConsumer(endpoint) && endpoint.notesVisible !== false ? endpoint.notes?.trim() : undefined
+  return own ? `${label}\n${own}` : label
+}
+
 /** Resolved one-wire note text per endpoint id for every endpoint with a valid control link. */
 export function buildControlLinkNoteMap(panels: Panel[]): Map<string, string> {
   const notes = new Map<string, string>()
@@ -215,7 +227,7 @@ export function buildControlLinkNoteMap(panels: Panel[]): Map<string, string> {
     const link = endpoint.controlLink
     const device = link ? devices.get(link.deviceId) : undefined
     if (link && device && getConnectionDirection(endpoint) !== 'input')
-      notes.set(endpoint.id, formatControlLinkLabel(device, link))
+      notes.set(endpoint.id, linkedNoteText(endpoint, formatControlLinkLabel(device, link)))
   }
   return notes
 }
@@ -231,7 +243,7 @@ export function getEndpointOneWireNoteText(
   const linked = endpoint.controlLink && getConnectionDirection(endpoint) !== 'input'
     ? getControlLinkLabel(getProjectElectricalPanels(project), endpoint.controlLink)
     : undefined
-  return getVisibleEndpointNoteText(endpoint, linked)
+  return getVisibleEndpointNoteText(endpoint, linked && linkedNoteText(endpoint, linked))
 }
 
 /** True when the endpoint's own notes are replaced on the one-wire by its control link. */
@@ -295,6 +307,15 @@ export interface ConnectedEndpointEntry extends ControlLinkEntry {
   /** Stable identity when a multiplied pushbutton contributes several input channels. */
   connectionId: string
   buttonIndex?: number
+  /** Every symbol on the output line, when one connection stands for a chain. */
+  lineEndpointIds?: string[]
+  /** A lamp or driver linked over DALI: its address is a DALI one, apart from the module's own channels. */
+  dali?: true
+  /**
+   * Set when the connection is a module output that feeds a circuit of its own: `endpoint` is the module,
+   * `circuit` the fed circuit, and the loads inside it are not listed separately.
+   */
+  fedOutput?: { outputIndex: number; protectionId: string; label: string }
   bus?: {
     key: string
     label: string
@@ -357,7 +378,18 @@ export function buildControlDeviceIndex(panels: Panel[]): ControlDeviceIndex {
     if (endpoint.symbol === 'domotica' && !bus) continue
     devices.get(child.parentEndpointId)?.connections.push(...connectionEntries(entry, 'wired', child, bus))
   }
+  // An output with a circuit of its own is one addressed connection; what hangs inside it adds nothing.
+  for (const fed of getFedOutputAddressings(panels, endpoints)) {
+    if (fed.bus) continue
+    const device = devices.get(fed.moduleEndpointId)
+    device?.connections.push({
+      endpoint: device.endpoint, circuit: fed.circuit, source: 'wired', direction: 'output',
+      channel: fed.channel, groups: fed.groups, connectionId: fedOutputConnectionId(fed.moduleEndpointId, fed.outputIndex),
+      fedOutput: { outputIndex: fed.outputIndex, protectionId: fed.protectionId, label: fed.label },
+    })
+  }
   for (const device of devices.values()) {
+    device.connections = mergeDomoticaLineConnections(device.connections)
     device.connections.sort((left, right) => compareChannels(left.channel, right.channel))
   }
   return { devices, dangling }
@@ -387,6 +419,7 @@ function connectionEntries(
   }
   return [{
     ...entry, source, direction,
+    ...(source === 'linked' && isDaliConsumer(entry.endpoint) ? { dali: true as const } : {}),
     channel: normalizeChannel(addressing.channel),
     groups: normalizeGroups(addressing.groups),
     connectionId: controlConnectionId(entry.endpoint.id),
@@ -428,13 +461,23 @@ export function getNextFreeChannel(
   // A relay usually has one contact; numbering only starts once the user chooses to.
   if (device?.kind === 'relay') return ''
   if (ignoreEndpointId && device?.connections.some((entry) => entry.endpoint.id === ignoreEndpointId && entry.bus)) return ''
+  const consumer = collectControlLinkEntries(panels).find(({ endpoint }) => endpoint.id === ignoreEndpointId)?.endpoint
+  if (isDaliConsumer(consumer)) return getNextDaliAddress(device?.connections ?? [], ignoreEndpointId!)
   const used = (device?.connections ?? [])
-    .filter((entry) => !entry.bus && entry.direction === direction && entry.endpoint.id !== ignoreEndpointId)
+    .filter((entry) => !entry.bus && !entry.dali && entry.direction === direction && entry.endpoint.id !== ignoreEndpointId)
     .map(({ channel }) => channel)
     .filter((channel): channel is string => channel != null)
   if (!used.every((channel) => /^[0-9]+$/.test(channel))) return ''
   const max = used.reduce((highest, channel) => Math.max(highest, Number(channel)), 0)
   return String(max + 1)
+}
+
+/** DALI short addresses run from 0 to 63. */
+function getNextDaliAddress(connections: ConnectedEndpointEntry[], ignoreEndpointId: string): string {
+  const used = connections.filter((entry) => entry.dali && entry.endpoint.id !== ignoreEndpointId)
+    .flatMap(({ channel }) => channel == null ? [] : [Number(/^A?([0-9]+)$/i.exec(channel)?.[1])])
+  const next = Math.max(-1, ...used) + 1
+  return next <= 63 ? String(next) : ''
 }
 
 export interface ChannelCapacity {
@@ -453,7 +496,7 @@ export interface ChannelCapacity {
  * inputs, output connections), since the drawn count covers inputs and outputs together.
  */
 export function getChannelCapacity(device: ControlDeviceEntry): ChannelCapacity {
-  const used = device.connections.filter((entry) => !entry.bus && entry.direction === 'output').length
+  const used = device.connections.filter((entry) => !entry.bus && !entry.dali && entry.direction === 'output').length
   const inputs = device.connections.filter((entry) => entry.direction === 'input').length
   const explicit = device.fields.channelCount
   if (explicit != null && Number.isFinite(explicit) && explicit > 0) {
@@ -476,8 +519,8 @@ export type ControlDeviceIssue =
       endpointIds: string[]
       connectionIds?: string[]
     }
-  | { kind: 'invalid-channel'; deviceId: string; endpointId: string; channel: string; buttonIndex?: number }
-  | { kind: 'invalid-group'; deviceId: string; endpointId: string; group: string; buttonIndex?: number }
+  | { kind: 'invalid-channel'; deviceId: string; endpointId: string; channel: string; buttonIndex?: number; connectionId?: string }
+  | { kind: 'invalid-group'; deviceId: string; endpointId: string; group: string; buttonIndex?: number; connectionId?: string }
   | { kind: 'invalid-device-address'; deviceId: string; address: string }
   | { kind: 'invalid-bus-device-address'; deviceId: string; endpointId: string; address: string }
   | { kind: 'duplicate-bus-device-address'; deviceId: string; busKey: string; address: string; endpointIds: string[] }
@@ -506,8 +549,10 @@ export function validateControlDevices(panels: Panel[]): ControlDeviceIssue[] {
     >()
     const busDevices = new Set<string>()
     const busAddressClaims = new Map<string, { busKey: string; address: string; endpointIds: string[] }>()
-    for (const { endpoint, direction, channel, groups, connectionId, buttonIndex, bus } of device.connections) {
-      const connectionFields = bus ? { system: bus.system } : device.fields
+    for (const { endpoint, direction, channel, groups, connectionId, buttonIndex, bus, fedOutput, lineEndpointIds, dali } of device.connections) {
+      // A fed output has no endpoint of its own: its issues are told apart by connection id.
+      const own = fedOutput ? { connectionId } : {}
+      const connectionFields = bus ? { system: bus.system } : dali ? { system: 'dali' as const } : device.fields
       if (bus && !busDevices.has(endpoint.id)) {
         busDevices.add(endpoint.id)
         if (bus.deviceAddress != null) {
@@ -522,18 +567,18 @@ export function validateControlDevices(panels: Panel[]): ControlDeviceIssue[] {
       }
       if (channel != null) {
         if (!bus && !validateDeviceChannel(connectionFields, channel)) {
-          issues.push({ kind: 'invalid-channel', deviceId, endpointId: endpoint.id, channel, ...(buttonIndex == null ? {} : { buttonIndex }) })
+          issues.push({ kind: 'invalid-channel', deviceId, endpointId: endpoint.id, channel, ...(buttonIndex == null ? {} : { buttonIndex }), ...own })
         }
-        const key = `${bus ? `bus-device:${endpoint.id}:` : ''}${direction}:${addressKey(channel)}`
+        const key = `${bus ? `bus-device:${endpoint.id}:` : dali ? 'dali:' : ''}${direction}:${addressKey(channel)}`
         const claim = claims.get(key) ?? { direction, channel, endpointIds: [], connectionIds: [], numbered: false }
-        claim.endpointIds.push(endpoint.id)
+        claim.endpointIds.push(...(lineEndpointIds ?? [endpoint.id]))
         claim.connectionIds.push(connectionId)
-        claim.numbered ||= buttonIndex != null
+        claim.numbered ||= buttonIndex != null || fedOutput != null
         claims.set(key, claim)
       }
       for (const group of groups) {
         if (!validateDeviceGroup(connectionFields, group)) {
-          issues.push({ kind: 'invalid-group', deviceId, endpointId: endpoint.id, group, ...(buttonIndex == null ? {} : { buttonIndex }) })
+          issues.push({ kind: 'invalid-group', deviceId, endpointId: endpoint.id, group, ...(buttonIndex == null ? {} : { buttonIndex }), ...own })
         }
       }
     }
@@ -575,7 +620,17 @@ export function issuesForConnection(
         ? issue.connectionIds.includes(controlConnectionId(endpointId, buttonIndex))
         : issue.endpointIds.includes(endpointId)
     }
+    if ('connectionId' in issue && issue.connectionId) return false
     return 'endpointId' in issue && issue.endpointId === endpointId &&
       (buttonIndex == null || !('buttonIndex' in issue) || issue.buttonIndex === buttonIndex)
   })
+}
+
+/** Issues that concern one module output with a circuit of its own (see {@link ConnectedEndpointEntry.fedOutput}). */
+export function issuesForFedOutput(issues: ControlDeviceIssue[], connectionId: string): ControlDeviceIssue[] {
+  return issues.filter((issue) =>
+    issue.kind === 'duplicate-channel'
+      ? issue.connectionIds?.includes(connectionId) === true
+      : 'connectionId' in issue && issue.connectionId === connectionId
+  )
 }

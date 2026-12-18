@@ -45,6 +45,7 @@ import {
 import { InstallerProperties } from '@/components/properties/editors/InstallerProperties'
 import { ProjectProperties } from './editors/ProjectProperties'
 import { PanelProperties } from './editors/PanelProperties'
+import { SelectedTelecomOutletProperties } from './editors/TelecomOutletProperties'
 import { ClampCoilProperties } from './editors/ClampCoilProperties'
 import { ProtectionProperties } from './editors/ProtectionProperties'
 import { SupplyTapModeToggle } from './shared/SupplyTapModeToggle'
@@ -444,6 +445,9 @@ export default function PropertiesPanel({
               />
             ) : null
           })()}
+        {selection.type === 'telecomOutlet' && (
+          <SelectedTelecomOutletProperties project={currentProject} outletId={id} readOnly={readOnly} />
+        )}
         {selection.type === 'frame' && (
           <FrameProperties frameId={id} frame={frame} onUpdate={updateFrameProperties} />
         )}

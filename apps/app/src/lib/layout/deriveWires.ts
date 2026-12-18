@@ -1,6 +1,6 @@
 import { derivePanelGroundWires, deriveSubPanelIncomingWires } from './derivePanelIncomingWires'
 import { isSupplyDiagramId } from '@/lib/layout/supplyFrameRole'
-import { alignSupplyDcBusConnectionLeads, alignInlineSplitBusRailsToFeedRisers, mirrorWireSegmentHorizontally, markSupplyTapJunction, markSupplyTJunctions } from './supplyWireGeometry'
+import { alignSupplyDcBusConnectionLeads, alignInlineSplitBusRailsToFeedRisers, mirrorWireSegmentHorizontally, finishBusChildWires, withFedSubtreeHeads, markSupplyTJunctions } from './supplyWireGeometry'
 import { isChangeoverGridRailDrawn, resolveChangeoverGridRailStartX } from './supplyHitZoneGeometry'
 import { isSupplyTapNode } from './layoutTreeSupplyTaps'
 import { createSupplyWireAssemblyContext } from './deriveSupplyWireAssemblyContext'
@@ -2343,9 +2343,9 @@ function derivePanelWires(
   }
 
   // 4. Process main bus children (RCDs, MCBs)
-  for (const child of mainBusNode.children) {
+  for (const child of withFedSubtreeHeads(mainBusNode)) {
     // Supply taps hang off the grid lane, which stands in for their bus.
-    const childBusY = child.supplyTapLaneY ?? mainBusY
+    const childBusY = child.supplyTapLaneY ?? child.fedLaneY ?? mainBusY
     const tapStart = segments.length
     if (child.type === 'rcd') {
       const rcdSegments = deriveRcdWires(
@@ -2375,7 +2375,7 @@ function derivePanelWires(
       const mcbSegments = deriveMcbWires(child, panel, childBusY, null, converterSource)
       segments.push(...mcbSegments)
     }
-    if (child.supplyTapLaneY != null) markSupplyTapJunction(segments.slice(tapStart), child.supplyTapLaneY)
+    finishBusChildWires(child, segments, tapStart)
   }
 
   return finalizePanelWires({

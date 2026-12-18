@@ -35,7 +35,6 @@ import type {
   Circuit,
   PanelGridModuleRef,
   ProtectionDevice,
-  TrunkDevice,
 } from '@/types/schema'
 import i18next from '@/lib/validation/validationI18n'
 import type { OrphanReason } from '@/types/schema'
@@ -60,6 +59,8 @@ import {
   resolvePanelSupplyLinkForProtection,
 } from '@/lib/eendraad/panelSupplyLink'
 import { getAllSupplyTrunkDevices, getPanelFeedProjection } from '@/lib/feedTopology'
+import { findSupplyTrunkVisualPlacementMissingReason, type SupplyTrunkVisualPlacementMissingReason } from './supplyTrunkVisualPlacement'
+import { validateFedAnchor, type FedAnchorProblem } from '@/lib/eendraad/fedChildCircuit'
 import { collectAllGroundTrunkDevices } from '@/lib/eendraad/panelGround'
 import { queryOneWireFrames, type AnnotationProject } from '@/lib/projectV2/annotations'
 import {
@@ -70,19 +71,16 @@ import {
   getProjectElectricalInstallation,
   getProjectElectricalPanels,
   selectProjectSupplyAssemblies,
-  selectProjectAuxiliaryElectricalEnclosures,
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
-import { collectCircuits, findPanelById, walkPanels } from '@/lib/panel/panelTree'
+import { collectCircuits, findPanelById } from '@/lib/panel/panelTree'
 import { isSupplyHandoffTargetPresent } from '@/lib/supplyAssembly/handoffTargetIntegrity'
 import { hasExplicitPanelBusSections } from '@/lib/panel/panelBusSections'
 import { panelHasBackupOutput } from '@/lib/panel/panelFeedOrganization'
-import { resolveSupplyDeviceMounting } from '@/lib/panel/auxiliarySupplyEnclosures'
 import {
   isInverterPanelDevice,
   isSupplyDeviceVisibleInPanel,
 } from '@/lib/panel/supplyPanelVisibility'
-import { trunkDeviceCanAppearInPanelGrid } from '@/lib/eendraad/projectElectricalDomain'
 import {
   collectPlanPlacementIdentityConflicts,
   type PlanPlacementIdentityConflict,
@@ -115,78 +113,6 @@ function validationProtectionLabel(label: string | undefined | null): string {
 /** Optional plan symbols are valid with zero placements and must never be reported as orphans. */
 function endpointExpectedOnSitplan(ep: Circuit['endpoints'][number]): boolean {
   return symbolRequiresSituationPlanPlacement(ep.symbol) && !isModularSocket(ep)
-}
-
-type SupplyTrunkVisualPlacementMissingReason =
-  | 'missingPanel'
-  | 'missingAuxiliaryEnclosure'
-  | 'wrongRootFeed'
-  | 'panelMountingSlotMismatch'
-
-function supplyTrunkModuleKey(deviceId: string): string {
-  return panelGridModuleRefKey({ kind: 'trunkDevice', id: deviceId, scope: 'supply' })
-}
-
-/**
- * A hidden panel module is an explicit user visibility choice, not an orphan. The key is checked
- * across the panel tree because shared supply visibility is synchronized between occurrences.
- */
-function isSupplyTrunkDeviceManuallyHidden(
-  project: OrphanDetectionProject,
-  deviceId: string
-): boolean {
-  const key = supplyTrunkModuleKey(deviceId)
-  return [...walkPanels(getProjectElectricalPanels(project))].some((panel) =>
-    panel.gridView?.hiddenModuleKeys?.includes(key)
-  )
-}
-
-/**
- * Return a reason only when an eligible supply device has a mounting that the panel canvas cannot
- * reach. Unslotted root-panel devices and grid/auxiliary devices are auto-placed by the renderer.
- */
-function findSupplyTrunkVisualPlacementMissingReason(
-  project: OrphanDetectionProject,
-  device: TrunkDevice
-): { reason: SupplyTrunkVisualPlacementMissingReason; panelId?: string } | undefined {
-  if (!trunkDeviceCanAppearInPanelGrid(device)) return undefined
-  if (isInverterPanelDevice(device) && !isSupplyDeviceVisibleInPanel(project, device.id))
-    return undefined
-  if (isSupplyTrunkDeviceManuallyHidden(project, device.id)) return undefined
-
-  const mounting = resolveSupplyDeviceMounting(project, device.id)
-  if (!mounting) return { reason: 'wrongRootFeed' }
-
-  if (mounting.kind === 'grid') return undefined
-  if (mounting.kind === 'auxiliary') {
-    return selectProjectAuxiliaryElectricalEnclosures(project).some(
-      (enclosure) => enclosure.id === mounting.enclosureId
-    )
-      ? undefined
-      : { reason: 'missingAuxiliaryEnclosure' }
-  }
-
-  const targetPanel = findPanelById(getProjectElectricalPanels(project), mounting.panelId)
-  if (!targetPanel) return { reason: 'missingPanel', panelId: mounting.panelId }
-
-  const moduleKey = panelGridModuleRefKey({
-    kind: 'trunkDevice',
-    id: device.id,
-    scope: 'supply',
-  })
-  const hasMainPanelSlot = targetPanel.gridView?.slots?.some(
-    (slot) => panelGridModuleRefKey(slot.module) === moduleKey
-  )
-  const hasSupplyPanelSlot = targetPanel.gridView?.supplyPanelSlots?.some(
-    (slot) => panelGridModuleRefKey(slot.module) === moduleKey
-  )
-  if (!hasMainPanelSlot && hasSupplyPanelSlot) {
-    return { reason: 'panelMountingSlotMismatch', panelId: targetPanel.id }
-  }
-
-  // The panel selector includes mounted supply devices from every electrical feed.
-  // Existing main and secondary enclosures can auto-place them without owning their input.
-  return undefined
 }
 
 /** Single detected orphan for UI: banner, inspector, focus and quarantine */
@@ -416,6 +342,12 @@ export interface OrphanReport {
     panelName: string
     busSectionCount: number
   }>
+  /** Protection fed from a domotica module output whose anchor no longer resolves to a drawn horizontal output. */
+  fedProtectionAnchorInvalid: Array<{
+    protectionId: string
+    protectionLabel: string
+    problem: FedAnchorProblem
+  }>
   /** Supply handoff references a circuit that no longer exists in its target panel. */
   supplyAssemblyHandoffTargetMissing: Array<{
     assemblyId: string
@@ -452,6 +384,7 @@ export function detectPanelOrphans(project: OrphanDetectionProject, panelId: str
     supplyTrunkMisplacedInMainGrid: [],
     supplyTrunkVisualPlacementMissing: [],
     splitBusWithoutBackupSupply: [],
+    fedProtectionAnchorInvalid: [],
     supplyAssemblyHandoffTargetMissing: [],
   }
 
@@ -486,6 +419,17 @@ export function detectPanelOrphans(project: OrphanDetectionProject, panelId: str
       panelId: currentPanel.id,
       panelName: currentPanel.name,
       busSectionCount: currentPanel.busSections!.length,
+    })
+  }
+  // A fed protection keeps its circuits (it is a real owner, see hasDirectCircuitOwner); only a broken anchor is reported.
+  for (const protection of currentPanel.protections) {
+    if (!protection.feedFrom) continue
+    const anchor = validateFedAnchor(projectPanels, protection)
+    if (anchor.ok) continue
+    report.fedProtectionAnchorInvalid.push({
+      protectionId: protection.id,
+      protectionLabel: validationProtectionLabel(protection.label),
+      problem: anchor.problem,
     })
   }
   const reportedMissingOneWirePanelIds = new Set<string>()
@@ -1371,6 +1315,16 @@ export function getDetectedOrphans(project: OrphanDetectionProject): DetectedOrp
           : {}),
       })
     }
+    for (const item of report.fedProtectionAnchorInvalid) {
+      out.push({
+        id: `fed-protection-anchor-${item.protectionId}`,
+        kind: 'circuit',
+        reason: 'fedProtectionAnchorInvalid',
+        summary: `Protection "${item.protectionLabel}" is fed from a module output that no longer exists (${item.problem})`,
+        panelId,
+        focusSelection: { type: 'protection', ids: [item.protectionId] },
+      })
+    }
     for (const item of report.splitBusWithoutBackupSupply) {
       out.push({
         id: `split-bus-without-backup-${item.panelId}`,
@@ -1441,6 +1395,7 @@ export function logOrphanReport(project: OrphanDetectionProject): void {
       report.supplyTrunkMisplacedInMainGrid.length +
       report.supplyTrunkVisualPlacementMissing.length +
       report.splitBusWithoutBackupSupply.length +
+      report.fedProtectionAnchorInvalid.length +
       report.supplyAssemblyHandoffTargetMissing.length
     if (count === 0) continue
 
@@ -1745,6 +1700,13 @@ export function logOrphanReport(project: OrphanDetectionProject): void {
       )
     }
 
+    for (const item of report.fedProtectionAnchorInvalid) {
+      logger.error(
+        `${ORPHAN_LOG_PREFIX} Fed protection anchor invalid: "${item.protectionLabel}" (id: ${item.protectionId}) is fed from a domotica module output that does not resolve (${item.problem}).`,
+        { type: 'fedProtectionAnchorInvalid', ...item, panelId }
+      )
+    }
+
     for (const item of report.supplyAssemblyHandoffTargetMissing) {
       logger.error(
         `${ORPHAN_LOG_PREFIX} Supply handoff references missing circuit "${item.missingCircuitId}" (handoff ${item.handoffId}, assembly ${item.assemblyId}).`,
@@ -1792,6 +1754,7 @@ export function orphanReportToIssues(
     supplyTrunkMisplacedInMainGrid: (opts: Record<string, string>) => string
     supplyTrunkVisualPlacementMissing: (opts: Record<string, string>) => string
     splitBusWithoutBackupSupply: (opts: Record<string, string>) => string
+    fedProtectionAnchorInvalid: (opts: Record<string, string>) => string
     supplyAssemblyHandoffTargetMissing: (opts: Record<string, string>) => string
   }
 ): Issue[] {
@@ -1933,6 +1896,22 @@ export function orphanReportToIssues(
       details: undefined,
       citations: [],
       tags: ['orphan', 'eendraad', 'frame'],
+    })
+  }
+
+  for (const item of report.fedProtectionAnchorInvalid) {
+    issues.push({
+      id: `${ruleId}:board:${panelId}:fed-protection-anchor:${item.protectionId}`,
+      ruleId,
+      severity: 'error',
+      jurisdiction,
+      rulesetVersion,
+      scope: { type: 'board', id: panelId },
+      offenders: [{ kind: 'device', id: item.protectionId, viewHint: 'eendraad' }],
+      message: msg.fedProtectionAnchorInvalid({ label: item.protectionLabel }),
+      details: undefined,
+      citations: [],
+      tags: ['orphan', 'eendraad', 'consistency'],
     })
   }
 

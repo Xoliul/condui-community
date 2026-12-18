@@ -1,4 +1,4 @@
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import type { ElectricalStructureSnapshot } from '@/lib/electricalStructure'
 import { distance, projectPointToSegment } from '@/lib/geometry'
 import { getAwaitingSituationPlanPlacements } from '@/lib/plan/hiddenSituationPlanPlacements'
@@ -673,7 +673,7 @@ interface ChainStop {
 export function estimateCableRoutes(
   project: ProjectV2,
   settings: CableRouteSettings = resolveCableRouteSettings(project),
-  snapshot: ElectricalStructureSnapshot = buildElectricalStructureSnapshot(project)
+  snapshot: ElectricalStructureSnapshot = readElectricalStructureSnapshot(project)
 ): CableRouteEstimation {
   const { floors, assumptions, hasImportedPlan } = resolveFloors(project, settings)
   const calibrated = calibratedPxPerMeter(selectProjectPlanScale(project))
@@ -1734,7 +1734,7 @@ export function estimateCableRoutes(
       let best = Infinity
       pending.forEach((unit, candidate) => {
         const entry = unit[0]!.locations[0]!
-        const group = rootFor(unit[0]!).group
+        const { group, link: rootLink } = rootFor(unit[0]!)
         const feeders = forkLegFeeders.candidates(unit, pending, live, (point) => links[point.link]?.stop.endpoint.id)
         if (!feeders.length) return
         const drawnEntry = drawnEntryOf(unit)
@@ -1753,7 +1753,7 @@ export function estimateCableRoutes(
           return
         }
         for (const point of feeders) {
-          if (point.group !== group) continue
+          if (point.group !== group || (feeders === live && deviceNodeByLink.has(rootLink) && point.link !== rootLink && unit.some((stop) => isLightingSide(stop.endpoint)))) continue
           const wires = wiresAtLive.get(point)
           const penaltyM = wires == null ? 0 : Math.max(0, wires - 1) * BRANCH_PENALTY_M
           const cost = linkCostM(point.location, entry) + penaltyM

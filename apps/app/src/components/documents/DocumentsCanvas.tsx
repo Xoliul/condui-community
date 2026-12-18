@@ -58,6 +58,7 @@ import { formatBytes } from '@/utils/formatBytes'
 import { useUIStore } from '@/stores/uiStore'
 import { useViewportWindowStore } from '@/components/viewport/ViewportWindowStore'
 import { DocumentCard } from './DocumentCard'
+import { MissingDocumentFile } from './MissingDocumentFile'
 import { downloadProjectDocumentFile, readProjectDocumentBytes } from './documentBytes'
 import { RoomScanDocumentView, RoomScanDocumentActions } from './RoomScanDocumentView'
 import { DocumentsStorageTally } from './DocumentsStorageTally'
@@ -133,6 +134,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
     setLastRequestedDocument(requestedDocumentId)
     if (!viewport || (!viewport.detached && viewport.panelIndex === firstDocumentSlot)) setOpenDocumentId(requestedDocumentId)
   }
+  const hasSelectedSymbol = useUIStore((s) => s.selection.type === 'endpoint')
   const selectedDocumentId = useUIStore((s) =>
     s.selection.type === 'document' ? (s.selection.ids[0] ?? null) : null
   )
@@ -544,6 +546,8 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
           <div
             className="flex h-full flex-col"
             onPointerDown={() => {
+              // The address list works on project symbols: its toolbar and margins keep the one selected.
+              if (openedDocument.kind === 'controlAddresses' && hasSelectedSymbol) return
               if (selectedDocumentId !== openedDocument.id) selectDocument(openedDocument.id)
             }}
           >
@@ -585,7 +589,9 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
               )}
             </div>
             <div className="min-h-0 flex-1">
-              {openedDocument.kind === 'roomScanModel' || openedDocument.kind === 'roomScanPlacements' ? (
+              {openedDocument.missing ? (
+                <MissingDocumentFile large />
+              ) : openedDocument.kind === 'roomScanModel' || openedDocument.kind === 'roomScanPlacements' ? (
                 <RoomScanDocumentView document={openedDocument} canEditProject={canEditProject} />
               ) : openedDocument.kind === 'externalInfluences' ? (
                 <ExternalInfluencesDocumentView documentId={openedDocument.id} />
@@ -594,7 +600,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
               ) : openedDocument.kind === 'cableSchedule' ? (
                 <CableSchedule />
               ) : openedDocument.kind === 'controlAddresses' ? (
-                <ControlAddressTable />
+                <ControlAddressTable focusKey={fitKey} canEditProject={canEditProject} />
               ) : openedDocument.kind === 'junctionOverview' ? (
                 <JunctionDocumentView
                   zoom={viewZoom / ZOOM_100}
@@ -835,6 +841,9 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
             setFitKey((key) => key + 1)
           }}
           canvasType="documents"
+          findLabel={openedDocument?.kind === 'controlAddresses'
+            ? t('controlAddresses.focusSelected', 'Focus selected')
+            : undefined}
           maximizeOnly={
             !openedDocument ||
             openedDocument.kind === 'roomScanModel' ||

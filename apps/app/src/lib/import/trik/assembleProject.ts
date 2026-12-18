@@ -165,6 +165,8 @@ async function buildTrikPdfPlanAsset(
 }
 import { normalizeStoredProjectToV2 } from '@/lib/projectV2/migration'
 import { assignTrikTerminalStripPins } from './terminalStrips'
+import { applyTrikCoreColours, setTrikColourReport } from './trikColourJobs'
+import { parseTrikCoreColours } from './trikCoreColours'
 import type { ProjectV2 } from '@/types/projectV2'
 
 
@@ -460,6 +462,14 @@ export async function importProjectFromTrikLocal(
   applyTrikSupplyDeviceCables(normalized, supplyInfo)
   linkTrikControlAddresses(getEditableProjectElectricalPanels(normalized))
   assignTrikTerminalStripPins(normalized)
+  const colourJobs = [...importsByBoardId.values()].flatMap((imports) => [...imports.values()].flatMap((imported) => imported.colourJobs))
+  const colourReport = applyTrikCoreColours(normalized, colourJobs)
+  // Colours of Leidingen the walk placed on no wire (an open-ended cable, a feeder): never dropped silently.
+  const colourOf = (leiding: Element) => parseTrikCoreColours(leiding)?.length ?? 0
+  const colourInFile = Array.from(doc.querySelectorAll('Leiding')).reduce((sum, leiding) => sum + colourOf(leiding), 0)
+  const colourPlaced = colourJobs.reduce((sum, job) => sum + job.cores.length, 0)
+  if (colourInFile > colourPlaced) colourReport.notices.push({ kind: 'colour_target_missing', colours: colourInFile - colourPlaced })
+  setTrikColourReport(normalized, colourReport)
   const electricalDevices = normalized.disciplines.electrical?.devices ?? []
   const panelsNeedingDevices: Array<{ id: string; name: string; pos: { x: number; y: number } }> = []
   const collectPanelsNeedingDevices = (

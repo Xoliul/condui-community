@@ -1,5 +1,6 @@
 import type { Panel } from '@/types/schema'
 import { isDraft } from 'immer'
+import { isFedChildCircuit, isFedSubtreeProtection, panelHasFedProtections } from '@/lib/eendraad/fedChildCircuit'
 
 const nestedCircuitIdsByPanel = new WeakMap<Panel, ReadonlySet<string>>()
 const immutableMainBusPanels = new WeakSet<Panel>()
@@ -71,12 +72,15 @@ export function getMainBusOrder(
   // Mutable command drafts cannot share a retained set, but each individual
   // ordering pass can still collect the nested IDs once rather than per item.
   const nestedCircuitIds = collectNestedCircuitIds(panel)
+  // Subtrees fed from a module output hang at that output, never on the main bus.
+  const hasFed = panelHasFedProtections(panel)
   panel.circuits.forEach((circuit, index) => {
-    if (circuit.code !== 'PANEL' && !nestedCircuitIds.has(circuit.id)) {
+    if (circuit.code !== 'PANEL' && !nestedCircuitIds.has(circuit.id) && !(hasFed && isFedChildCircuit(panel, circuit.id))) {
       items.push({ type: 'circuit', id: circuit.id, index })
     }
   })
   panel.protections?.forEach((protection, index) => {
+    if (hasFed && isFedSubtreeProtection(panel, protection)) return
     if (
       !(protection.circuits ?? []).some(
         (circuit) => !nestedCircuitIds.has(circuit.id)

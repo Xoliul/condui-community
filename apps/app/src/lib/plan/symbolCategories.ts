@@ -91,8 +91,10 @@ export function getSymbolCategory(symbolKey: SymbolKey | 'earthing'): SitplanSym
     case 'domotica':
     case 'metering':
       return 'fixedAppliances'
+    // Plan-only data outlets (telecom) share the "other" colour; their visibility has its own toggle (`telecomVisible`).
     case 'grid':
     case 'protection':
+    case 'telecom':
       return 'other'
     default:
       return null

@@ -1,3 +1,4 @@
+import { produce } from 'immer'
 import type { ProjectV2 } from '@/types/projectV2'
 import type { Circuit, Panel, ProtectionDevice } from '@/types/schema'
 import {
@@ -22,6 +23,7 @@ import {
   isEndpointInSupplyAssembly,
   type SupplyDropTargetFields,
 } from '@/lib/eendraad/horizontalDomoticaTerminal'
+import { applyDomoticaLayoutDefault, circuitWantsHorizontalDomotica } from '@/lib/eendraad/domoticaLayoutDefault'
 import { CommandError, type CommandCheck } from './types'
 
 function* circuitsWithOwners(
@@ -140,4 +142,20 @@ export function assertNoNewHorizontalDomoticaViolations(base: ProjectV2, next: P
         })
     }
   }
+}
+
+/** A module that an edit gave a nested module or a long row of outputs turns horizontal, in the same undo step. */
+export function drawGrownDomoticaHorizontal(base: ProjectV2, next: ProjectV2): ProjectV2 {
+  const old = new Map([...circuitsWithOwners(getProjectElectricalPanels(base))].map(({ circuit }) => [circuit.id, circuit]))
+  const isCandidate = (circuit: Circuit) => {
+    const before = old.get(circuit.id)
+    return !!before && before !== circuit && circuitWantsHorizontalDomotica(circuit)
+  }
+  const candidates = new Set([...circuitsWithOwners(getProjectElectricalPanels(next))]
+    .filter(({ circuit }) => isCandidate(circuit)).map(({ circuit }) => circuit.id))
+  if (!candidates.size) return next
+  return produce(next, (draft) => {
+    for (const { circuit, panel, protection } of circuitsWithOwners(getProjectElectricalPanels(draft as ProjectV2)))
+      if (candidates.has(circuit.id)) applyDomoticaLayoutDefault(old.get(circuit.id)!, circuit, { panel, protection })
+  })
 }

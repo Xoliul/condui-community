@@ -2,6 +2,8 @@ import { applyNodeWireInset, getNodeConnectionAnchor } from './circuitWireDeriva
 
 import { type LayoutNode } from './layoutTree'
 import type { WireSegment, Point2, TrunkDevice } from '@/types/schema'
+import { deriveFedOutputJoinWires } from './deriveFedSubtreeWires'
+export { withFedSubtreeHeads } from './layoutTreeFedSubtrees'
 
 import { supportsCircuitConverterDcConnections } from './circuitConverterGeometry'
 import { getSupplyConverterDcConnectionIndex } from '@/lib/supplyAssembly/converterDcConnections'
@@ -167,6 +169,15 @@ export function markSupplyTapJunction(tapSegments: WireSegment[], laneY: number)
   )
   if (!first) return
   first.junctionPoint = { ...(onLane(first.startPoint) ? first.startPoint : first.endPoint) }
+}
+
+/**
+ * After the wires of a main-bus child were derived (they start at `start` in `segments`): a supply tap gets its
+ * junction dot, a subtree fed from a module output gets the wire that joins it to its output.
+ */
+export function finishBusChildWires(child: LayoutNode, segments: WireSegment[], start: number): void {
+  if (child.supplyTapLaneY != null) markSupplyTapJunction(segments.slice(start), child.supplyTapLaneY)
+  else if (child.fedLaneY != null) segments.push(...deriveFedOutputJoinWires(child, segments))
 }
 
 /**

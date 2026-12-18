@@ -29,6 +29,7 @@ import {
   type ProjectWithOptionalV2Building,
 } from '@/lib/projectV2/buildingFloors'
 import type { ProjectWithOptionalV2Electrical } from '@/lib/projectV2/electrical'
+import { rotateTelecomOutlets } from '@/handlers/plan/telecomOutletHandlers'
 import { isKeyboardTypingTarget } from '@/lib/ui/keyboardTypingTarget'
 import { getCanvasSelectionIdsOfType } from '@/lib/ui/mixedCanvasSelection'
 import {
@@ -281,6 +282,11 @@ export function usePlanKeyboard(activeFloorId: string | null, options?: PlanKeyb
       ) {
         const store = useProjectStore.getState()
         const { selection } = viewportUI.getState()
+        if (selection.type === 'telecomOutlet' && selection.ids.length > 0) {
+          e.preventDefault()
+          rotateTelecomOutlets(selection.ids)
+          return
+        }
         const rows = store.getPlacementsByFloor(activeFloorId) as FloorPlacement[]
         const selectedPlacementIds = new Set<string>()
 
@@ -609,6 +615,8 @@ export function usePlanKeyboard(activeFloorId: string | null, options?: PlanKeyb
           )
         else if (selection.type === 'graphicElement')
           refs.push(...selection.ids.map((id) => ({ kind: 'graphicElement' as const, id })))
+        else if (selection.type === 'telecomOutlet')
+          refs.push(...selection.ids.map((id) => ({ kind: 'telecomOutlet' as const, id })))
         else if (selection.type === 'note')
           refs.push(
             ...selection.ids

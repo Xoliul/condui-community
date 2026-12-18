@@ -20,6 +20,8 @@ import {
 } from './generalPropertyMutations'
 import { getPlanGraphicElementAsset } from '@/lib/plan/graphicElements'
 import { addressCountrySchema } from './addressCountry'
+import { getTelecomOutlet, updateTelecomOutlet } from '@/lib/projectV2/telecomOutlets'
+import { TELECOM_OUTLET_CUSTOM_TEXT_MAX_LENGTH, TELECOM_OUTLET_MAX_COUNT, TELECOM_OUTLET_MEDIA } from '@/lib/projectV2/telecomOutletConstants'
 
 const finite = z.number().finite()
 const positive = finite.positive()
@@ -168,6 +170,16 @@ const graphicPatch = z
     pos: point.optional(),
   })
   .strict()
+/** A plan-only data outlet: its medium (generic, utp, coax or custom), own text, connection count, label and rotation. */
+const telecomOutletPatch = z
+  .object({
+    medium: z.enum(TELECOM_OUTLET_MEDIA).describe('Box content: generic (empty), utp (RJ45), coax (TV) or custom (customText).').optional(),
+    customText: z.string().max(TELECOM_OUTLET_CUSTOM_TEXT_MAX_LENGTH).nullable().describe('Own text of a custom outlet, at most 8 characters; null clears it. Ignored for other media.').optional(),
+    count: z.number().int().min(1).max(TELECOM_OUTLET_MAX_COUNT).optional(),
+    label: z.string().max(40).nullable().optional(),
+    rotationDeg: finite.optional(),
+  })
+  .strict()
 const documentPatch = z
   .object({
     name: z.string().optional(),
@@ -218,6 +230,7 @@ export const generalPropertyEditSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stair'), ids, set: stairPatch }).strict(),
   z.object({ kind: z.literal('graphicElement'), ids, set: graphicPatch }).strict(),
   z.object({ kind: z.literal('document'), ids, set: documentPatch }).strict(),
+  z.object({ kind: z.literal('telecomOutlet'), ids, set: telecomOutletPatch }).strict(),
 ])
 export type GeneralPropertyEdit = z.infer<typeof generalPropertyEditSchema>
 const kinds = new Set([
@@ -231,6 +244,7 @@ const kinds = new Set([
   'stair',
   'graphicElement',
   'document',
+  'telecomOutlet',
 ])
 export function isGeneralPropertyEdit(edit: { kind: string }): edit is GeneralPropertyEdit {
   return kinds.has(edit.kind)
@@ -250,6 +264,7 @@ function resolve(project: ProjectV2, edit: GeneralPropertyEdit, id: string): obj
       edit.scope === 'oneWire' ? queryOneWireNotes(project) : querySitplanNotes(project)
     ).find((item) => item.id === id)
   if (edit.kind === 'frame') return queryOneWireFrames(project).find((item) => item.id === id)
+  if (edit.kind === 'telecomOutlet') return getTelecomOutlet(project, id)
   if (edit.kind === 'document')
     return getProjectDocumentPatchAsset(
       project.assets ?? [],
@@ -270,6 +285,11 @@ export function checkGeneralPropertyEdit(
   project: ProjectV2,
   edit: GeneralPropertyEdit
 ): CommandCheck {
+  if (edit.kind === 'telecomOutlet') {
+    return edit.ids.every((id) => getTelecomOutlet(project, id))
+      ? { ok: true }
+      : { ok: false, code: 'stale_target', message: 'The property target no longer exists.' }
+  }
   for (const id of edit.ids) {
     const entity = resolve(project, edit, id)
     if (!entity)
@@ -303,6 +323,10 @@ export function applyGeneralPropertyEdit(
   _env: CommandEnv
 ): EntityRef[] {
   const changed: EntityRef[] = []
+  if (edit.kind === 'telecomOutlet') {
+    for (const id of edit.ids) if (updateTelecomOutlet(project, id, edit.set)) changed.push({ kind: 'telecomOutlet', id })
+    return changed
+  }
   for (const id of edit.ids) {
     const current = resolve(project, edit, id) as Record<string, unknown> | undefined
     if (!current) continue

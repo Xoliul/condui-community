@@ -9,6 +9,7 @@ import type { CanvasType } from '@/types/ui'
 const Context = createContext<StoreApi<UIState> | null>(null)
 let activeViewportStore: StoreApi<UIState> | null = null
 const panelStores = new WeakMap<Document, Map<number, StoreApi<UIState>>>()
+const dormantStores = new WeakSet<StoreApi<UIState>>()
 
 export function getViewportPanelUI(ownerDocument: Document, panelIndex: number) {
   return panelStores.get(ownerDocument)?.get(panelIndex)
@@ -92,13 +93,25 @@ function makeViewportStore(windowUI: StoreApi<UIState>) {
   return { store, localActions }
 }
 
-export function ViewportUIProvider({ children }: { children: ReactNode }) {
+export function ViewportUIProvider({
+  children,
+  dormant = false,
+}: {
+  children: ReactNode
+  /** The canvas is mounted but hidden: it takes no keys and owns no slot. */
+  dormant?: boolean
+}) {
   const windowUI = useViewportWindowApi()
   const viewport = useViewport()
   const ownerDocument = viewport?.getOwnerWindow().document ?? document
   const panelIndex = viewport?.panelIndex ?? 0
   const [{ store, localActions }] = useState(() => makeViewportStore(windowUI))
   useEffect(() => {
+    if (dormant) {
+      dormantStores.add(store)
+      if (activeViewportStore === store) activeViewportStore = null
+      return () => void dormantStores.delete(store)
+    }
     let panels = panelStores.get(ownerDocument)
     if (!panels) {
       panels = new Map()
@@ -108,7 +121,7 @@ export function ViewportUIProvider({ children }: { children: ReactNode }) {
     return () => {
       if (panels.get(panelIndex) === store) panels.delete(panelIndex)
     }
-  }, [ownerDocument, panelIndex, store])
+  }, [ownerDocument, panelIndex, store, dormant])
   useEffect(() => {
     let previousFit = windowUI.getState().fitToViewTrigger
     const sync = (shared: UIState) => {
@@ -165,5 +178,8 @@ export function useViewportUIApi(): StoreApi<UIState> {
 
 export function useIsActiveViewport() {
   const store = useContext(Context)
-  return useCallback(() => !store || activeViewportStore === store, [store])
+  return useCallback(
+    () => !store || (activeViewportStore === store && !dormantStores.has(store)),
+    [store]
+  )
 }

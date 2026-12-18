@@ -48,6 +48,7 @@ import {
   partitionConverterGridLegDevices,
   resolveEffectiveChangeoverGridSource,
 } from './changeoverGridSource'
+import { replaceAssemblyNodes } from './replaceAssemblyNodes'
 /** Pull extra trunk devices into the assembly graph for this reconcile pass only. */
 export type SupplyAssemblyReconcileOptions = {
   absorbDeviceIds?: Iterable<string>
@@ -798,9 +799,8 @@ export function reconcileDirectConverterDcDevices(
       .flatMap((candidate) => candidate.endpoints.map((endpoint) => endpoint.nodeId))
       .filter((nodeId) => nodeId !== converter.id)
   )
-  assembly.nodes = [
-    ...assembly.nodes.filter((node) => !previousDcNodeIds.has(node.id)),
-    ...dcDevices.map<SupplyNode>((device) => {
+  // Also replace unattached DC nodes, which are absent from previousDcNodeIds.
+  assembly.nodes = replaceAssemblyNodes(assembly.nodes, previousDcNodeIds, dcDevices.map((device) => {
       if (device.symbol === 'solar_panel') {
         return {
           id: device.id,
@@ -859,8 +859,8 @@ export function reconcileDirectConverterDcDevices(
           ...domoticaOutputPorts(device),
         ],
       }
-    }),
-  ]
+    })
+  )
   const dcConnections: SupplyConnection[] = []
   for (const supplyPath of ['converter-dc', 'converter-dc-top'] as const) {
     const previousByOutput = new Map<number, [string, string]>()
@@ -1775,10 +1775,7 @@ export function reconcileDirectConverterGridProtections(
       )
       .map((node) => node.id)
   )
-  assembly.nodes = [
-    ...assembly.nodes.filter((node) => !previousProtectionIds.has(node.id)),
-    ...protections.map((device) => supplyAcBranchNode(device, converterConductors)),
-  ]
+  assembly.nodes = replaceAssemblyNodes(assembly.nodes, previousProtectionIds, protections.map((device) => supplyAcBranchNode(device, converterConductors)))
   const previousGridConnections = assembly.connections
   assembly.connections = assembly.connections.filter(
     (candidate) => candidate.pathRole !== 'inverter-grid-ac'

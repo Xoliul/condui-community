@@ -80,15 +80,22 @@ export function createMcpRoutes(storage, log = console) {
       sendJson(response, 404, { error: 'MCP needs server storage. Map a folder to /data.' })
       return true
     }
+    const method = request.method ?? 'GET'
+    let body
+    try {
+      body = method === 'POST' ? await readBody(request, MAX_MCP_BODY_BYTES) : undefined
+    } catch (error) {
+      log.error('MCP request body could not be read:', error)
+      if (!response.destroyed && response.writable) sendJson(response, 400, { error: 'Request body could not be read.' })
+      return true
+    }
+    if (body === null) {
+      sendJson(response, 413, { error: 'Request is too large.' })
+      return true
+    }
     const service = await loadService()
     if (!service) {
       sendJson(response, 503, { error: 'MCP is not built on this server.' })
-      return true
-    }
-    const method = request.method ?? 'GET'
-    const body = method === 'POST' ? await readBody(request, MAX_MCP_BODY_BYTES) : undefined
-    if (body === null) {
-      sendJson(response, 413, { error: 'Request is too large.' })
       return true
     }
     const headers = new Headers()

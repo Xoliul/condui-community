@@ -9,6 +9,9 @@ import {
 } from '@/lib/projectV2/wireRuns'
 import { formatWireLabel, measureTextWidth, WIRE_LABEL_FONT_SIZE } from '@/lib/wireTextLabel'
 import { formatWireLengthMeters } from '@/lib/wires/wireFingerprint'
+import { resolveConductorColours } from '@/lib/wires/conductorColours'
+import { resolveConductorPhases } from '@/lib/wires/conductorColourPhases'
+import { conductorColourReserveCores, conductorColourVerticalReserve } from '@/lib/wires/conductorColourLayout'
 import { resolveShowFireClassLabel, resolveShowWireLengthLabel } from '@/lib/wires/circuitWireDefaults'
 import {
   buildSupplySectionKey,
@@ -87,10 +90,27 @@ export function getSupplyDcBranchWireSpans({
           : undefined
     const run = anchor ? findWireRunForAnchor(runs, anchor) : undefined
     const legacy = rootFeed?.wireSections?.[sectionKey]
+    // A piece showing core colours is at least as tall as its row (never when the mask hides them).
+    const colourSpan =
+      run?.labels?.showConductorColours === true &&
+      run.medium !== 'busbar' &&
+      !installation?.oneWireHiddenCaptions?.includes('conductorColours')
+        ? conductorColourVerticalReserve(
+            conductorColourReserveCores(
+              resolveConductorColours({
+                cable: run.cable,
+                conductors: run.conductors,
+                phases: resolveConductorPhases({ domain: 'DC', panels, installation }),
+                conductorsOverridden: run.conductorsOverridden,
+                medium: run.medium,
+              })
+            )
+          )
+        : 0
     const hidden = run?.labels?.hideWireLabel ?? legacy?.hideWireLabel
-    if (hidden !== false) return 0
+    if (hidden !== false) return colourSpan
     const cable = run?.cable ?? legacy?.cable
-    if (!cable) return 0
+    if (!cable) return colourSpan
     const showFireClass = run?.labels?.showFireClassLabel ?? legacy?.showFireClassLabel
     const showLength = run?.labels?.showWireLengthLabel ?? legacy?.showWireLengthLabel
     const length = run
@@ -105,6 +125,6 @@ export function getSupplyDcBranchWireSpans({
     const width = Math.max(
       ...lines.map((text) => measureTextWidth(text, 'Figtree', WIRE_LABEL_FONT_SIZE))
     )
-    return Math.ceil(width + SUPPLY_DC_BRANCH_LABEL_END_CLEARANCE * 2)
+    return Math.max(colourSpan, Math.ceil(width + SUPPLY_DC_BRANCH_LABEL_END_CLEARANCE * 2))
   })
 }

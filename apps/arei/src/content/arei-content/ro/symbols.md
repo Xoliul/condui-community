@@ -1,7 +1,7 @@
 ---
 title: Simboluri pentru schema monofilară și planul de poziție
 description: Simboluri electrice pentru schema monofilară belgiană și planul de poziție, cu o scurtă explicație pentru fiecare simbol, de la priză și comutator cap-scară la dispozitivul diferențial și piesa de separație a prizei de pământ.
-updated: 2026-12-08
+updated: 2026-12-16
 ---
 
 Mai jos găsești simbolurile electrice care apar pe o schemă monofilară belgiană (eendraadschema) și pe planul de poziție, cu o scurtă explicație pentru fiecare. Cele mai multe corespund tabelului 2.23 din AREI belgian, Cartea 1 (capitolul 2.13), o listă neexhaustivă. Pentru componentele care lipsesc de acolo, de exemplu o baterie de acasă sau un descărcător de supratensiune, {{brand}} folosește un simbol propriu.
@@ -260,3 +260,15 @@ O baterie de acasă sau alt sistem de stocare a energiei.
 
 ### [dc_bus]
 O bară DC: o legătură comună în curent continuu pentru panouri, baterie și invertor.
+
+## [telecom] Date și telecomunicații
+Puncte de conectare pentru rețea, televiziune și alte comunicații. Apar doar pe planul de situație, nu pe schema monofilară.
+
+### [data_outlet_utp]
+O priză de date cu cablu UTP și conector RJ45, pentru rețea și internet. Pe plan, codul RJ45 apare în simbol.
+
+### [data_outlet_coax]
+O priză coaxială pentru televiziune, antenă sau distribuție prin cablu. Pe plan, codul TV apare în simbol.
+
+### [data_outlet_generic]
+O priză de date și telecomunicații goală. Introduceți un cod propriu în simbol, de exemplu pentru telefon sau interfon.

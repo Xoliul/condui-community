@@ -1,4 +1,4 @@
-import { MULTI_SOCKET_OFFSET } from '@/lib/canvas/symbolGeometry'
+import { getOneWireSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
 import { getDomoticaOutputLegs } from '@/lib/eendraad/domoticaForkLegs'
 import { getScopedConductorMarkGap } from './conductorMarkSpacing'
 import { getDomoticaOutputPitch, getDomoticaOutputOffset, getDomoticaOutputSpan, domoticaChainExtra, getDomoticaOutputSpacing } from './domoticaOutputWireLabel'
@@ -89,7 +89,7 @@ export function getEndpointXOffsets(
       // Multi-gang sockets paint extra arcs to the right; keep the next symbol clear of them.
       const socketExtra =
         ep?.type === 'socket'
-          ? Math.max(0, (ep.socketProps?.socketCount ?? 1) - 1) * MULTI_SOCKET_OFFSET
+          ? getOneWireSocketExtraWidth(ep.socketProps?.socketCount ?? 1)
           : 0
       const endpointNoteText = ep && !isRightSideBranchLabel(ep, i === branchEndpoints.length - 1)
         ? getVisibleEndpointNoteText(ep)
@@ -113,7 +113,7 @@ export function getEndpointXOffsets(
         : 0
       const nextSocketExtra =
         next?.type === 'socket'
-          ? Math.max(0, (next.socketProps?.socketCount ?? 1) - 1) * MULTI_SOCKET_OFFSET
+          ? getOneWireSocketExtraWidth(next.socketProps?.socketCount ?? 1)
           : 0
       const clearEndpointNote = endpointNoteRight == null
         ? Number.NEGATIVE_INFINITY
@@ -228,7 +228,7 @@ export function getEndpointLayoutOffsets(
       : 0
     const socketExtra =
       endpoint.type === 'socket'
-        ? Math.max(0, (endpoint.socketProps?.socketCount ?? 1) - 1) * MULTI_SOCKET_OFFSET
+        ? getOneWireSocketExtraWidth(endpoint.socketProps?.socketCount ?? 1)
         : 0
     let right = x + (isModule ? DOMOTICA_BOX_WIDTH / 2 : symbolSize / 2 + socketExtra)
     if (includeLabel && endpoint.label?.trim()) {
@@ -416,7 +416,7 @@ export function calculateBranchWidth(
       const offset = layoutOffsets[index]?.x ?? leadIn
       const socketExtra =
         endpoint.type === 'socket'
-          ? Math.max(0, (endpoint.socketProps?.socketCount ?? 1) - 1) * MULTI_SOCKET_OFFSET
+        ? getOneWireSocketExtraWidth(endpoint.socketProps?.socketCount ?? 1)
           : 0
       const symbolRight =
         offset +
@@ -465,7 +465,7 @@ export function calculateBranchWidth(
     if (!ep) continue
     const socketExtra =
       ep.type === 'socket'
-        ? Math.max(0, (ep.socketProps?.socketCount || 1) - 1) * MULTI_SOCKET_OFFSET
+        ? getOneWireSocketExtraWidth(ep.socketProps?.socketCount || 1)
         : 0
     const wideSymbolExtra =
       ep.symbol === 'energy_meter' ||
@@ -507,7 +507,7 @@ export function calculateBranchWidth(
       ].filter((line) => line.length > 0)
       const socketLabelOffset =
         ep.type === 'socket'
-          ? (Math.max(0, (ep.socketProps?.socketCount ?? 1) - 1) * MULTI_SOCKET_OFFSET) / 2
+          ? getOneWireSocketExtraWidth(ep.socketProps?.socketCount ?? 1) / 2
           : 0
       const minimumLeftX = getEndpointNoteMinimumLeftX(endpointX, 0)
       for (const line of labelLines) {

@@ -49,6 +49,7 @@ import {
   PlanOpeningWidthEditor,
 } from '@/components/canvas/plan'
 import { PlanDebugOverlay } from '@/components/canvas/plan/PlanDebugOverlay'
+import { PlanTelecomOutlets } from '@/components/canvas/plan/PlanTelecomOutlets'
 import { PlanRemoteSelections } from '@/components/canvas/plan/PlanRemoteSelections'
 import { PlanProjectionGuides } from '@/components/canvas/plan/PlanProjectionGuides'
 
@@ -1339,6 +1340,18 @@ export function renderPlanCanvasViewport({
               planLabelFontSize={planLabelFontSize}
               getEndpointById={getEndpointById}
               getPlacementWorldBoundsMemo={getPlacementWorldBoundsMemo}
+            />
+          )}
+
+          {activeFloorId && planVisibility.symbolsVisible && planVisibility.telecomVisible !== false && (
+            <PlanTelecomOutlets
+              floorId={activeFloorId}
+              baseSymbolSizePx={baseSymbolSizePx}
+              zoom={effectivePlanZoom}
+              interactive={planNotesInteractive && !isExporting}
+              showLabels={planVisibility.labelsVisible}
+              labelFontSize={planLabelFontSize}
+              snapPosition={stableSnapPlacementPosition}
             />
           )}
 

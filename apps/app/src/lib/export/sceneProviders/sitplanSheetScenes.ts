@@ -13,7 +13,7 @@ import { resolveFloorPxPerMeter } from '@/lib/plan/planScale'
 import { resolveSitplanSymbolSizeCm } from '@/lib/plan/sitplanSymbolMetrics'
 import { useProjectStore } from '@/stores/projectStore'
 import { getExportFontFamily } from '../fontPostProcessor'
-import { A4_PORTRAIT, PAGE_MARGIN, resolvePageMarginMm } from '../pageSizes'
+import { getPageDimensions, PAGE_MARGIN, resolvePageMarginMm, type ExportPaperSize } from '../pageSizes'
 import { planGraphicDescriptorBounds } from '../planGraphicSvgInject'
 import { createPreparedExportPage, type PreparedExportPage } from '../preparedExportPage'
 import { getPdfContentHeightMm } from '../pdfPageLayout'
@@ -234,14 +234,15 @@ function outlineOverlay(scene: ExportScene, sheets: PlannedSitplanSheet[], label
   return group
 }
 
-/** mm per plan unit when the whole scene is fitted to a portrait or landscape A4 content area. */
-function estimateMmPerUnit(bounds: SceneBounds, marginMm = PAGE_MARGIN): number {
-  const width = A4_PORTRAIT.width - marginMm * 2
+/** mm per plan unit when the whole scene is fitted to a portrait or landscape content area. */
+function estimateMmPerUnit(bounds: SceneBounds, paperSize: ExportPaperSize = 'A4', marginMm = PAGE_MARGIN): number {
+  const width = getPageDimensions('portrait').width - marginMm * 2
   // A smaller margin gives the content area that much more room on every side.
   const extra = 2 * (PAGE_MARGIN - marginMm)
   const portrait = Math.min(width / bounds.width, (230 + extra) / bounds.height)
   const landscape = Math.min((267 + extra) / bounds.width, (140 + extra) / bounds.height)
-  return Math.max(portrait, landscape)
+  const enlargement = getPageDimensions('portrait', paperSize).width / getPageDimensions('portrait').width
+  return Math.max(portrait, landscape) * enlargement
 }
 
 export interface FloorSheetPlan {
@@ -306,8 +307,8 @@ function computeFloorLayout(scene: ExportScene, floorId: string, chrome?: Export
       symbolSizePlanUnits,
       unitsPerMeter,
       printableMm: {
-        width: A4_PORTRAIT.width - marginMm * 2,
-        height: getPdfContentHeightMm('portrait', { hasInfoBlock: true, hasPanelTitle: true, marginMm }),
+        width: getPageDimensions('portrait', chrome?.paperSize).width - marginMm * 2,
+        height: getPdfContentHeightMm('portrait', { hasInfoBlock: true, hasPanelTitle: true, marginMm, paperSize: chrome?.paperSize }),
       },
     })
     const input = { ...inputAt(pageMarginMm), printedSymbolMm: placement.symbolMm }
@@ -350,8 +351,8 @@ export function planFloorSheets(scene: ExportScene, floorId: string, chrome?: Ex
 }
 
 /** The overview page: the whole floor with every sheet outlined and labelled (one label line list per sheet). */
-export function createSitplanOverviewPage(scene: ExportScene, sheets: PlannedSitplanSheet[], labels: SitplanOverviewLabel[]): PreparedExportPage {
-  const mmPerUnit = estimateMmPerUnit(scene.bounds)
+export function createSitplanOverviewPage(scene: ExportScene, sheets: PlannedSitplanSheet[], labels: SitplanOverviewLabel[], paperSize?: ExportPaperSize): PreparedExportPage {
+  const mmPerUnit = estimateMmPerUnit(scene.bounds, paperSize)
   const root = scene.rootNode
   root.add(outlineOverlay(scene, sheets, labels, mmPerUnit))
   return createPreparedExportPage(1, () => scene, () => root.destroy())

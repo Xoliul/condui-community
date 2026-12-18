@@ -34,6 +34,8 @@ export type EntityKind =
   | 'document'
   | 'site'
   | 'element'
+  /** A plan-only data outlet (UTP or coax); an element of kind `telecom.outlet`, not an electrical entity. */
+  | 'telecomOutlet'
 
 export interface EntityRef {
   kind: EntityKind

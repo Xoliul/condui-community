@@ -8,6 +8,7 @@ import {
   invertSvgForDarkMode,
 } from '@/utils/planImageProcessing'
 import { importedPlanAssetUsesSvgContent, type Floor } from '@/types/schema'
+import { isProjectAssetRef } from '@/lib/projectStorage/projectAssetBlobs'
 import { registerPlanImageDisplaySize } from '@/utils/planAutoOrient'
 import { logger } from '@/lib/logger'
 import { flushPendingProjectHistory } from '@/stores/slices/projectStoreHistory'
@@ -25,6 +26,11 @@ export function resolvePlanImageDataUrls(activeFloor: Floor | null): {
     sourceDataUrl: canonicalAsset?.dataUrl ?? activeFloor?.planAsset ?? processedDataUrl,
     processedDataUrl,
   }
+}
+
+/** A stored-asset ref that was not filled in is no image: loading it only fails. */
+function loadable(url: string | undefined): string | undefined {
+  return isProjectAssetRef(url) ? undefined : url
 }
 
 /**
@@ -63,13 +69,14 @@ export function usePlanImage(
   }
 
   const canonicalAsset = activeFloor?.planImportAsset
-  const { sourceDataUrl: planImageDataUrl, processedDataUrl: planImageProcessedDataUrl } =
-    resolvePlanImageDataUrls(activeFloor)
+  const planImageUrls = resolvePlanImageDataUrls(activeFloor)
+  const planImageProcessedDataUrl = loadable(planImageUrls.processedDataUrl)
+  const planImageDataUrl = loadable(planImageUrls.sourceDataUrl) ?? planImageProcessedDataUrl
   const hasWhiteBackground =
     canonicalAsset?.hasWhiteBackground ?? activeFloor?.planAssetHasWhiteBackground ?? false
   const darkModeAware = canonicalAsset?.darkModeAware ?? hasWhiteBackground
   const rawSvgContent = importedPlanAssetUsesSvgContent(canonicalAsset?.kind)
-    ? canonicalAsset?.svgContent
+    ? loadable(canonicalAsset?.svgContent)
     : undefined
   const cadAssetWidth = canonicalAsset?.width
   const isCadAsset = canonicalAsset?.cadReference != null

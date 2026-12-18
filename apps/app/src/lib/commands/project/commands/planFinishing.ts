@@ -288,6 +288,7 @@ const routeEditInput = z.discriminatedUnion('operation', [
       index: z.number().int().nonnegative(),
     })
     .strict(),
+  z.object({ operation: z.literal('removeRoute'), floorId: id, routeId: id }).strict(),
   z
     .object({ operation: z.literal('hideSocketRoutes'), floorId: id, sourcePlacementId: id })
     .strict(),
@@ -340,6 +341,10 @@ export const planEditWireRoute = defineProjectCommand({
         }
       return { ok: true }
     }
+    if (input.operation === 'removeRoute')
+      return routes.some((route) => route.id === input.routeId && route.floorId === input.floorId && route.source === 'manual')
+        ? { ok: true }
+        : { ok: false, code: 'route_not_found', message: 'No drawn wire with this id' }
     const route = findEditablePlanWireRoute(project, input.floorId, input.routeId)
     if (!route) return { ok: false, code: 'route_not_found', message: 'Wire route not found' }
     if (input.operation === 'moveRiser' && !route.riser && !route.riserExit)

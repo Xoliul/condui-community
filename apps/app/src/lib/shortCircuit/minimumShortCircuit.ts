@@ -40,6 +40,23 @@ export function instantaneousTripMultiplier(curve: CurveType | undefined): numbe
   return curve ? INSTANTANEOUS_TRIP_MULTIPLIER[curve] : undefined
 }
 
+/**
+ * Lower limit of the instantaneous (magnetic) band as a multiple of In: the current the breaker must
+ * carry without tripping instantly. IEC 60898-1 gives B 3, C 5, D 10; K 10 and Z 2 follow IEC 60947-2
+ * and manufacturer bands. Selectivity uses it as the upstream breaker's guaranteed no-trip current.
+ */
+const INSTANTANEOUS_NO_TRIP_MULTIPLIER: Partial<Record<CurveType, number>> = {
+  B: 3,
+  C: 5,
+  D: 10,
+  K: 10,
+  Z: 2,
+}
+
+export function instantaneousNoTripMultiplier(curve: CurveType | undefined): number | undefined {
+  return curve ? INSTANTANEOUS_NO_TRIP_MULTIPLIER[curve] : undefined
+}
+
 /** Current that guarantees instantaneous tripping (`Ia` in AREI 5.3.5.5.h). */
 export function instantaneousTripCurrentA(
   ratingA: number | undefined,

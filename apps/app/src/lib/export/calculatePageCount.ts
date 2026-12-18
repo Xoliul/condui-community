@@ -13,6 +13,7 @@ import {
 } from '@/lib/projectV2/electrical'
 import { buildPanelExportTargets, countElectricalPanels } from './exportPlan'
 import { getEendraadPackingTitle } from './eendraadPackingTitle'
+import { fitsEendraadOnOnePage, planEendraadSheets } from './eendraadSheetPlan'
 
 type PageCountProject = ProjectWithOptionalV2Electrical & ProjectWithOptionalV2Building
 
@@ -29,7 +30,8 @@ export interface PageCountOptions {
   includePanel: boolean
   includeSitplan: boolean
   mergePlanPages?: boolean
-  eendraadPaperSize?: 'A4' | 'A3'
+  paperSize?: 'A4' | 'A3'
+  eendraadFitOnePage?: boolean
 }
 
 /**
@@ -72,10 +74,12 @@ export function calculatePageCounts(
 
   // Calculate 1draad pages (sliced frames)
   if (options.includeEendraad === true) {
-    if (layout) {
+    if (layout && fitsEendraadOnOnePage(options)) {
+      eendraad = planEendraadSheets(project, layout.panels).reduce((pages, item) => pages + item.pageCount, 0)
+    } else if (layout) {
       eendraad = estimateEendraadPageCount(
         layout.panels,
-        options.eendraadPaperSize,
+        options.paperSize,
         (panelLayout) => getEendraadPackingTitle(project, panelLayout.panel),
         (panelLayout) => getEendraadPackingFreeNotes(project, panelLayout)
       )

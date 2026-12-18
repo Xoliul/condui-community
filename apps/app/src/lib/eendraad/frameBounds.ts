@@ -1,4 +1,4 @@
-import { MULTI_SOCKET_OFFSET } from '@/lib/canvas/symbolGeometry'
+import { getOneWireSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
 import { getDomoticaOutputSpan } from '@/lib/layout/domoticaOutputWireLabel'
 import {
   DOMOTICA_BASE_HEIGHT,
@@ -119,6 +119,7 @@ export function computeEendraadFrameBounds({
   topExtra = 0,
   includeEndpointLabels = true,
   includeEndpointNotes = false,
+  rowLabels = domoticaRowLabelReader(panelLayout),
 }: {
   items: ResolvedFrameItem[]
   panelLayout: BottomUpPanelLayout
@@ -129,9 +130,10 @@ export function computeEendraadFrameBounds({
   includeEndpointLabels?: boolean
   /** Include the notes and metadata text painted below or beside the endpoints. */
   includeEndpointNotes?: boolean
+  /** Share one reader when asking for many bounds on the same layout. */
+  rowLabels?: DomoticaRowLabelReader
 }): EendraadFrameBounds | null {
   const extents: Array<{ left: number; right: number; top: number; bottom: number }> = []
-  let rowLabels: Map<string, { left: number; right: number; top: number; bottom: number }> | undefined
 
   for (const { id, kind } of items) {
     if (kind === 'endpoint') {
@@ -150,7 +152,7 @@ export function computeEendraadFrameBounds({
           symbolSize: ENDPOINT_SYMBOL_SIZE,
           socketExtra:
             endpoint.type === 'socket'
-              ? Math.max(0, (endpoint.socketProps?.socketCount ?? 1) - 1) * MULTI_SOCKET_OFFSET
+              ? getOneWireSocketExtraWidth(endpoint.socketProps?.socketCount ?? 1)
               : 0,
           branchWireX: branch?.branchX,
           isBranchEnd: branch ? branch.endpoints.at(-1)?.id === id : true,
@@ -187,7 +189,7 @@ export function computeEendraadFrameBounds({
         })
       } else {
         const socketCount = (endpoint?.type === 'socket' && endpoint.socketProps?.socketCount) || 1
-        const socketExtra = Math.max(0, socketCount - 1) * MULTI_SOCKET_OFFSET
+        const socketExtra = getOneWireSocketExtraWidth(socketCount)
         const endpointLabelReach = 110
         const branchLabelLeft = includeEndpointLabels
           ? panelLayout.elements
@@ -203,7 +205,7 @@ export function computeEendraadFrameBounds({
               )
           : null
 
-        const rowLabel = (rowLabels ??= domoticaRowLabelRects(panelLayout)).get(id)
+        const rowLabel = rowLabels().get(id)
         if (rowLabel) extents.push(rowLabel)
         extents.push({
           left: branchLabelLeft ?? el.position.x,
@@ -416,6 +418,14 @@ function domoticaRowLabelRects(
       },
     ])
   )
+}
+
+export type DomoticaRowLabelReader = () => ReturnType<typeof domoticaRowLabelRects>
+
+/** Row labels of one layout, placed on first use: placing them reads every output of the board. */
+export function domoticaRowLabelReader(panelLayout: BottomUpPanelLayout): DomoticaRowLabelReader {
+  let rects: ReturnType<typeof domoticaRowLabelRects> | undefined
+  return () => (rects ??= domoticaRowLabelRects(panelLayout))
 }
 
 /** Painted domotica output row labels, for placing other text clear of them. */

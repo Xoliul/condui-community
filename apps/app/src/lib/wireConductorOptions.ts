@@ -58,3 +58,26 @@ export function getExtendedWireConductorOptions(): WireConductorOption[] {
   const all = new Map([...DC_WIRE_CONDUCTOR_OPTIONS, ...AC_WIRE_CONDUCTOR_OPTIONS].map((option) => [option.value, option]))
   return [...all.values()].sort((a, b) => a.conductors - b.conductors || Number(a.hasPE) - Number(b.hasPE))
 }
+
+const FREE_CORE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 25]
+
+/**
+ * Choices for a cable that comes in any core count (control cables and `other`). The count is the
+ * only way to give a cable more cores, so it must reach every size such a cable is sold in.
+ */
+export function getFreeWireConductorOptions(): WireConductorOption[] {
+  return FREE_CORE_COUNTS.flatMap((conductors) => [
+    { value: `${conductors}`, label: `${conductors}`, conductors, hasPE: false },
+    ...(conductors > 1 ? [{ value: `${conductors}G`, label: `${conductors}G`, conductors, hasPE: true }] : []),
+  ])
+}
+
+/** The options with the cable's own count in its place when the list lacks it. */
+export function withCurrentConductorOption(options: WireConductorOption[], cable: CableSpec): WireConductorOption[] {
+  const hasPE = cable.hasPE ?? false
+  const conductors = cable.conductors
+  if (!conductors || options.some((option) => option.conductors === conductors && option.hasPE === hasPE)) return options
+  const value = `${conductors}${hasPE ? 'G' : ''}`
+  return [...options, { value, label: value, conductors, hasPE }]
+    .sort((a, b) => a.conductors - b.conductors || Number(a.hasPE) - Number(b.hasPE))
+}

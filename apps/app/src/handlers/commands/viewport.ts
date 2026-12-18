@@ -79,12 +79,17 @@ function applyFastViewportLayoutPreview(
 
   const previewZones = getViewportPanelZones(previewLayout)
   const panels = Array.from(
-    contentEl.querySelectorAll<HTMLElement>(':scope > [data-viewport-slot]')
+    contentEl.querySelectorAll<HTMLElement>(
+      ':scope > [data-viewport-slot], :scope > [data-viewport-dormant]'
+    )
   )
 
   for (const panelEl of panels) {
-    const renderedIndex = Number(panelEl.getAttribute('data-viewport-slot'))
-    const sourceIndex = layout.focusedPanelIndex ?? renderedIndex
+    const dormantIndex = panelEl.getAttribute('data-viewport-dormant')
+    const renderedIndex = Number(dormantIndex ?? panelEl.getAttribute('data-viewport-slot'))
+    // The maximized slot renders as index 0; a kept-alive one already has its own.
+    const sourceIndex =
+      dormantIndex != null ? renderedIndex : (layout.focusedPanelIndex ?? renderedIndex)
     const zone = layout.focusReturnLayout
       ? previewZones.find((candidate) => candidate.panelIndex === sourceIndex)
       : renderedIndex === panelIndex

@@ -13,7 +13,7 @@ import { formatBytes } from '@/utils/formatBytes'
  * can be gained the result says so and the file is left untouched.
  */
 export function canReduceProjectDocumentSize(document: ProjectDocument): boolean {
-  if (document.origin !== 'upload') return false
+  if (document.origin !== 'upload' || document.missing) return false
   return document.kind === 'pdf' || isCompressibleImageType(document.mimeType)
 }
 

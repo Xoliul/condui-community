@@ -20,18 +20,15 @@ import type {
 } from './types'
 export type { ExportContext } from './types'
 import { ExportError } from './types'
-import { injectPlanGraphicCatalogSvgsIntoExportSvg } from './planGraphicSvgInject'
-import {
-  injectSymbolSvgsIntoExportSvg,
-  replaceRasterSymbolImagesInExportSvg,
-} from './symbolSvgInject'
-import { embedExternalImagesInExportSvg } from './exportSvgImageEmbed'
-import { renderSvgFromScene } from './renderSvgFromScene'
+import { getEendraadSceneDiagramId, renderExportSceneSvg } from './renderExportSceneSvg'
+import { fitsEendraadOnOnePage, planEendraadSheets } from './eendraadSheetPlan'
+import { prepareEendraadSheetPage } from './eendraadSheetPage'
+import type { EendraadSheetLayout } from './slicing/eendraadSheetFit'
 import {
   buildSitplanFloorGroupPages, isSitplanFloorGroupPage, isSitplanSheetPage,
   prepareSitplanFloorGroup, prepareSitplanSheetPage,
 } from './sitplanFloorGroup'
-import { fixEendraadWireLineCapsInExportSvg } from './eendraadWireSvgFix'
+import { missingPlanImageDiagnostics } from './planBackgroundExport'
 import {
   composePdfPage,
   composeFullSvgPage,
@@ -53,8 +50,7 @@ import { resolveInfoBlockLogoForExport } from '@/lib/infoBlockLogoImage'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useUIStore } from '@/stores/uiStore'
 import { yieldToBrowser } from './yieldToBrowser'
-import { applyPreparedSceneThemeToSvg } from './sceneSvgTheme'
-import { applyExportFontToSvg, getExportFontFamily } from './fontPostProcessor'
+import { getExportFontFamily } from './fontPostProcessor'
 import {
   collectEendraadTextOverlays,
   collectEendraadFreeNoteOverlays,
@@ -100,7 +96,7 @@ import {
   getProjectDocuments,
 } from '@/lib/documents/projectDocuments'
 /* @project-documents-strip-end */
-import { getPanelDiagramId } from '@/lib/layout/bottomUpLayout'
+import { getPanelDiagramId, type BottomUpPanelLayout } from '@/lib/layout/bottomUpLayout'
 import { buildPanelExportTargets, orderEendraadLayoutsForExport } from './exportPlan'
 import {
   createSlicedExportPage, createSingleSceneExportPage, type PreparedExportPage,
@@ -124,20 +120,37 @@ function normalizeInstallerProfile(
 /**
  * Build export plan - list of pages to export
  */
-function getEendraadPaperSize(options: Pick<ExportOptions, 'eendraadPaperSize'>): ExportPaperSize {
-  return options.eendraadPaperSize === 'A3' ? 'A3' : 'A4'
+function getPaperSize(options: Pick<ExportOptions, 'paperSize'>): ExportPaperSize {
+  return options.paperSize === 'A3' ? 'A3' : 'A4'
 }
 
-function buildExportPlan(options: ExportOptions, context: ExportContext): PlannedExportPage[] {
-  const pages: PlannedExportPage[] = []
+/** A planned page; a one-wire sheet carries the layout it was planned with. */
+type PipelinePage = PlannedExportPage & { eendraadSheet?: EendraadSheetLayout }
+
+function buildExportPlan(options: ExportOptions, context: ExportContext): PipelinePage[] {
+  const pages: PipelinePage[] = []
   const { project, eendraadLayout } = context
 
   if (options.includeEendraad === true && eendraadLayout) {
     // For each panel, we'll calculate slices during scene preparation
-    // For now, create placeholder pages - actual slicing happens in prepareSceneForPage
-    const orderedLayouts = orderEendraadLayoutsForExport(eendraadLayout.panels, project)
-    for (const panelLayout of orderedLayouts) {
-      const diagramId = getPanelDiagramId(panelLayout)
+    // For now, create placeholder pages - actual slicing happens in prepareSceneForPage.
+    // A focused preview shows one board, so it never shares a sheet.
+    const items = fitsEendraadOnOnePage(options) && !context.focusedScene
+      ? planEendraadSheets(project, eendraadLayout.panels)
+      : orderEendraadLayoutsForExport(eendraadLayout.panels, project).map((panelLayout) => ({ kind: 'pages' as const, panelLayout }))
+    for (const item of items) {
+      if (item.kind === 'sheet') {
+        const id = `eendraad-sheet-${getPanelDiagramId(item.sheet.boards[0]!.panelLayout)}`
+        pages.push({
+          id,
+          scene: { id, kind: 'eendraad' },
+          pageSize: 'A3',
+          orientation: 'landscape',
+          eendraadSheet: item.sheet,
+        })
+        continue
+      }
+      const diagramId = getPanelDiagramId(item.panelLayout)
       // We'll create one page per panel initially, then slice during preparation
       pages.push({
         id: `eendraad-${diagramId}`,
@@ -145,7 +158,7 @@ function buildExportPlan(options: ExportOptions, context: ExportContext): Planne
           id: `eendraad-${diagramId}`,
           kind: 'eendraad',
         },
-        pageSize: getEendraadPaperSize(options),
+        pageSize: getPaperSize(options),
         orientation: 'landscape',
       })
     }
@@ -169,7 +182,7 @@ function buildExportPlan(options: ExportOptions, context: ExportContext): Planne
             ...(target.title ? { exportTitle: target.title } : {}),
           },
         },
-        pageSize: 'A4',
+        pageSize: getPaperSize(options),
         orientation: 'portrait', // Will be determined by bounds
       })
     }
@@ -189,7 +202,7 @@ function buildExportPlan(options: ExportOptions, context: ExportContext): Planne
                 ? { exportMode: 'hierarchy-surface', surfaceId: target.mode.surfaceId }
                 : undefined,
         },
-        pageSize: 'A4',
+        pageSize: getPaperSize(options),
         orientation: target.orientation,
       })
     }
@@ -241,14 +254,14 @@ async function prepareSceneForPage(
       })
       try {
         const slicing = await calculateEendraadSlices(
-          panelLayout, fullScene, undefined, getEendraadPaperSize(options),
+          panelLayout, fullScene, undefined, getPaperSize(options),
           getEendraadPackingTitle(context.project, panelLayout.panel),
           getEendraadPackingFreeNotes(context.project, panelLayout)
         )
         if (import.meta.env.DEV && options.packingDebug === true) {
           const { buildEendraadPackingDebug } = await import('./slicing/eendraadPackingDebug')
           slicing.packingDebug = buildEendraadPackingDebug(
-            slicing, getEendraadPaperSize(options), panelLayout.circuits,
+            slicing, getPaperSize(options), panelLayout.circuits,
           )
         }
         return createSlicedExportPage(fullScene, diagramId, slicing)
@@ -355,7 +368,9 @@ export async function exportToPDF(
       await new Promise((resolve) => setTimeout(resolve, 120))
 
       // Build export plan
-      const pages = buildExportPlan({ ...options, theme: exportTheme }, context)
+      // One object for every page: prepared scenes record missing plan images against it.
+      const pageOptions = { ...options, theme: exportTheme }
+      const pages = buildExportPlan(pageOptions, context)
 
       exportLog(`[Export] Building export plan: ${pages.length} pages`)
       exportLog(`[Export] Options:`, { ...options, theme: exportTheme })
@@ -379,12 +394,15 @@ export async function exportToPDF(
       const eendraadPages = pages.filter((p) => p.scene.kind === 'eendraad')
       if (eendraadPages.length > 0 && context.eendraadLayout) {
         const overlayByPanelId = new Map<string, ReturnType<typeof collectEendraadTextOverlays>>()
-        for (const page of eendraadPages) {
-          const diagramId = page.scene.id.replace('eendraad-', '')
-          const panelLayout = context.eendraadLayout!.panels.find(
-            (p) => getPanelDiagramId(p) === diagramId
-          )
-          if (!panelLayout) continue
+        const exportedLayouts = eendraadPages.flatMap((page) =>
+          page.eendraadSheet
+            ? page.eendraadSheet.boards.map((board) => board.panelLayout)
+            : context.eendraadLayout!.panels.filter(
+                (p) => getPanelDiagramId(p) === page.scene.id.replace('eendraad-', '')
+              )
+        )
+        for (const panelLayout of exportedLayouts) {
+          const diagramId = getPanelDiagramId(panelLayout)
           const baseOverlays = collectEendraadTextOverlays(panelLayout, exportTheme, context.eendraadLayout.controlLinkNotes)
           // Supply frames share the main panel's id, so notes are matched by panel and then
           // kept per page by anchor position (getTextOverlaysForSlice), as on the canvas.
@@ -454,7 +472,7 @@ export async function exportToPDF(
       )
       const fontFamily = getExportFontFamily()
       const infoBlockNativeHeight = getInfoBlockContent(project, effectiveProfile, countryLabel, fontFamily).height
-      const pageChrome = { infoBlockNativeWidth, infoBlockNativeHeight, hasReferenceLink: referenceLink != null }
+      const pageChrome = { infoBlockNativeWidth, infoBlockNativeHeight, hasReferenceLink: referenceLink != null, paperSize: getPaperSize(options) }
 
       const getViewTitleForSceneKind = (kind: ExportScene['kind']): string => {
         switch (kind) {
@@ -468,6 +486,16 @@ export async function exportToPDF(
             return i18n.t('infoBlock.viewTitle.oneWire', 'One-wire diagram')
         }
       }
+
+      const getEendraadTitle = (panelLayout: BottomUpPanelLayout): string =>
+        panelLayout.frameRole === 'supply'
+          ? i18n.t('canvas.supplyFrame.title', 'Supply')
+          : getPanelDiagramTitleLine(
+              project,
+              panelLayout.panel,
+              i18n.t.bind(i18n),
+              context.advancedPanelLabels === true
+            )
 
       // Calculate total operations for progress tracking
       // Each page has: prepare (1) + render (N scenes) + compose (N scenes)
@@ -503,12 +531,23 @@ export async function exportToPDF(
           await yieldToBrowser()
 
           // Prepare scenes for this page (may be multiple for eendraad slices)
-          preparedPage = await prepareSceneForPage(
-            page,
-            { ...options, theme: exportTheme },
-            { ...context, pageChrome },
-            successfulPages + 1
-          )
+          preparedPage = page.eendraadSheet
+            ? await prepareEendraadSheetPage(
+                page.id,
+                page.eendraadSheet,
+                pageOptions,
+                context,
+                {
+                  renderSvg: (scene) => renderExportSceneSvg(scene, context, exportTheme, renderTheme),
+                  getTitle: getEendraadTitle,
+                }
+              )
+            : await prepareSceneForPage(
+                page,
+                pageOptions,
+                { ...context, pageChrome },
+                successfulPages + 1
+              )
           completedOperations++
           updateProgress()
 
@@ -536,41 +575,8 @@ export async function exportToPDF(
             // Yield before rendering
             await yieldToBrowser()
 
-            // Normalize the Konva-rendered portion before injecting catalog vectors that are
-            // already target-themed. This prevents a target light symbol color from being
-            // reinterpreted as a source dark color when both palettes share a hex value.
-            let svgString = await renderSvgFromScene(scene)
-            if (scene.kind === 'eendraad') {
-              const diagramId = scene.id.replace(/^eendraad-/, '').replace(/-slice-\d+$/, '')
-              const isSupplyFrame = context.eendraadLayout?.panels.some(
-                (panelLayout) =>
-                  getPanelDiagramId(panelLayout) === diagramId && panelLayout.frameRole === 'supply'
-              )
-              const panelLayout = context.eendraadLayout?.panels.find(
-                (candidate) => getPanelDiagramId(candidate) === diagramId
-              )
-              svgString = fixEendraadWireLineCapsInExportSvg(svgString, {
-                preserveRoundedThickCaps: isSupplyFrame,
-                mainBus: panelLayout?.mainBus,
-              })
-            }
-            svgString = applyPreparedSceneThemeToSvg(svgString, scene, exportTheme, renderTheme)
-            if (scene.symbolExports?.length) {
-              svgString = await injectSymbolSvgsIntoExportSvg(
-                svgString,
-                scene.symbolExports,
-                exportTheme
-              )
-            }
-            svgString = await replaceRasterSymbolImagesInExportSvg(svgString, exportTheme)
-            if (scene.kind === 'sitplan' && scene.planGraphicExports?.length) {
-              svgString = await injectPlanGraphicCatalogSvgsIntoExportSvg(
-                svgString,
-                scene.planGraphicExports
-              )
-            }
-            svgString = applyExportFontToSvg(svgString)
-            svgString = await embedExternalImagesInExportSvg(svgString)
+            const svgString = scene.eendraadSheet?.svg ??
+              (await renderExportSceneSvg(scene, context, exportTheme, renderTheme))
 
             completedOperations++
             updateProgress()
@@ -579,9 +585,7 @@ export async function exportToPDF(
               `[Export] Rendered SVG (${svgString.length} chars) for scene ${sceneIndex + 1}`
             )
 
-            // Only one-wire pages follow the chosen paper size; everything else stays A4.
-            const scenePaperSize: ExportPaperSize =
-              scene.kind === 'eendraad' ? getEendraadPaperSize(options) : 'A4'
+            const scenePaperSize = getPaperSize(options)
 
             // Create PDF if first page
             if (!pdf) {
@@ -638,20 +642,13 @@ export async function exportToPDF(
             const panelTitle =
               scene.kind === 'eendraad'
                 ? (() => {
-                    const diagramId = scene.id.replace(/^eendraad-/, '').replace(/-slice-\d+$/, '')
+                    // A sheet draws each board's title above that board.
+                    if (scene.eendraadSheet) return null
+                    const diagramId = getEendraadSceneDiagramId(scene)
                     const panelLayout = context.eendraadLayout?.panels.find(
                       (p) => getPanelDiagramId(p) === diagramId
                     )
-                    if (!panelLayout) return null
-                    if (panelLayout.frameRole === 'supply') {
-                      return i18n.t('canvas.supplyFrame.title', 'Supply')
-                    }
-                    return getPanelDiagramTitleLine(
-                      project,
-                      panelLayout.panel,
-                      i18n.t.bind(i18n),
-                      context.advancedPanelLabels === true
-                    )
+                    return panelLayout ? getEendraadTitle(panelLayout) : null
                   })()
                 : scene.kind === 'sitplan'
                   ? (scene.metadata?.exportTitle ?? null)
@@ -695,33 +692,40 @@ export async function exportToPDF(
               eendraadOverlayCache &&
               placement
             ) {
-              const diagramId = scene.id.replace(/^eendraad-/, '').replace(/-slice-\d+$/, '')
-              const panelLayout = context.eendraadLayout?.panels.find(
-                (candidate) => getPanelDiagramId(candidate) === diagramId
-              )
-              const allOverlays = eendraadOverlayCache.byPanelId.get(diagramId) ?? []
-              const sliceCircuitIds = (scene.metadata?.circuitIds ?? '').split(',').filter(Boolean)
-              const clipRect = scene.contentClipRect ?? scene.bounds
-              const sliceOverlays = applyNotePlacementsToOverlays(
-                getTextOverlaysForSlice(
-                  allOverlays,
-                  scene.bounds,
-                  sliceCircuitIds,
-                  4,
-                  clipRect
-                ),
-                scene.eendraadSlice?.notePlacements
-              )
-              const secondaryBusReferenceOverlays = collectEendraadSecondaryBusReferenceOverlays(
-                context.eendraadWireSegments ?? [],
-                panelLayout?.panel.id ?? diagramId,
-                exportTheme,
-                scene.contentClipRect ?? scene.bounds,
-                diagramId
-              )
-              const overlays = [...sliceOverlays, ...secondaryBusReferenceOverlays]
-              if (overlays.length > 0) {
-                drawEendraadTextOverlaysOnPdf(pdf, overlays, placement, exportTheme)
+              // A sheet draws the labels of each of its boards at that board's place on the page.
+              const drawnBoards = scene.eendraadSheet?.boards ?? [{
+                diagramId: getEendraadSceneDiagramId(scene),
+                circuitIds: (scene.metadata?.circuitIds ?? '').split(',').filter(Boolean),
+                placement,
+              }]
+              for (const board of drawnBoards) {
+                const panelLayout = context.eendraadLayout?.panels.find(
+                  (candidate) => getPanelDiagramId(candidate) === board.diagramId
+                )
+                const bounds = scene.eendraadSheet ? board.placement.fitBounds : scene.bounds
+                const clipRect = scene.contentClipRect ?? bounds
+                const overlays = [
+                  ...applyNotePlacementsToOverlays(
+                    getTextOverlaysForSlice(
+                      eendraadOverlayCache.byPanelId.get(board.diagramId) ?? [],
+                      bounds,
+                      board.circuitIds,
+                      4,
+                      clipRect
+                    ),
+                    scene.eendraadSlice?.notePlacements
+                  ),
+                  ...collectEendraadSecondaryBusReferenceOverlays(
+                    context.eendraadWireSegments ?? [],
+                    panelLayout?.panel.id ?? board.diagramId,
+                    exportTheme,
+                    clipRect,
+                    board.diagramId
+                  ),
+                ]
+                if (overlays.length > 0) {
+                  drawEendraadTextOverlaysOnPdf(pdf, overlays, board.placement, exportTheme)
+                }
               }
             }
             if (
@@ -776,7 +780,9 @@ export async function exportToPDF(
         )
         if (legendRows.length > 0) {
           const orientation = 'portrait' as const
-          const pageSize: [number, number] = [A4_PORTRAIT.width, A4_PORTRAIT.height]
+          const paperSize = getPaperSize(options)
+          const sheet = getPageDimensions(orientation, paperSize)
+          const pageSize: [number, number] = [sheet.width, sheet.height]
           const legendLabels = {
             title: i18n.t('circuits.legendTitle', 'Circuit legend'),
             panel: i18n.t('panels.distribution', 'Distribution board'),
@@ -826,7 +832,7 @@ export async function exportToPDF(
                     },
                     preferredOrientation: orientation,
                   },
-                  pageSize: 'A4',
+                  pageSize: paperSize,
                   orientation,
                 },
                 diagnostics,
@@ -841,7 +847,8 @@ export async function exportToPDF(
                 legendPageId,
                 diagnostics,
                 orientation,
-                exportTheme
+                exportTheme,
+                paperSize
               )
             }
             successfulPages++
@@ -894,7 +901,9 @@ export async function exportToPDF(
         
         for (const { id: tablePageId, svg: tableSvg } of documentPages) {
           const orientation = 'landscape' as const
-          pdf.addPage([A4_LANDSCAPE.width, A4_LANDSCAPE.height], orientation)
+          const paperSize = getPaperSize(options)
+          const sheet = getPageDimensions(orientation, paperSize)
+          pdf.addPage([sheet.width, sheet.height], orientation)
           if (isLimitedRasterExport) {
             await composeLimitedRasterPdfPage(
               pdf,
@@ -914,7 +923,7 @@ export async function exportToPDF(
                   },
                   preferredOrientation: orientation,
                 },
-                pageSize: 'A4',
+                pageSize: paperSize,
                 orientation,
               },
               diagnostics,
@@ -923,7 +932,7 @@ export async function exportToPDF(
               exportTheme
             )
           } else {
-            await composeFullSvgPage(pdf, tableSvg, tablePageId, diagnostics, orientation, exportTheme)
+            await composeFullSvgPage(pdf, tableSvg, tablePageId, diagnostics, orientation, exportTheme, paperSize)
           }
           successfulPages++
         }
@@ -955,7 +964,8 @@ export async function exportToPDF(
             await blob.arrayBuffer(),
             uploads,
             undefined,
-            renderLimitedPages
+            renderLimitedPages,
+            getPaperSize(options)
           )
           blob = new Blob([merged.bytes], { type: 'application/pdf' })
           pageCount += merged.addedPages
@@ -975,6 +985,8 @@ export async function exportToPDF(
 
       // Number the final assembled PDF so attached document pages are included too.
       blob = new Blob([await numberPdfPages(await blob.arrayBuffer(), pageMarginsMm)], { type: 'application/pdf' })
+
+      diagnostics.push(...missingPlanImageDiagnostics(pageOptions))
 
       // Final progress update
       progressCallbacks?.onProgress?.(1)

@@ -236,7 +236,7 @@ function isBusSectionBoundary(blocks: MainBusBlock[], cutPoint: number): boolean
 }
 
 /** Pack bounds grown to hold the free notes the board draws, with those notes. */
-function getBoardPackBounds(
+export function getBoardPackBounds(
   panelLayout: BottomUpPanelLayout,
   sceneBounds: ExportScene['bounds'],
   allFreeNotes: readonly PaintRect[],

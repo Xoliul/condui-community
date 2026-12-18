@@ -9,7 +9,8 @@ import {
 } from '@/lib/wires/circuitWireDefaults'
 import { circuitWireDomains } from '@/lib/wires/circuitWireIdentity'
 import type { CableSpec } from '@/types/schema'
-import type { WireConductorMarks } from '@/types/wireSegmentDerived'
+import type { WireConductorColour, WireConductorMarks } from '@/types/wireSegmentDerived'
+import { resolveRunConductorColours } from '@/lib/wires/conductorColourStamp'
 import { circuitIdFromWireAnchor, resolveConductorMarks } from '@/lib/wires/conductorMarks'
 import type { ProjectV2, WireRun } from '@/types/projectV2'
 import { deriveWireAnchorKey } from '@/lib/projectV2/wireRuns'
@@ -155,6 +156,7 @@ export function stampTransitionWires(
       wireRefId?: string
       followsDefaultCable?: boolean
       conductorMarks?: WireConductorMarks
+      conductorColours?: WireConductorColour[]
     }
   ): void => {
     relationship.properties = {
@@ -174,6 +176,7 @@ export function stampTransitionWires(
           : {}),
         ...(spec.followsDefaultCable ? { followsDefaultCable: true } : {}),
         ...(spec.conductorMarks ? { conductorMarks: spec.conductorMarks } : {}),
+        ...(spec.conductorColours ? { conductorColours: spec.conductorColours } : {}),
       },
     }
   }
@@ -323,6 +326,14 @@ export function stampTransitionWires(
         lengthEstimated: run.segmentLengthSources?.[anchorKey] === 'estimated',
         wireRefId: run.id,
         conductorMarks,
+        conductorColours: resolveRunConductorColours({
+          run,
+          cable: effectiveCable,
+          domain: relationship.properties?.domain === 'DC' ? 'DC' : 'AC',
+          circuitId: deviceNode?.circuitId ?? circuitIdFromWireAnchor(anchorKey),
+          panels,
+          installation,
+        }),
       })
       continue
     }

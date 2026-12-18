@@ -1,4 +1,4 @@
-import { trikElementId } from '@/lib/import/trik/parseNodes'
+import { isVerdeelbordPanelRoot, owningTrikBoard, trikElementId } from '@/lib/import/trik/parseNodes'
 import type { TrikCircuit } from '@/lib/import/trik/shared'
 
 /** TRiK automatic letters: A..Z, then AA, AB, ... */
@@ -29,6 +29,24 @@ export function assignTrikAutomaticCircuitLetters(circuits: TrikCircuit[], board
     } while (used.has(code.toUpperCase()))
     used.add(code.toUpperCase())
     circuit.fixedLetter = code
+  }
+}
+
+function nearestRail(element: Element): Element | null {
+  let cursor = element.parentElement
+  while (cursor && cursor.tagName !== 'Verdeelbord') cursor = cursor.parentElement
+  return cursor
+}
+
+/** Letters the circuits on the numbered rails inside `board` by their rail's number (rail 4: 4A, 4B, ...). */
+export function assignTrikNumberedRailLetters(board: Element, circuits: readonly TrikCircuit[]): void {
+  const byId = new Map(circuits.map((circuit) => [circuit.id, circuit]))
+  for (const rail of Array.from(board.querySelectorAll('Verdeelbord'))) {
+    const number = rail.getAttribute('Nummer')?.trim()
+    if (!number || isVerdeelbordPanelRoot(rail) || owningTrikBoard(rail) !== board) continue
+    const onRail = Array.from(rail.querySelectorAll('AutomatischeSchakelaar, Smeltveiligheid')).flatMap((element) =>
+      nearestRail(element) === rail ? byId.get(trikElementId(element)) ?? [] : [])
+    assignTrikAutomaticCircuitLetters(onRail, number)
   }
 }
 

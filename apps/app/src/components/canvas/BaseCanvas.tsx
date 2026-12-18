@@ -68,7 +68,7 @@ import { useInitialCanvasSize } from '@/components/layout/initialCanvasSize'
 import { resolveKonvaElementId } from './baseCanvasElementId'
 
 import { mirrorLayerCameraTransform } from '@/lib/canvas/layerCameraTransform'
-import { hasCanvasPrimaryAction, resolveCanvasCursor } from '@/lib/canvas/canvasCursor'
+import { hoveredNodeCursorInputs, resolveCanvasCursor } from '@/lib/canvas/canvasCursor'
 import { longPressTargetIsSelectionBackground, shouldIgnoreCanvasTouchForContextMenu } from '@/lib/canvas/touchGestureIntent'
 import {
   WHEEL_GESTURE_RESET_MS,
@@ -379,12 +379,10 @@ const BaseCanvas = forwardRef(function BaseCanvasImpl(
     const container = stage.container()
     // Child hover handlers and Konva Transformer own their directional resize cursors.
     if (preserveResize && !isPanningForUI && container.style.cursor.endsWith('-resize')) return
-    const node = hoveredCursorNodeRef.current
     container.style.cursor = resolveCanvasCursor({
       panning: isPanningForUI,
       toolCursor: cursorProp ?? (pointerFollower || armedPlacementActive ? 'crosshair' : undefined),
-      primaryAction: !!node && hasCanvasPrimaryAction(node, stage),
-      emptyBackground: !node || node === stage,
+      ...hoveredNodeCursorInputs(hoveredCursorNodeRef.current, stage),
       leftDragPansCanvas,
       shiftKey: cursorShiftKeyRef.current,
       primaryClickTool: !!onCanvasPrimaryClick,

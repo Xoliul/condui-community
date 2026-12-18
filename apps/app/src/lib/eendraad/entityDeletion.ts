@@ -46,6 +46,7 @@ import {
   type PlanPlacementDeletion,
 } from '@/lib/plan/placementMutations'
 import { healPlanWiring } from '@/lib/plan/planWiring'
+import { queryTelecomOutlets, removeTelecomOutlets } from '@/lib/projectV2/telecomOutlets'
 import { pruneEendraadFrames } from './frameContent'
 import { persistAutomaticPanelSlotsInProject } from '@/lib/panel/panelAutomaticSlots'
 import { collectDomainEvents } from '@/lib/domainEvents'
@@ -64,6 +65,7 @@ export type DeleteEntityRef =
         | BuildingDeleteKind
       id: string
     }
+  | { kind: 'telecomOutlet'; id: string }
   | { kind: 'note'; id: string; scope?: 'oneWire' | 'sitplan' }
   | { kind: 'ground'; id: string; scope: 'all' | 'installation' | 'panel' }
 export type EntityDeletionInput = { refs: DeleteEntityRef[]; preserveLinkedPanels?: boolean }
@@ -118,6 +120,7 @@ export function deletionInventory(project: ProjectV2): Map<string, InventoryEntr
     entries.set(`note:sitplan:${note.id}`, { ref: { kind: 'note', id: note.id }, value: note })
   )
   queryOneWireFrames(project).forEach((frame) => add('frame', frame))
+  queryTelecomOutlets(project).forEach((outlet) => add('telecomOutlet', outlet))
   for (const floor of selectProjectBuildingFloors(project)) {
     const plan = selectProjectFloorPlan(project, floor.id)
     plan?.walls.forEach((entity) => add('wall', entity))
@@ -271,6 +274,7 @@ export function deleteEntitiesInProject(project: ProjectV2, input: EntityDeletio
         project,
         queryOneWireFrames(project).filter((frame) => frame.id !== ref.id)
       )
+    else if (ref.kind === 'telecomOutlet') removeTelecomOutlets(project, [ref.id])
     else if (ref.kind === 'ground')
       deleteEarthingInProject(project, ref.scope, ref.scope === 'panel' ? ref.id : undefined)
     else if (

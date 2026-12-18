@@ -10,6 +10,7 @@ const PLAN_ONLY_SELECTIONS = new Set<Selection['type']>([
   'stair',
   'stairPoint',
   'graphicElement',
+  'telecomOutlet',
 ])
 
 const ONE_WIRE_SELECTIONS = new Set<Selection['type']>([

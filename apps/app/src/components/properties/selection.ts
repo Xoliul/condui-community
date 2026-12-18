@@ -440,6 +440,8 @@ export function getPropertiesPanelTitle({
     case 'stair':
     case 'stairPoint':
       return pt('floorPlanTools.drawStair', 'Stairs')
+    case 'telecomOutlet':
+      return pt('telecomOutlet.title', 'Data & telecom outlet')
     case 'graphicElement': {
       const asset = titleLookups?.graphicElement
         ? getPlanGraphicElementAsset(titleLookups.graphicElement.assetId)

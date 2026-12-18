@@ -26,7 +26,7 @@ import {
   EENDRAAD_PANEL_SYMBOL_SCALE,
   EENDRAAD_PANEL_SYMBOL_WIDTH,
   EENDRAAD_PANEL_SYMBOL_HEIGHT,
-  getSocketExtraWidth,
+  getOneWireSocketExtraWidth,
   MULTI_SOCKET_OFFSET,
   PANEL_SYMBOL_WIDTH,
   PLAN_PANEL_VISUAL_SCALE,
@@ -158,7 +158,7 @@ export function getEendraadPanelBodyCenterYOffset(): number {
 
 /** Standard endpoint highlight relative to the symbol's electrical anchor. */
 export function getEndpointOutlineGeometry(endpoint: Endpoint, mirrorHorizontally = false) {
-  const socketExtraWidth = getSocketExtraWidth(endpoint.type === 'socket' ? endpoint.socketProps?.socketCount || 1 : 1)
+  const socketExtraWidth = getOneWireSocketExtraWidth(endpoint.type === 'socket' ? endpoint.socketProps?.socketCount || 1 : 1)
   const onWallExtraWidth =
     endpoint.type === 'light_point' && endpoint.symbol === 'light_point' && endpoint.lightPointProps?.onWall ? 6 : 0
   return {

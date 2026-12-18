@@ -174,6 +174,47 @@ export function resolveSupplyAssemblyPresentation(
   }
 }
 
+/** An inverter backup chain's later devices are stored on its circuit, not on a supply feed. */
+function backupChainDeviceIds(project: ProjectWithOptionalV2Electrical): Set<string> {
+  return new Set(
+    [...walkPanels(getProjectElectricalPanels(project))]
+      .flatMap((panel) => panel.protections.flatMap((protection) => protection.circuits ?? []))
+      .filter((circuit) => circuit.supplySource?.kind === 'converter-backup')
+      .flatMap((circuit) => (circuit.trunkDevices ?? []).map((device) => device.id))
+  )
+}
+
+/**
+ * Removes graph nodes that earlier reconciles left behind: repeated copies of one node id,
+ * and device nodes with no connection whose device no longer exists. Neither carries topology.
+ */
+function pruneStaleSupplyNodes(
+  assembly: OffGridSupplyAssembly,
+  devices: ReadonlyMap<string, TrunkDevice>,
+  backupChainIds: ReadonlySet<string>
+): boolean {
+  const seen = new Set<string>()
+  const connected = new Set(
+    assembly.connections.flatMap((edge) => edge.endpoints.map((endpoint) => endpoint.nodeId))
+  )
+  const kept = assembly.nodes.filter((node) => {
+    if (seen.has(node.id)) return false
+    seen.add(node.id)
+    if (!node.deviceId || connected.has(node.id)) return true
+    return devices.has(node.deviceId) || backupChainIds.has(node.deviceId)
+  })
+  if (kept.length === assembly.nodes.length) return false
+  const keptIds = new Set(kept.map((node) => node.id))
+  assembly.nodes = kept
+  const positions = assembly.oneWireGeometry?.nodePositions
+  if (positions) {
+    for (const nodeId of Object.keys(positions)) {
+      if (!keptIds.has(nodeId)) delete positions[nodeId]
+    }
+  }
+  return true
+}
+
 /** Adds references to older graphs without changing their topology or fallback snapshots. */
 export function linkSupplyAssemblyDeviceReferences(
   project: ProjectWithOptionalV2Electrical
@@ -187,7 +228,9 @@ export function linkSupplyAssemblyDeviceReferences(
     device.type = 'relay'
     changed = true
   }
+  const backupChainIds = backupChainDeviceIds(project)
   for (const assembly of selectProjectSupplyAssemblies(project)) {
+    if (pruneStaleSupplyNodes(assembly, devices, backupChainIds)) changed = true
     for (const node of assembly.nodes) {
       if (node.deviceId || !devices.has(node.id)) continue
       node.deviceId = node.id
@@ -231,13 +274,7 @@ export function collectSupplyDeviceReferenceIssues(
   const assemblies = selectProjectSupplyAssemblies(project)
   const issues: SupplyDeviceReferenceIssue[] = []
   const referencedDeviceIds = new Set<string>()
-  // An inverter backup chain's later devices are stored on its circuit, not on a supply feed.
-  const backupChainIds = new Set(
-    [...walkPanels(getProjectElectricalPanels(project))]
-      .flatMap((panel) => panel.protections.flatMap((protection) => protection.circuits ?? []))
-      .filter((circuit) => circuit.supplySource?.kind === 'converter-backup')
-      .flatMap((circuit) => (circuit.trunkDevices ?? []).map((device) => device.id))
-  )
+  const backupChainIds = backupChainDeviceIds(project)
   for (const assembly of assemblies) {
     for (const node of assembly.nodes) {
       if (!node.deviceId) continue

@@ -69,7 +69,8 @@ import {
   dedupeAllPanelsProtectionsInProject,
   dedupePanelProtectionsInPanelTree,
 } from '@/lib/eendraad/mainBusOrder'
-import { findPanelById, findPanelByName } from '@/lib/panel/panelTree'
+import { findPanelById, findPanelByName, getAllCircuits } from '@/lib/panel/panelTree'
+export { getAllCircuits } from '@/lib/panel/panelTree'
 import { setTerminalStripPanelOwner } from '@/lib/eendraad/terminalStripPanelOwnership'
 import { findGroundTrunkDeviceOwner } from '@/lib/eendraad/panelGround'
 import { findPanelGridDuplicateFindings } from '@/lib/panel/panelGridDuplicates'
@@ -965,19 +966,6 @@ export function getPanelPathFromRoot(
     if (found) return found
   }
   return null
-}
-
-export function getAllCircuits(panel: Panel): Circuit[] {
-  const circuits: Circuit[] = [...panel.circuits]
-  for (const protection of panel.protections) {
-    if (protection.circuits) {
-      circuits.push(...protection.circuits)
-    }
-  }
-  for (const subPanel of panel.subPanels) {
-    circuits.push(...getAllCircuits(subPanel))
-  }
-  return circuits
 }
 
 export function getAllEndpoints(panel: Panel): Endpoint[] {

@@ -14,6 +14,25 @@ import { findVirtualPanelOwner, isVirtualPanel } from '@/lib/supplyTaps/virtualP
 import { findSupplyTapAnchorOfCircuit } from '@/lib/supplyTaps/upstreamTrunkDevices'
 import { getSupplyTapUpstreamDevicesForOwner } from '@/lib/supplyTaps/tapFeedDevice'
 import { isStructuralCarrierProtection } from '@/lib/eendraad/structuralCarrier'
+import { fedChildrenOf, feedParentOf, hasFedProtections } from '@/lib/eendraad/fedChildCircuit'
+import type { Endpoint } from '@/types/schema'
+
+/**
+ * Index of the branch a module feeds in its circuit: climbs from a (possibly nested) module to the
+ * root module of the circuit and returns the position of the branch that holds it. A trunk device
+ * below that branch does not protect what the module feeds.
+ */
+function moduleBranchIndex(feederCircuit: Circuit, start: Endpoint | undefined): number {
+  let source = start
+  const ancestry = new Set<string>()
+  while (source?.domoticaChildProps && !ancestry.has(source.id)) {
+    ancestry.add(source.id)
+    const parentId: string = source.domoticaChildProps.parentEndpointId
+    source = feederCircuit.endpoints.find((endpoint) => endpoint.id === parentId)
+  }
+  return Math.max(0, getCircuitBranches(feederCircuit)
+    .findIndex((branch) => branch.some((endpoint) => endpoint.id === source?.id)))
+}
 
 export type UpstreamProtection = {
   id: string
@@ -21,6 +40,11 @@ export type UpstreamProtection = {
   residualCurrentType?: ProtectionDevice['residualCurrentType']
   sensitivityMa?: number
   ratingA?: number
+  // Present at runtime because entries spread the real device; read by the selectivity check.
+  label?: string
+  curve?: ProtectionDevice['curve']
+  tripSettings?: ProtectionDevice['tripSettings']
+  fuseClass?: ProtectionDevice['fuseClass']
   offenderKind: 'protection' | 'device'
   supply?: boolean
 }
@@ -61,6 +85,7 @@ export function circuitUpstreamProtections(
       }
     }
     index = new Map()
+    const hasFed = hasFedProtections(panels)
     for (const circuit of circuits.values()) {
       const devices = new Map<string, UpstreamProtection>()
       const visited = new Set<string>()
@@ -95,6 +120,13 @@ export function circuitUpstreamProtections(
         const parentIds = parents.get(id) ?? []
         for (const parent of parentIds) visit(parent, true)
         if (parentIds.length > 0) return
+        // A circuit fed from a module output hangs under the parent circuit, not on the board's bus:
+        // its head (and the RCD above it) came through directProtections; continue up the parent.
+        const fed = hasFed ? feedParentOf(panels, id) : null
+        if (fed) {
+          visit(fed.parentCircuit.id, false, moduleBranchIndex(fed.parentCircuit, fed.moduleEndpoint))
+          return
+        }
         const panel = owner.get(id)
         if (!panel) return
         if (isVirtualPanel(panel)) {
@@ -116,18 +148,10 @@ export function circuitUpstreamProtections(
         } else {
           const link = resolvePanelSupplyLinkForPanelInPanels(panels, panel.id)
           if (link?.feederCircuit) {
-            let source = link.sourcePanelEndpoint
-            let branchIndex = 0
-            const ancestry = new Set<string>()
-            if (isDomoticaPanelFeedEndpoint(source)) {
-              while (source?.domoticaChildProps && !ancestry.has(source.id)) {
-                ancestry.add(source.id)
-                const parentId: string = source.domoticaChildProps.parentEndpointId
-                source = link.feederCircuit.endpoints.find((endpoint) => endpoint.id === parentId)
-              }
-              branchIndex = Math.max(0, getCircuitBranches(link.feederCircuit)
-                .findIndex((branch) => branch.some((endpoint) => endpoint.id === source?.id)))
-            }
+            const source = link.sourcePanelEndpoint
+            const branchIndex = isDomoticaPanelFeedEndpoint(source)
+              ? moduleBranchIndex(link.feederCircuit, source)
+              : 0
             visit(link.feederCircuit.id, false, branchIndex)
           }
         }
@@ -140,18 +164,30 @@ export function circuitUpstreamProtections(
   return index.get(circuitId) ?? []
 }
 
+/**
+ * A circuit that only carries bare modules whose outputs are all fed circuits has no load of its own:
+ * its fed children are the final circuits, so it is not counted a second time.
+ */
+function isBareFedParent(panels: ReturnType<typeof getProjectElectricalPanels>, circuit: Circuit): boolean {
+  if (!hasFedProtections(panels)) return false
+  if (!circuit.endpoints.every((endpoint) => endpoint.symbol === 'domotica')) return false
+  return fedChildrenOf(panels, circuit).length > 0
+}
+
 export function downstreamFinalCircuits(context: CheckContext, deviceId: string): Circuit[] {
   let index = finalCircuitIndexes.get(context.query)
   if (!index) {
     index = new Map()
     const qualifications = new Map<string, GroupingQualification>()
     const circuits = new Map(context.query.getCircuits().map((circuit) => [circuit.id, circuit]))
+    const panels = getProjectElectricalPanels(context.project)
     for (const circuit of circuits.values()) {
       if (
         circuit.subCircuitIds?.length ||
         circuit.endpoints.length === 0 ||
         isPanelPlacementCarrierCircuit(context.query, circuit.id) ||
-        context.query.getCircuitKind(circuit.id) === 'subpanel'
+        context.query.getCircuitKind(circuit.id) === 'subpanel' ||
+        isBareFedParent(panels, circuit)
       )
         continue
       const path = circuitUpstreamProtections(context, circuit.id)

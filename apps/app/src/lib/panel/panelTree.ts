@@ -56,6 +56,14 @@ export function collectCircuits(panel: Panel): Circuit[] {
   return circuits
 }
 
+/** All circuits in a panel tree, including panel and protection circuits. */
+export function getAllCircuits(panel: Panel): Circuit[] {
+  const circuits: Circuit[] = [...(panel.circuits ?? [])]
+  for (const protection of panel.protections ?? []) circuits.push(...(protection.circuits ?? []))
+  for (const subPanel of panel.subPanels ?? []) circuits.push(...getAllCircuits(subPanel))
+  return circuits
+}
+
 /**
  * Last real circuit owned by this exact panel. Subpanel circuits are deliberately excluded:
  * a module placed on one panel must never be persisted against another panel's circuit.

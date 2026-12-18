@@ -5,6 +5,7 @@ import { PROJECT_V2_FORK_SCHEMA_VERSION } from '@/types/projectV2'
 import { raiseSchemaVersion } from '@/lib/projectV2/projectSchemaVersion'
 import { electricalDropTargetSchema, checkElectricalDropTarget } from '../electricalDropTarget'
 import { followReplacedEndpoint } from '@/lib/eendraad/followReplacedEndpoint'
+import { FED_MODULE_MOVE_MESSAGE, modulesFeedFedCircuits } from '@/lib/eendraad/fedChildCircuitLifecycle'
 import { selectProjectPlanWireRoutes } from '@/lib/projectV2/planWiring'
 import { cloneValue } from '@/utils/cloneValue'
 import { canMoveOntoDomoticaLeg, isFedByDomoticaSymbol, isOnDomoticaLegOf } from '@/lib/eendraad/domoticaLegTargets'
@@ -210,6 +211,8 @@ export const eendraadMoveEndpoints = defineProjectCommand({
       const owner = sourceForEndpoint(project, endpointId)!
       for (const childId of domoticaGroup(owner.circuit, endpointId)) expandedSelection.add(childId)
     }
+    if (modulesFeedFedCircuits(project, expandedSelection))
+      return { ok: false, code: 'fed_module_move', message: FED_MODULE_MOVE_MESSAGE }
     const outputFeeds = [...expandedSelection].flatMap((id) => {
       const owner = sourceForEndpoint(project, id)
       return owner && isDomoticaPanelFeedEndpoint(owner.endpoint) ? [owner] : []

@@ -232,10 +232,10 @@ function StoredDocumentProperties({ documentId }: { documentId: string }) {
         )}
       </div>
 
-      {document.sourceKind === 'floorPlan' && <FloorPlanDisplaySection documentId={document.id} />}
+      {document.sourceKind === 'floorPlan' && !document.missing && <FloorPlanDisplaySection documentId={document.id} />}
 
       {/* @vision-scan-strip-start */}
-      {isElectricalVisionScanEnabled() && canPlaceOnOneWire(document) && (
+      {isElectricalVisionScanEnabled() && !document.missing && canPlaceOnOneWire(document) && (
           <label className="flex items-center gap-2 border-t border-gray-200 pt-4 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">
             <input
               type="checkbox"

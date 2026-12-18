@@ -230,10 +230,12 @@ export function DetachableViewport({
   panelIndex,
   canvas,
   renderPanel,
+  dormant = false,
 }: {
   panelIndex: number
   canvas: CanvasType
-  renderPanel: (panelIndex: number, canvas: CanvasType) => ReactNode
+  renderPanel: (panelIndex: number, canvas: CanvasType, dormant?: boolean) => ReactNode
+  dormant?: boolean
   capabilities?: EditorCapabilities
 }) {
   const openWindow = useContext(OpenWindowContext)
@@ -248,7 +250,9 @@ export function DetachableViewport({
   )
   return (
     <ViewportContext.Provider value={context}>
-      <ViewportUIProvider>{renderPanel(panelIndex, canvas)}</ViewportUIProvider>
+      <ViewportUIProvider dormant={dormant}>
+        {renderPanel(panelIndex, canvas, dormant)}
+      </ViewportUIProvider>
     </ViewportContext.Provider>
   )
 }

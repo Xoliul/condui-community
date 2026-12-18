@@ -1,3 +1,4 @@
+import { usePlanRenderElectrical } from '@/hooks/plan/usePlanRenderProject'
 import { useMemo, useState } from 'react'
 import { useProjectStore } from '@/stores/projectStore'
 import { usePlanDragVisualStore } from '@/stores/planDragVisualStore'
@@ -285,7 +286,7 @@ export function usePlanLabelPositions(
     (s: ReturnType<typeof useProjectStore.getState>) => s.getEndpointById
   )
   const fontFamily = useCanvasFontFamily()
-  const electrical = useProjectStore((state) => state.currentProject?.disciplines.electrical)
+  const electrical = usePlanRenderElectrical() ?? undefined
   const projectId = useProjectStore((state) => state.currentProject?.project.id)
   const labelFloorId = placements[0]?.floorId
   const floorSymbolSizeCm = useProjectStore((state) =>

@@ -28,6 +28,8 @@ export interface HorizontalDomoticaOutputLabel {
   outputIndex: number
   /** Row of the leg the label belongs to; 0 (or absent) for the output's own line. */
   legRow?: number
+  /** Endpoint that carries the row's label override; absent for an output with nothing on it. */
+  rootEndpointId?: string
   /** Left edge of the text. */
   x: number
   /** Vertical centre of the text line. */
@@ -75,6 +77,7 @@ export function getHorizontalDomoticaOutputLabels(
           moduleId: module.id,
           outputIndex: port.index,
           ...(leg.row ? { legRow: leg.row } : {}),
+          ...(root ? { rootEndpointId: root.id } : {}),
           x: port.x + (lineOffsets[leg.row] ?? leg.row) * DOMOTICA_HORIZONTAL_COLUMN_WIDTH + DOMOTICA_HORIZONTAL_LABEL_GAP,
           // Under the connector: above it the leg's first symbol stands too close.
           y: tap ? tap.y - DOMOTICA_LEG_RISER_OFFSET + DOMOTICA_HORIZONTAL_LABEL_RISE : port.y - DOMOTICA_HORIZONTAL_LABEL_RISE,

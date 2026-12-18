@@ -28,6 +28,7 @@ import type {
   PlanWiringVisibility,
 } from '@/types/schema'
 import { queryAllSupplyTrunkDevices } from '@/lib/feedTopology'
+import { keepOneDrawnFeedPerPoint } from './planWireFeeds'
 import { findMainPanel } from '@/lib/panel/panelTree'
 import { isCableRoutesEnabled } from '@/lib/cableRouting/availability'
 import { deriveCablePlanWireRoutes } from '@/lib/cableRouting/cableRoutePlanWires'
@@ -641,6 +642,18 @@ export function resolvePlanLightingBranchConnection(
     return endpoint && endpointIsLightOrSwitch(endpoint) && !endpoint.domoticaChildProps
   })
   if (!ordinaryLighting(sourceBranch.endpointIds) || !ordinaryLighting(targetBranch.endpointIds)) return null
+  // The first light of one row chained to the first light of another row on the same feed (a U instead of a star from
+  // the switch). Plan routing only: the one-wire stays as it is.
+  if (endpointIsLight(source.endpoint) && endpointIsLight(target.endpoint)) {
+    const feedOfRowStartingWith = (branch: typeof sourceBranch, lightId: string) => {
+      const before = branch.endpointIds.slice(0, branch.endpointIds.indexOf(lightId)).map((id) => byId.get(id)!)
+      if (before.some((endpoint) => !endpointIsSwitch(endpoint))) return null // not the row's first light
+      return before.at(-1)?.id ?? branch.forkFrom?.afterEndpointId ?? 'circuit'
+    }
+    const feed = feedOfRowStartingWith(sourceBranch, source.endpoint.id)
+    if (feed != null && feed === feedOfRowStartingWith(targetBranch, target.endpoint.id))
+      return { ...match, sourceBranch, targetBranch, mode: 'row-chain' as const }
+  }
   const sourceIndex = sourceBranch.endpointIds.indexOf(source.endpoint.id)
   const hasSwitch = sourceBranch.endpointIds.slice(0, sourceIndex + 1)
     .some((id) => endpointIsSwitch(byId.get(id)!))
@@ -677,7 +690,7 @@ export function buildManualPlanWireRoutesForPlacementMove(
   const branchConnection = resolvePlanLightingBranchConnection(
     project, floorId, sourcePlacementId, targetPlacementId
   )
-  if (branchConnection?.mode === 'branch-feed') {
+  if (branchConnection?.mode === 'branch-feed' || branchConnection?.mode === 'row-chain') {
     const { panel, circuit, source, target } = branchConnection
     const route = routeFromPair(panel, circuit, undefined, floorId, source, target, 'manual')
     const existing = selectProjectPlanWireRoutes(project).filter((candidate) =>
@@ -1334,7 +1347,7 @@ function dedupePlanWireRoutes(routes: PlanWireRoute[]): PlanWireRoute[] {
       (route.waypoints?.length ?? 0) > (existing.waypoints?.length ?? 0)
     if (preferRoute) byId.set(route.id, route)
   }
-  return Array.from(byId.values())
+  return keepOneDrawnFeedPerPoint(Array.from(byId.values()))
 }
 
 function normalizePlanWireRoute(

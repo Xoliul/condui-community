@@ -1,7 +1,6 @@
 import type { Point } from '@/types/ui'
-
-export const MULTIPLIER_BADGE_FONT_SIZE = 8
-export const MULTIPLIER_BADGE_HEIGHT = MULTIPLIER_BADGE_FONT_SIZE + 2
+import { MULTIPLIER_BADGE_FONT_SIZE, MULTIPLIER_BADGE_HEIGHT } from '@/lib/canvas/symbolGeometry'
+export { MULTIPLIER_BADGE_FONT_SIZE, MULTIPLIER_BADGE_HEIGHT } from '@/lib/canvas/symbolGeometry'
 
 export function getMultiplierBadgeText(count: number): string {
   return `${count}x`

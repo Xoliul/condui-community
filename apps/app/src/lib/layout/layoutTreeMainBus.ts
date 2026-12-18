@@ -19,6 +19,7 @@ import {
 } from './supplyHitZoneGeometry'
 import { buildConverterBackupSlots } from './converterBackupSlots'
 import { isSupplyTapNode, markSupplyTapNodes } from './layoutTreeSupplyTaps'
+import { attachFedSubtreeNodes, getFedTreeIds } from './layoutTreeFedSubtrees'
 import { getSupplyConverterBodyGeometry } from './circuitConverterGeometry'
 import { getSupplyConverterDcConnectionIndex } from '@/lib/supplyAssembly/converterDcConnections'
 import { isConverterGridLegPlacement, orderConverterGridLegDevicesFromConverter } from '@/lib/supplyAssembly/changeoverGridSource'
@@ -68,10 +69,12 @@ export function buildMainBusNode(
   // Group circuits by their parent RCD (if any)
   const rcdGroups = new Map<string, BottomUpCircuitLayout[]>()
   const directMcbs: BottomUpCircuitLayout[] = []
+  // Subtrees fed from a module output hang at that output, not on the bus.
+  const fedIds = getFedTreeIds(panelLayout)
 
   for (const circuitLayout of panelLayout.circuits) {
     // Skip nested circuits - they'll be handled under their parent circuit
-    if (circuitLayout.parentCircuit) {
+    if (circuitLayout.parentCircuit || fedIds?.circuitIds.has(circuitLayout.circuit.id)) {
       continue
     }
 
@@ -101,7 +104,8 @@ export function buildMainBusNode(
   for (const protection of panelLayout.panel.protections) {
     if (
       (protection.type === 'RCD' || protection.type === 'RCBO') &&
-      !rcdGroups.has(protection.id)
+      !rcdGroups.has(protection.id) &&
+      !fedIds?.protectionIds.has(protection.id)
     ) {
       const rcdElement = panelLayout.elements.find(
         (e) => e.type === 'rcd' && e.protectionId === protection.id
@@ -1392,6 +1396,7 @@ export function buildMainBusNode(
     })
   }
 
+  attachFedSubtreeNodes(panelLayout, children, buildRcdNode, buildMcbNode)
   children.push(...busSegmentNodes)
 
   return {

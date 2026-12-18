@@ -17,6 +17,7 @@ import { buildTimestampedExportFilename } from '@/lib/export/exportFilename'
 import { isCableRoutesEnabled } from '@/lib/cableRouting/availability'
 import { trackGoogleAnalyticsEvent } from '@/lib/analytics/googleAnalytics'
 import { logger } from '@/lib/logger'
+import { trackProjectExport } from '@eendra/analytics'
 
 type Format = 'xlsx' | 'csv'
 let retainedSettings = {
@@ -105,6 +106,7 @@ export function MaterialListExportDialog() {
         format,
         row_count: table.rows.length,
       })
+      trackProjectExport({ format: format === 'xlsx' ? 'material_list_xlsx' : 'material_list_csv' })
     } catch (cause) {
       logger.error('Material list export failed', cause)
       setError(true)

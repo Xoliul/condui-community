@@ -180,6 +180,17 @@ export function assessRcdOverload(context: CheckContext): RcdOverloadAssessment[
       for (const device of trunk) if (device.protectionType === 'RCD') unavailableDevices.add(device.id)
     }
     const branches = getCircuitBranches(circuit)
+    const rowLocations = circuitHasRootStems(circuit) ? getTrunkRowLocations(circuit) : undefined
+    const forkBranchesByRow = new Map<string, number[]>()
+    if (rowLocations) {
+      circuit.branches?.forEach((branch, index) => {
+        if (!branch.forkFrom) return
+        const location = rowLocations.get(branch.id)
+        if (!location) return
+        const key = `${location.stem}:${location.index}`
+        forkBranchesByRow.set(key, [...(forkBranchesByRow.get(key) ?? []), index])
+      })
+    }
     for (const phase of circuitPhases) {
       let at = node(`grid-bus:${phase}`)
       for (const device of upstream) {
@@ -219,17 +230,22 @@ export function assessRcdOverload(context: CheckContext): RcdOverloadAssessment[
           at = split.output
         }
         if (dcSide) break
-        for (const endpoint of branches[branchIndex] ?? []) {
-          if (endpoint.converterDcConnection || endpoint.panelId || endpoint.symbol === 'solar_panel' || endpoint.symbol === 'battery') continue
-          if (endpoint.symbol === 'inverter') {
-            const acAssignment = resolveAcAssignment(endpoint.energyConversionProps?.acPhaseAssignment, assignment)
-            const sourcePhases = linePhases(acAssignment, circuitPhases)
-            if (!sourcePhases.includes(phase)) continue
-            const knownPhase = phases.length === 1 || (acAssignment != null && acAssignment.kind !== 'inherit' && acAssignment.phases.length > 0)
-            addSource(at, inverterCurrent(endpoint.energyConversionProps, sourcePhases.length, installation?.nominalVoltage), knownPhase)
-          } else if (!['domotica', 'junction_box', 'junction_panel', 'terminal_strip', 'contact', 'switch_impulse', 'mcb', 'fuse'].includes(endpoint.symbol ?? '') && endpoint.type !== 'switch') {
-            nodes[at]!.values[3] = Infinity
-            nodes[at]!.values[4] = Infinity
+        const location = rowLocations?.get(circuit.branches?.[branchIndex]?.id ?? '')
+        const forkKey = location ? `${location.stem}:${location.index}` : ''
+        const endpointBranchIndices = [branchIndex, ...(forkBranchesByRow.get(forkKey) ?? [])]
+        for (const endpointBranchIndex of endpointBranchIndices) {
+          for (const endpoint of branches[endpointBranchIndex] ?? []) {
+            if (endpoint.converterDcConnection || endpoint.panelId || endpoint.symbol === 'solar_panel' || endpoint.symbol === 'battery') continue
+            if (endpoint.symbol === 'inverter') {
+              const acAssignment = resolveAcAssignment(endpoint.energyConversionProps?.acPhaseAssignment, assignment)
+              const sourcePhases = linePhases(acAssignment, circuitPhases)
+              if (!sourcePhases.includes(phase)) continue
+              const knownPhase = phases.length === 1 || (acAssignment != null && acAssignment.kind !== 'inherit' && acAssignment.phases.length > 0)
+              addSource(at, inverterCurrent(endpoint.energyConversionProps, sourcePhases.length, installation?.nominalVoltage), knownPhase)
+            } else if (!['domotica', 'junction_box', 'junction_panel', 'terminal_strip', 'contact', 'switch_impulse', 'mcb', 'fuse'].includes(endpoint.symbol ?? '') && endpoint.type !== 'switch') {
+              nodes[at]!.values[3] = Infinity
+              nodes[at]!.values[4] = Infinity
+            }
           }
         }
       }
@@ -238,7 +254,7 @@ export function assessRcdOverload(context: CheckContext): RcdOverloadAssessment[
       if (!circuitHasRootStems(circuit)) walk(at, trunk, Array.from({ length: Math.max(1, branches.length) }, (_, index) => ({ index, local: index })))
       else {
         // Each stem is its own cable: the shared part first, then every stem's devices (its converter) and rows from the node after it.
-        const locations = getTrunkRowLocations(circuit)
+        const locations = rowLocations!
         const atShared = walk(at, trunk.filter(isSharedTrunkDevice), [{ index: -1, local: 0 }])
         for (const stem of new Set([0, ...[...locations.values()].map((location) => location.stem)])) {
           const rows = (circuit.branches ?? []).flatMap((branch, index) => locations.get(branch.id)?.stem === stem && isOneWireRootRow(branch) ? [{ index, local: locations.get(branch.id)!.index }] : [])

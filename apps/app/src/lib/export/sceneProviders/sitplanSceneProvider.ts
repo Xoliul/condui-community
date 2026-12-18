@@ -22,6 +22,10 @@ import {
   floorExpectsPlanBackground,
   getPlanBackgroundFloorId,
   isFloorPlanBackgroundDarkModeAware,
+  isFloorPlanBackgroundFullyTransparent,
+  isFloorPlanImageUnresolved,
+  recordFloorPrintedWithoutPlan,
+  removePlanBackgroundNodesForFloor,
   stageHasPlanBackgroundForFloor,
 } from '../planBackgroundExport'
 import {
@@ -40,6 +44,8 @@ import { acquireCanvasDescendantsMaterialization } from '@/lib/canvas/groupMater
 
 const SITPLAN_EXPORT_BOUNDS_PADDING = 80
 const PLAN_BACKGROUND_WAIT_MS = 15000
+/** Shorter wait for a plan that is still a stored-asset ref: only a running download can fill it in. */
+const UNRESOLVED_PLAN_WAIT_MS = 3000
 
 /**
  * Walk up the tree and check if a node is inside an endpoint group.
@@ -119,17 +125,28 @@ export async function prepareSitplanScene(
     )
   }
 
+  // A fully transparent plan prints nothing, so it is neither awaited nor embedded.
+  const { planVisibility } = useUIStore.getState()
+  const planBackgroundHidden = isFloorPlanBackgroundFullyTransparent(
+    floorId,
+    planVisibility.groundPlansOpacity
+  )
+
   // The plan image loads asynchronously after a floor switch. Exporting before it arrives
   // would print a missing or (on slow devices) another floor's plan, so wait for it.
   if (
-    useUIStore.getState().planVisibility.groundPlansVisible &&
+    planVisibility.groundPlansVisible &&
+    !planBackgroundHidden &&
     floorExpectsPlanBackground(floorId)
   ) {
     const background = await waitForExportStage(
       () => (stageHasPlanBackgroundForFloor(stage, floorId) ? stage : null),
-      PLAN_BACKGROUND_WAIT_MS
+      isFloorPlanImageUnresolved(floorId) ? UNRESOLVED_PLAN_WAIT_MS : PLAN_BACKGROUND_WAIT_MS
     )
-    if (!background) {
+    // A plan whose file is gone never loads: print the page without it (the export warns).
+    if (!background && isFloorPlanImageUnresolved(floorId)) {
+      recordFloorPrintedWithoutPlan(options, floorId)
+    } else if (!background) {
       throw new ExportError(
         'STAGE_UNAVAILABLE',
         `Floor ${floorId} plan image did not finish loading. Try the export again.`
@@ -173,6 +190,7 @@ export async function prepareSitplanScene(
     releaseMaterialization()
   }
   clonedGroup.find('.plan-placement-logical-bounds').forEach((node) => node.destroy())
+  if (planBackgroundHidden) removePlanBackgroundNodesForFloor(clonedGroup, floorId)
   return prepareIsolatedExportScene(clonedGroup, async (createStage) => {
     const tempStage = createStage(stage.width(), stage.height())
     const tempLayer = new Konva.Layer()

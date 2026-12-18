@@ -1,7 +1,7 @@
 import { selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Download, Ruler } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Download, Ruler } from 'lucide-react'
 import {
   buildCableSchedule,
   cableScheduleCsv,
@@ -13,6 +13,8 @@ import {
 import { cableRouteFloorId, formatCableMetres } from '@/lib/cableRouting/cableRouteSelection'
 import type { CableRoutePoint } from '@/lib/cableRouting/estimateCableRoutes'
 import { getSymbolById, getSymbolIconPath } from '@/lib/symbols'
+import { useVoltageDropReport } from '@/components/documents/documentsHostedFeatures'
+import type { VoltageDropGap, VoltageDropReport } from '@/lib/shortCircuit/voltageDrop'
 import { useProjectStore } from '@/stores/projectStore'
 import { runProjectCommand } from '@/stores/liveProjectCommandSession'
 import { useUIStore } from '@/stores/uiStore'
@@ -80,6 +82,105 @@ function groupLengthText(group: CableScheduleCircuitGroup): string {
   return `≈ ${formatCableMetres(group.lowM)}–${formatCableMetres(group.highM)} m`
 }
 
+interface DropDisplay {
+  cumulativePercent: number
+  /** This cable's own contribution; absent for a whole circuit. */
+  sectionPercent?: number
+  currentA?: number
+  gaps: readonly VoltageDropGap[]
+  estimated: boolean
+  hasResult: boolean
+}
+
+function useVoltageDropText(report: VoltageDropReport) {
+  const { t } = useTranslation()
+  const gapText = (gap: VoltageDropGap) =>
+    ({
+      'missing-length': t('cableSchedule.drop.gap.missingLength', 'cable length'),
+      'missing-cable': t('cableSchedule.drop.gap.missingCable', 'cable'),
+      'missing-supply': t('cableSchedule.drop.gap.missingSupply', 'supply cable'),
+      'missing-protection': t('cableSchedule.drop.gap.missingProtection', 'protection'),
+      'missing-rating': t('cableSchedule.drop.gap.missingRating', 'protection rating'),
+    })[gap]
+  const percent = (value: number) => value.toFixed(1)
+  const title = (drop: DropDisplay) =>
+    [
+      drop.sectionPercent != null && drop.currentA != null
+        ? t('cableSchedule.drop.section', 'This cable: {{percent}} % at {{current}} A', {
+            percent: percent(drop.sectionPercent),
+            current: drop.currentA,
+          })
+        : '',
+      drop.cumulativePercent > report.limitPercent
+        ? t('cableSchedule.drop.exceeds', 'Above {{limit}} %', { limit: report.limitPercent })
+        : '',
+      drop.gaps.length > 0
+        ? t('cableSchedule.drop.incomplete', 'Incomplete, missing: {{items}}', {
+            items: drop.gaps.map(gapText).join(', '),
+          })
+        : '',
+      drop.estimated ? t('cableSchedule.drop.estimated', 'Includes plan estimates') : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+  return { percent, title }
+}
+
+/** Estimated voltage drop (Engineering add-on): the cumulative value, the cable's own share small beside it. */
+function DropCell({ drop, report }: { drop?: DropDisplay; report: VoltageDropReport }) {
+  const { percent, title } = useVoltageDropText(report)
+  if (!drop || !drop.hasResult) {
+    return (
+      <td className="px-2 py-1.5 whitespace-nowrap text-gray-400" title={drop ? title(drop) : undefined}>
+        –
+      </td>
+    )
+  }
+  const exceeds = drop.cumulativePercent > report.limitPercent
+  const incomplete = drop.gaps.length > 0
+  const tone = exceeds
+    ? 'font-semibold text-red-600 dark:text-red-400'
+    : incomplete
+      ? 'text-amber-700 dark:text-amber-300'
+      : 'text-gray-800 dark:text-gray-100'
+  return (
+    <td className={`px-2 py-1.5 whitespace-nowrap tabular-nums ${tone}`} title={title(drop)} data-testid="cable-schedule-drop">
+      <span className="inline-flex items-center gap-1">
+        {exceeds && <AlertTriangle className="h-3.5 w-3.5" aria-hidden />}
+        {incomplete ? '≥ ' : drop.estimated ? '≈ ' : ''}
+        {percent(drop.cumulativePercent)} %
+        {drop.sectionPercent != null && (
+          <span className="text-xs font-normal text-gray-500 dark:text-gray-400">+{percent(drop.sectionPercent)}</span>
+        )}
+      </span>
+    </td>
+  )
+}
+
+function rowDrop(row: CableScheduleRow): DropDisplay | undefined {
+  const section = row.voltageDrop
+  if (!section) return undefined
+  return {
+    cumulativePercent: section.cumulativePercent,
+    sectionPercent: section.percent,
+    ...(section.currentA != null ? { currentA: section.currentA } : {}),
+    gaps: section.gaps,
+    estimated: section.estimated,
+    hasResult: section.currentA != null && !section.gaps.some((gap) => gap === 'missing-cable'),
+  }
+}
+
+function groupDrop(group: CableScheduleCircuitGroup): DropDisplay | undefined {
+  const end = group.endDrop
+  if (!end) return undefined
+  return {
+    cumulativePercent: end.endPercent,
+    gaps: end.gaps,
+    estimated: end.estimated,
+    hasResult: !end.gaps.includes('missing-protection') || end.endPercent > 0,
+  }
+}
+
 function SourceBadge({ source, label }: { source: CableScheduleLengthSource; label: string }) {
   return (
     <span className={`rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${SOURCE_CLASS[source]}`}>
@@ -93,9 +194,15 @@ function useCableScheduleModel() {
   const estimation = useCableRouteEstimation()
   const project = useProjectStore((s) => s.currentProject)
   const projectName = project?.project.name ?? ''
+  const voltageDrop = useVoltageDropReport()
   const schedule = useMemo(
-    () => buildCableSchedule(estimation?.routes ?? [], project ? selectProjectWireRuns(project) : []),
-    [estimation, project]
+    () =>
+      buildCableSchedule(
+        estimation?.routes ?? [],
+        project ? selectProjectWireRuns(project) : [],
+        voltageDrop ?? undefined
+      ),
+    [estimation, project, voltageDrop]
   )
 
   const sourceLabel = (source: CableScheduleLengthSource) =>
@@ -131,14 +238,26 @@ function useCableScheduleModel() {
       t('cableSchedule.sourceHeader', 'Source'),
     ]
     downloadText(
-      cableScheduleCsv(schedule, headers, sourceLabel, (point, fallback) =>
-        cableSchedulePointText(point, fallback, t)
+      cableScheduleCsv(
+        schedule,
+        headers,
+        sourceLabel,
+        (point, fallback) => cableSchedulePointText(point, fallback, t),
+        voltageDrop
+          ? {
+              headers: [
+                t('cableSchedule.drop.csvSection', 'Voltage drop of cable (%)'),
+                t('cableSchedule.drop.csvCumulative', 'Voltage drop from origin (%)'),
+              ],
+              incompleteSuffix: t('cableSchedule.drop.csvIncomplete', ' (incomplete)'),
+            }
+          : undefined
       ),
       `${projectName || title} - ${title}.csv`
     )
   }
 
-  return { estimation, schedule, sourceLabel, acceptable, accept, exportCsv }
+  return { estimation, schedule, sourceLabel, acceptable, accept, exportCsv, voltageDrop }
 }
 
 /** "Use estimates" and "Export CSV", shown in the Documents top bar next to the title. */
@@ -178,8 +297,9 @@ export function CableScheduleActions() {
  */
 export function CableSchedule() {
   const { t } = useTranslation()
-  const { estimation, schedule, sourceLabel, accept } = useCableScheduleModel()
+  const { estimation, schedule, sourceLabel, accept, voltageDrop } = useCableScheduleModel()
   const selectedAnchor = useUIStore((s) => s.selection.wireAnchor)
+  const selectedIds = useUIStore((s) => s.selection)
   const setSelection = useUIStore((s) => s.setSelection)
   const setActiveFloor = useUIStore((s) => s.setActiveFloor)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
@@ -214,7 +334,7 @@ export function CableSchedule() {
   const setHovered = useCableHoverStore((s) => s.setHovered)
   useEffect(() => () => setHovered([]), [setHovered])
 
-  const groups = groupCableScheduleByCircuit(schedule.rows)
+  const groups = groupCableScheduleByCircuit(schedule.rows, voltageDrop ?? undefined)
   // Arrow up/down steps through the visible rows while the pointer is over the list.
   const visibleRows = groups.flatMap((group) => (collapsed.has(group.key) ? [] : group.rows))
   const listRef = useRef<HTMLDivElement>(null)
@@ -259,6 +379,7 @@ export function CableSchedule() {
     t('cableSchedule.to', 'To'),
     t('cableSchedule.cable', 'Cable'),
     t('cableSchedule.length', 'Length (m)'),
+    ...(voltageDrop ? [t('cableSchedule.drop.header', 'Voltage drop')] : []),
     t('cableSchedule.sourceHeader', 'Source'),
   ]
 
@@ -328,7 +449,7 @@ export function CableSchedule() {
                   {boardHeader && (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={voltageDrop ? 9 : 8}
                         className="pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300"
                       >
                         {group.boardName}
@@ -366,6 +487,7 @@ export function CableSchedule() {
                       <td className="px-2 py-1.5 whitespace-nowrap font-medium tabular-nums text-gray-800 dark:text-gray-100">
                         {groupLengthText(group)}
                       </td>
+                      {voltageDrop && <DropCell drop={groupDrop(group)} report={voltageDrop} />}
                       <td className="px-2 py-1.5" colSpan={2}>
                         <span className="flex flex-wrap gap-1">
                           {SOURCE_ORDER.filter((source) => group.sourceCounts[source]).map(
@@ -383,7 +505,9 @@ export function CableSchedule() {
                   )}
                   {open &&
                     group.rows.map((row, index) => {
-                      const selected = selectedAnchor === row.anchor
+                      const selected =
+                        selectedAnchor === row.anchor ||
+                        (selectedIds.type === 'structuralConnection' && selectedIds.ids.includes(row.anchor))
                       return (
                         <tr
                           key={row.anchor}
@@ -428,6 +552,7 @@ export function CableSchedule() {
                           <td className="px-2 py-1.5 whitespace-nowrap tabular-nums text-gray-800 dark:text-gray-100">
                             {rowLengthText(row)}
                           </td>
+                          {voltageDrop && <DropCell drop={rowDrop(row)} report={voltageDrop} />}
                           <td className="px-2 py-1.5">
                             <SourceBadge
                               source={row.lengthSource}
@@ -456,6 +581,16 @@ export function CableSchedule() {
             })}
           </tbody>
         </table>
+      )}
+
+      {voltageDrop && schedule.rows.length > 0 && (
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400" data-testid="cable-schedule-drop-assumptions">
+          {t(
+            'cableSchedule.drop.assumptions',
+            'Estimate at cos φ {{powerFactor}} and the lowest upstream protection rating as current. Warning above {{limit}} %.',
+            { powerFactor: voltageDrop.powerFactor, limit: voltageDrop.limitPercent }
+          )}
+        </p>
       )}
 
       {schedule.totals.length > 0 && (

@@ -1,6 +1,6 @@
 import { moveWireRunMember } from './conductorIdentity'
 import type { ElectricalStructureRelationship } from '@/lib/electricalStructure'
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import { editProjectWireRuns, selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
 import type { ProjectV2 } from '@/types/projectV2'
 
@@ -52,7 +52,7 @@ export function secondaryFeederPartnerAnchors(
  */
 export function joinSecondaryFeederRuns(project: ProjectV2): boolean {
   if (selectProjectWireRuns(project).length === 0) return false
-  const pairs = secondaryFeederAnchorPairs(buildElectricalStructureSnapshot(project).relationships)
+  const pairs = secondaryFeederAnchorPairs(readElectricalStructureSnapshot(project).relationships)
   if (pairs.length === 0) return false
   const runs = editProjectWireRuns(project)
   let changed = false

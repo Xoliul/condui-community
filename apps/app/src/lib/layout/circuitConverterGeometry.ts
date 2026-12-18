@@ -2,6 +2,8 @@ import type { Circuit, Endpoint, TrunkDevice } from '@/types/schema'
 import { isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import { getConverterStem } from '@/lib/eendraad/stemConverters'
+import { getScopedConverterOutputPitch } from './converterOutputPitch'
+import { LAYOUT_CONSTANTS } from './bottomUpLayoutConstants'
 
 export const CIRCUIT_CONVERTER_BLOCK_SIZE = 20
 export const CIRCUIT_CONVERTER_MIN_CONNECTIONS = 1
@@ -39,18 +41,51 @@ export function getCircuitConverterDcConnectionCount(device: TrunkDevice | undef
  * highest; its ports are therefore numbered right to left, so the leftmost riser is the tallest and
  * no row crosses a riser to its right. Supply converters keep their ports in output order.
  */
-export function getCircuitConverterPortOffset(device: TrunkDevice, connectionIndex: number): number {
+export function getCircuitConverterPortOffset(
+  device: TrunkDevice,
+  connectionIndex: number,
+  pitch?: number
+): number {
   const count = getCircuitConverterDcConnectionCount(device)
   const inCircuit = !device.supplyPath && !device.supplyDcBusId
-  return (inCircuit ? count - 1 - connectionIndex : connectionIndex) * CIRCUIT_CONVERTER_BLOCK_SIZE
+  return (inCircuit ? count - 1 - connectionIndex : connectionIndex) * getCircuitConverterOutputPitch(device, pitch)
+}
+
+/**
+ * Distance between the DC outputs of a converter: the block size, widened when a lead shows core
+ * colours. A drawn tree node carries the value it was laid out with (`converterOutputPitch`), so
+ * wire derivation, which runs outside the layout scope, passes it in.
+ */
+export function getCircuitConverterOutputPitch(device: TrunkDevice, pitch?: number): number {
+  if (device.supplyPath || device.supplyDcBusId) return CIRCUIT_CONVERTER_BLOCK_SIZE
+  return Math.max(CIRCUIT_CONVERTER_BLOCK_SIZE, pitch ?? getScopedConverterOutputPitch(device.id))
+}
+
+/**
+ * The output pitch a laid-out converter node was built with, read back from its width
+ * (`SYMBOL_SIZE + (count - 1) * pitch`), for code that runs outside the layout scope.
+ */
+export function getConverterNodeOutputPitch(device: TrunkDevice, nodeWidth: number): number {
+  const count = getCircuitConverterDcConnectionCount(device)
+  return count > 1
+    ? getCircuitConverterOutputPitch(device, (nodeWidth - LAYOUT_CONSTANTS.SYMBOL_SIZE) / (count - 1))
+    : CIRCUIT_CONVERTER_BLOCK_SIZE
+}
+
+/** Drawn width of a converter symbol: one symbol per output, spread wider by a widened pitch. */
+export function getCircuitConverterSymbolWidth(count: number, pitch?: number): number {
+  const widened = Math.max(0, (pitch ?? 0) - CIRCUIT_CONVERTER_BLOCK_SIZE)
+  return LAYOUT_CONSTANTS.SYMBOL_SIZE * count + widened * (count - 1)
 }
 
 export function getCircuitConverterBodyGeometry(
   device: TrunkDevice,
-  anchor: { x: number; y: number }
+  anchor: { x: number; y: number },
+  pitch?: number
 ) {
   const count = getCircuitConverterDcConnectionCount(device)
-  const width = CIRCUIT_CONVERTER_BLOCK_SIZE * count
+  const outputPitch = getCircuitConverterOutputPitch(device, pitch)
+  const width = CIRCUIT_CONVERTER_BLOCK_SIZE + (count - 1) * outputPitch
   const height = CIRCUIT_CONVERTER_BLOCK_SIZE
   const left = anchor.x - CIRCUIT_CONVERTER_BLOCK_SIZE / 2
   const top = anchor.y - height / 2
@@ -66,7 +101,7 @@ export function getCircuitConverterBodyGeometry(
     anchor,
     dcPorts: Array.from({ length: count }, (_, index) => ({
       index,
-      x: anchor.x + getCircuitConverterPortOffset(device, index),
+      x: anchor.x + getCircuitConverterPortOffset(device, index, outputPitch),
       y: anchor.y - CIRCUIT_CONVERTER_TOP_WIRE_INSET,
     })),
   }
@@ -79,9 +114,10 @@ export function getCircuitConverterBodyGeometry(
 export function getCircuitConverterDcPorts(
   device: TrunkDevice,
   anchor: { x: number; y: number },
-  growth: 'left' | 'right' = 'right'
+  growth: 'left' | 'right' = 'right',
+  pitch?: number
 ) {
-  if (growth === 'right') return getCircuitConverterBodyGeometry(device, anchor).dcPorts
+  if (growth === 'right') return getCircuitConverterBodyGeometry(device, anchor, pitch).dcPorts
   return Array.from({ length: getCircuitConverterDcConnectionCount(device) }, (_, index) => ({
     index,
     x: anchor.x - index * CIRCUIT_CONVERTER_BLOCK_SIZE,

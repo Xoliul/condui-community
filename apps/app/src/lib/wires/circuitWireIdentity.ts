@@ -2,6 +2,7 @@ import { circuitHasRootStems, compareTrunkDevicesAlongFeed, createTrunkFeedResol
 import type { Circuit, ElectricalDomain, Panel, TrunkDevice } from '@/types/schema'
 import { resolveSymbolPortsForWire } from '@/lib/symbols'
 import { getDomoticaEndpointInputDomain } from '@/lib/eendraad/domoticaOutputOrdering'
+import { isImmutablePanelReadInput } from '@/lib/panel/panelReadContext'
 import {
   getCircuitConverterDcConnectionCount,
   getCircuitConverterPrimaryBranch,
@@ -109,7 +110,21 @@ export function circuitWireNodeKind(circuit: Circuit, id: string): 'trunk-device
     : 'endpoint'
 }
 
-export function circuitWireDomains(panels: Panel[]): Map<string, ElectricalDomain> {
+const domainsByPanels = new WeakMap<Panel[], ReadonlyMap<string, ElectricalDomain>>()
+
+/**
+ * AC or DC of every circuit connection. Only the boards decide it, so frozen boards are resolved
+ * once: an edit to a cable (its label, its core colours) leaves them as they are.
+ */
+export function circuitWireDomains(panels: Panel[]): ReadonlyMap<string, ElectricalDomain> {
+  const cached = domainsByPanels.get(panels)
+  if (cached) return cached
+  const domains = resolveCircuitWireDomains(panels)
+  if (isImmutablePanelReadInput(panels)) domainsByPanels.set(panels, domains)
+  return domains
+}
+
+function resolveCircuitWireDomains(panels: Panel[]): Map<string, ElectricalDomain> {
   const result = new Map<string, ElectricalDomain>()
   const visit = (panel: Panel) => {
     for (const circuit of [

@@ -375,7 +375,7 @@ export function resolveAwayFromLowerGap(
 
 /** Moves a measured tap's circuit pipeline output rigidly so its bus point lands on the lane. */
 export function translateSupplyTapGeometry(
-  measure: SupplyTapMeasure,
+  measure: Pick<SupplyTapGroup, 'circuitIds' | 'protectionId'>,
   parts: {
     circuitLayouts: BottomUpCircuitLayout[]
     trunks: TrunkLayout[]

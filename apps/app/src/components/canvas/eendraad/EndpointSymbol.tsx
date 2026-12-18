@@ -6,10 +6,8 @@ import { ZOOM_100 } from '@/constants/canvasConstants'
 import { Group, Image, Line, Rect, Text } from 'react-konva'
 import { useUIStore } from '@/stores/uiStore'
 import {
-  useClearHover,
   useEndpointSelected,
   useHoverIncludes,
-  useSetHover,
   useSetSelection,
 } from '@/editions/community/communityHooks'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -75,7 +73,10 @@ import {
 import { getDomoticaChildMultiplierBadgeAnchor } from '@/lib/eendraad/multiplierBadgeGeometry'
 import { getDomoticaEndpointDisplayHeights, normalizeDomoticaEndpointCount } from '@/lib/eendraad/domoticaEndpointDisplayGeometry'
 import { MultiplierBadge } from './MultiplierBadge'
+import { SocketMultiplierBadge } from './SocketMultiplierBadge'
 import { PushbuttonCountMarker } from '../shared/PushbuttonCountMarker'
+import { EndpointMetadataCallout as EndpointMetadataCalloutView } from './EndpointMetadataCallout'
+import type { EndpointMetadataCalloutData as EndpointMetadataCallout } from './EndpointMetadataCallout'
 import type { Endpoint, DomoticaControlKey } from '@/types/schema'
 import { useProjectStore } from '@/stores/projectStore'
 import type { Point } from '@/types/ui'
@@ -103,10 +104,6 @@ import {
   getConverterDomainCorner,
   isDirectionalConverterSymbol,
 } from '@/lib/converterArtwork'
-import { resolveMetadataCalloutSelection } from '@/lib/ui/metadataCalloutSelection'
-import { applyMetadataCalloutMultiplier } from '@/lib/metadataCalloutGrouping'
-import { translateMetadataCalloutLeaderStarts } from '@/lib/metadataCalloutOffset'
-import { useMetadataCalloutDrag } from './useMetadataCalloutDrag'
 import {
   clampDomoticaEndpointCount,
   isDomoticaEndpointOnDcBus,
@@ -141,159 +138,6 @@ type EendraadPointerEvent = {
 }
 type WindowWithEendraTapSuppression = Window & { __eendraSuppressNextElementTap?: boolean }
 
-export interface EndpointMetadataCallout {
-  x: number
-  y: number
-  width: number
-  height: number
-  leaderPoints: [number, number, number, number]
-  leaderSegments?: Array<[number, number, number, number]>
-  targetIds?: string[]
-  totalMultiplier?: number
-}
-
-interface EndpointMetadataCalloutProps {
-  endpoint: Endpoint
-  position: Point
-  metadataCallout: EndpointMetadataCallout
-}
-
-export const EndpointMetadataCallout = memo(function EndpointMetadataCallout({
-  endpoint,
-  position,
-  metadataCallout,
-}: EndpointMetadataCalloutProps) {
-  const setSelection = useSetSelection()
-  const setHover = useSetHover()
-  const clearHover = useClearHover()
-  const theme = useSettingsStore((state) => state.theme)
-  const fontFamily = useCanvasFontFamily()
-  const isSelected = useEndpointSelected(endpoint)
-  const controlLinkNote = useControlLinkNote(endpoint)
-  const metadataLabelItems = useMemo(() => {
-    const noteText = getVisibleEndpointNoteText(endpoint, controlLinkNote)
-    const items = [
-      ...getVisibleConversionLabelParts(endpoint),
-      ...getVisibleCertificationLabelParts(endpoint),
-      ...(noteText ? [{ key: 'endpointNotes' as const, text: noteText }] : []),
-    ]
-    const multiplier = endpointSupportsMultiplier(endpoint) ? getEndpointMultiplier(endpoint) : 1
-    return applyMetadataCalloutMultiplier(items, metadataCallout.totalMultiplier ?? multiplier)
-  }, [controlLinkNote, endpoint, metadataCallout.totalMultiplier])
-  const calloutDrag = useMetadataCalloutDrag(
-    { type: 'endpoint', id: endpoint.id },
-    { x: metadataCallout.x, y: metadataCallout.y }
-  )
-  const leaderSegments = useMemo(
-    () =>
-      translateMetadataCalloutLeaderStarts(
-        metadataCallout.leaderSegments ?? [metadataCallout.leaderPoints],
-        calloutDrag.dx,
-        calloutDrag.dy
-      ),
-    [calloutDrag.dx, calloutDrag.dy, metadataCallout.leaderPoints, metadataCallout.leaderSegments]
-  )
-
-  const handleClick = useCallback(
-    (event: unknown) => {
-      const e = event as EendraadPointerEvent
-      e.cancelBubble = true
-      if (e.evt.button != null && e.evt.button !== 0) return
-      const targetIds = metadataCallout.targetIds?.length
-        ? metadataCallout.targetIds
-        : [endpoint.id]
-      const { selection } = useUIStore.getState()
-      setSelection(
-        resolveMetadataCalloutSelection(selection, targetIds, {
-          extend: !!e.evt.shiftKey,
-          toggle: !!(e.evt.altKey || e.evt.ctrlKey || e.evt.metaKey),
-        })
-      )
-    },
-    [endpoint.id, metadataCallout.targetIds, setSelection]
-  )
-
-  const handleMouseEnter = useCallback(
-    (event: unknown) => {
-      const e = event as EendraadPointerEvent
-      e.cancelBubble = true
-      const targetIds = metadataCallout.targetIds?.length
-        ? metadataCallout.targetIds
-        : [endpoint.id]
-      setHover({ type: 'endpoint', ids: targetIds })
-    },
-    [endpoint.id, metadataCallout.targetIds, setHover]
-  )
-
-  const handleMouseLeave = useCallback(
-    (event: unknown) => {
-      const e = event as EendraadPointerEvent
-      e.cancelBubble = true
-      const targetIds = metadataCallout.targetIds?.length
-        ? metadataCallout.targetIds
-        : [endpoint.id]
-      const { hover } = useUIStore.getState()
-      if (
-        hover.type === 'endpoint' &&
-        targetIds.every((id) => hover.ids.includes(id))
-      ) {
-        clearHover()
-      }
-    },
-    [clearHover, endpoint.id, metadataCallout.targetIds]
-  )
-
-  if (metadataLabelItems.length === 0) return null
-
-  return (
-    <Group x={position.x} y={position.y}>
-      {leaderSegments.map(
-        (leaderPoints, index) => (
-          <Line
-            key={`metadata-leader-${index}`}
-            points={leaderPoints}
-            stroke={getSecondaryTextColor(theme?.mode === 'dark')}
-            strokeWidth={0.7}
-            dash={[3, 3]}
-            listening={false}
-          />
-        )
-      )}
-      <Group
-        x={calloutDrag.x}
-        y={calloutDrag.y}
-        draggable={calloutDrag.draggable}
-        {...calloutDrag.dragHandlers}
-        onClick={handleClick}
-        onTap={handleClick}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-      >
-        <Rect
-          width={metadataCallout.width}
-          height={metadataCallout.height}
-          stroke={getSecondaryTextColor(theme?.mode === 'dark')}
-          strokeWidth={isSelected ? 1.2 : 0.7}
-          cornerRadius={2}
-          fill="transparent"
-        />
-        <Text
-          x={5}
-          y={5}
-          width={metadataCallout.width - 10}
-          height={metadataCallout.height - 10}
-          text={metadataLabelItems.map((part) => part.text).join('\n')}
-          fontFamily={fontFamily}
-          fontSize={8}
-          lineHeight={1.25}
-          fill={getSecondaryTextColor(theme?.mode === 'dark')}
-          wrap="word"
-          listening={false}
-        />
-      </Group>
-    </Group>
-  )
-})
 
 interface EndpointSymbolProps {
   endpoint: Endpoint
@@ -460,6 +304,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   const showSwitchOverlayLock = isSocket && socketProps?.switchOverlayLock
   const showSocketWaterproof = isSocket && socketProps?.waterproof
   const socketCount = isSocket ? socketProps?.socketCount || 1 : 1
+  const renderedSocketCount = socketCount > 4 ? 1 : socketCount
   const { socketExtraWidth, onWallExtraWidth, centerX: multiSocketGroupOffsetX, width: outlineWidth } =
     getEndpointOutlineGeometry(endpoint, mirrorHorizontally)
   const isLightPoint = endpoint.type === 'light_point' && endpoint.symbol === 'light_point'
@@ -498,9 +343,9 @@ export const EndpointSymbol = memo(function EndpointSymbol({
     () => [
       ...conversionLabelParts,
       ...certificationLabelParts,
-      ...(endpointNoteText ? [{ key: 'endpointNotes' as const, text: endpointNoteText }] : []),
+      ...(endpointNoteText ? [{ key: 'endpointNotes' as const, text: endpointNoteText, owner: endpoint }] : []),
     ],
-    [certificationLabelParts, conversionLabelParts, endpointNoteText]
+    [certificationLabelParts, conversionLabelParts, endpoint, endpointNoteText]
   )
 
   const domoticaMainType = domoticaProps?.mainDeviceType
@@ -1157,7 +1002,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
         {endpointNoteText && !metadataLabelSuppressed && (
           <Group x={DOMOTICA_BOX_WIDTH / 2}>
             <SymbolTextLabels
-              items={[{ key: 'endpointNotes', text: endpointNoteText }]}
+              items={[{ key: 'endpointNotes', text: endpointNoteText, owner: endpoint }]}
               config={{ position: 'bottom', layout: 'stack' }}
               textColor={getSecondaryTextColor(theme?.mode === 'dark')}
               fontFamily={fontFamily}
@@ -1412,9 +1257,9 @@ export const EndpointSymbol = memo(function EndpointSymbol({
         />
       )}
 
-      {/* Render socket symbols (1-4 copies offset to the right) */}
+      {/* Render up to four socket symbols; larger groups use a multiplier badge. */}
       {processedImage &&
-        Array.from({ length: socketCount }, (_, i) => (
+        Array.from({ length: renderedSocketCount }, (_, i) => (
           <Group key={i} x={(mirrorHorizontally ? -1 : 1) * i * MULTI_SOCKET_OFFSET} rotation={symbolRotationDeg}>
             {isDirectionalConverter ? (
               <>
@@ -1748,7 +1593,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
         ))}
       {/* Conversion + endpoint notes: one label block for the whole multi-socket group. */}
       {renderMetadataCallout && metadataCallout && !metadataLabelSuppressed && (
-        <EndpointMetadataCallout
+        <EndpointMetadataCalloutView
           endpoint={endpoint}
           position={{ x: 0, y: 0 }}
           metadataCallout={metadataCallout}
@@ -1772,7 +1617,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
       {symbolSideLabelItems.length > 0 && !metadataCallout && !metadataLabelSuppressed && (
         <Group x={multiSocketLabelOffsetX}>
           <SymbolTextLabels
-            items={symbolSideLabelItems.map((part) => ({ key: part.key, text: part.text }))}
+            items={symbolSideLabelItems}
             config={{ position: endpointLabelPosition, layout: 'stack' }}
             sideLabelBlockAlign={endpointLabelPosition === 'right' ? 'center' : 'auto'}
             textColor={getSecondaryTextColor(theme?.mode === 'dark')}
@@ -1819,7 +1664,7 @@ export const EndpointSymbol = memo(function EndpointSymbol({
             symbolSize={SYMBOL_SIZE}
             offsetFromSymbol={
               endpoint.symbol === 'terminal_strip'
-                ? getTerminalStripIdentityLabelOffset('bottom', SYMBOL_SIZE, SYMBOL_SIZE)
+                ? getTerminalStripIdentityLabelOffset(junctionIdentityPosition, SYMBOL_SIZE, SYMBOL_SIZE)
                 : junctionIdentityPosition === 'top' ? -3 : 5 // above, it hugs the box's circle
             }
             bottomMinimumLeftX={
@@ -1870,6 +1715,16 @@ export const EndpointSymbol = memo(function EndpointSymbol({
           fontFamily={fontFamily}
           fill={getSymbolColor(theme?.mode === 'dark')}
           onActivate={() => openAddMoreDialogForEndpoint(endpoint, t)}
+        />
+      )}
+      {isSocket && socketCount > 4 && (
+        <SocketMultiplierBadge
+          endpoint={endpoint}
+          count={socketCount}
+          anchorX={SYMBOL_SIZE / 2 + socketExtraWidth / 2}
+          anchorY={-SYMBOL_SIZE / 2}
+          fontFamily={fontFamily}
+          fill={getSymbolColor(theme?.mode === 'dark')}
         />
       )}
       {/* Preview highlight (during selection rectangle drag) — grows for multi-socket */}

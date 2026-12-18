@@ -56,6 +56,10 @@ export function usePaidDocumentPageCount(
   return 0
 }
 
+export function useVoltageDropReport(): null {
+  return null
+}
+
 export function useShortCircuitEntry(): ShortCircuitEntry | null {
   return null
 }

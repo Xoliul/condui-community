@@ -7,6 +7,7 @@ import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { duplicateProtection } from '@/handlers/eendraad/duplicateProtection'
 import { runProjectCommand } from '@/stores/liveProjectCommandSession'
+import { duplicateTelecomOutlets } from '@/handlers/plan/telecomOutletHandlers'
 
 /**
  * Duplicates the current selection. On the situation plan (or with placements selected)
@@ -18,6 +19,13 @@ export function duplicateSelection(panelIndex: number | null): boolean {
   const ui = useUIStore.getState()
   const hoveredCanvas =
     panelIndex != null ? ui.viewportLayout.panels[panelIndex]?.canvas : undefined
+  // Plan-only data outlets have no electrical side: plan.duplicate copies them as they are.
+  if (selection.type === 'telecomOutlet') {
+    const copies = duplicateTelecomOutlets(selection.ids)
+    if (copies.length === 0) return false
+    ui.setSelection({ type: 'telecomOutlet', ids: copies })
+    return true
+  }
   const planGetters = {
     getEndpointById: store.getEndpointById,
     getPlacementById: store.getPlacementById,

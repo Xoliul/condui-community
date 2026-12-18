@@ -11,6 +11,7 @@ import { isMainPanelDistributionEndpoint } from '@/lib/plan/panelDistributionEnd
 import { isDomoticaPanelFeedEndpoint } from '@/lib/eendraad/panelSupplyLink'
 import { circuitContainsJunctionPanelIdentity, getJunctionIdentity } from '@/lib/junctionIdentity'
 import { getEditableProjectElectricalPanels } from '@/lib/projectV2/electrical'
+import { FED_MODULE_MOVE_MESSAGE, modulesFeedFedCircuits } from '@/lib/eendraad/fedChildCircuitLifecycle'
 import { checkHorizontalDomoticaNotIntoSupply } from '../horizontalDomoticaIntegrity'
 
 function findCircuit(project: ProjectV2, circuitId: string) {
@@ -56,6 +57,8 @@ export const electricalAssignEndpoints = defineProjectCommand({
       owner.circuit.id !== input.targetCircuitId)) {
       return { ok: false, code: 'output_feed', message: 'A domotica output feeding a panel cannot be moved to another circuit.' }
     }
+    if (modulesFeedFedCircuits(project, endpoints.filter((owner) => owner && owner.circuit.id !== input.targetCircuitId).map((owner) => owner!.endpoint.id)))
+      return { ok: false, code: 'fed_module_move', message: FED_MODULE_MOVE_MESSAGE }
     const supplyCheck = checkHorizontalDomoticaNotIntoSupply(project, endpointIds, { circuitId: input.targetCircuitId })
     if (!supplyCheck.ok) return supplyCheck
     const sourceCircuitIds = new Set(endpoints.map((entry) => entry!.circuit.id))

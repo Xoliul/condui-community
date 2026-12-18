@@ -753,6 +753,7 @@ export function migrateProjectV1ToV2(project: Project): ProjectV2 {
       lastViewportLayout: project.project.lastViewportLayout,
       planFloorOverlayVisibleByBaseFloorId: project.project.planFloorOverlayVisibleByBaseFloorId,
       protectionCreationTemplates: project.project.protectionCreationTemplates,
+      controlGroupNames: project.project.controlGroupNames,
       customer: project.project.customer,
       inspectionAgency: project.project.inspectionAgency,
       showInspectionAgencyInInfoBlock: project.project.showInspectionAgencyInInfoBlock,

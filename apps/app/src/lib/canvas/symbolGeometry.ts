@@ -5,10 +5,18 @@ export const SYMBOL_SIZE = 20
 
 /** Horizontal distance between repeated socket symbols, in one-wire units. */
 export const MULTI_SOCKET_OFFSET = 10
+export const MULTIPLIER_BADGE_FONT_SIZE = 8
+export const MULTIPLIER_BADGE_HEIGHT = MULTIPLIER_BADGE_FONT_SIZE + 2
 
-/** Extra width added by repeated sockets in the one-wire diagram. */
+/** Extra width used by the socket group artwork and its compact multiplier badge. */
 export function getSocketExtraWidth(socketCount: number): number {
+  if (socketCount > 4) return MULTI_SOCKET_OFFSET * 1.5
   return Math.max(0, socketCount - 1) * MULTI_SOCKET_OFFSET
+}
+
+/** One-wire groups above four sockets use one symbol and a multiplier badge. */
+export function getOneWireSocketExtraWidth(socketCount: number): number {
+  return getSocketExtraWidth(socketCount)
 }
 
 /** Panel symbol dimensions (respects the 88.2:48 aspect ratio of the SVG). */

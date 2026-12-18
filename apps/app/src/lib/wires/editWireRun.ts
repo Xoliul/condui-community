@@ -1,4 +1,4 @@
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import type { ProjectV2, WireRun } from '@/types/projectV2'
 import type { CableSpec } from '@/types/schema'
 import { editProjectWireRuns, findWireRunForAnchor } from '@/lib/projectV2/wireRuns'
@@ -19,6 +19,16 @@ import { isRailFeederAnchor, sharedRailRun } from './railWireRuns'
 import { buildWireBusIndex } from './wireBusIndex'
 import type { Circuit, Panel } from '@/types/schema'
 import { refitAuthoredCores } from './refitCoreRoles'
+import {
+  applyCoreEdits,
+  dropAuthoredColours,
+  keepShownColours,
+  normaliseAuthoredColours,
+  shownCoreColours,
+  type CoreEdit,
+} from './coreColourEdits'
+import { resolveConductorPhases } from './conductorColourPhases'
+import { circuitIdFromWireAnchor } from './conductorMarks'
 
 export interface WireRunChanges {
   medium?: WireRun['medium']
@@ -34,6 +44,8 @@ export interface WireRunChanges {
   followsDefaultCable?: boolean
   /** `true` stores an explicit "no fire class"; choosing a class or `false` restores inheritance. */
   fireClassNone?: boolean
+  /** Colour or label of single cores by position, applied after any cable change in the same edit. */
+  cores?: CoreEdit[]
 }
 
 function pickMemberEntries<T>(
@@ -135,7 +147,7 @@ export function editWireRunAtAnchor(
   sharedGeometryAnchors?: readonly string[]
 ): void {
   if (!anchor) return
-  const relationships = buildElectricalStructureSnapshot(project).relationships
+  const relationships = readElectricalStructureSnapshot(project).relationships
   const liveEdge = relationships.find((edge) => edge.properties?.wireAnchor === anchor)
   if (!liveEdge) return // A stale selection must not mint an orphan run.
   const liveWire = liveEdge.properties?.wire as
@@ -240,6 +252,12 @@ export function editWireRunAtAnchor(
     for (let index = runs.length - 1; index >= 0; index -= 1)
       if (runs[index]?.members.length === 0) runs.splice(index, 1)
   }
+  const coreColourPhases = () => resolveConductorPhases({
+    domain: anchor.endsWith(':DC') ? 'DC' : 'AC',
+    circuitId: circuitIdFromWireAnchor(anchor),
+    panels: getProjectElectricalPanels(project),
+    installation: getProjectElectricalInstallation(project),
+  })
   const railEligible = isRailEdge || !!liveEdge.properties?.wireBusGroup || isRailFeederAnchor(anchor, buses)
   if (changes.medium && (changes.medium === 'cable' || railEligible)) {
     run.medium = changes.medium
@@ -259,15 +277,28 @@ export function editWireRunAtAnchor(
       fireClass: undefined }
   }
   if (changes.cable && !(joinsRail && changes.medium === 'busbar')) {
-    const previousKind = run.cable.kind
+    const previousCable = run.cable
+    const previousCores = run.conductors
+    const shownColours = shownCoreColours(run, coreColourPhases())
     run.cable = run.medium === 'busbar'
       ? { ...changes.cable, kind: 'other', customKind: 'busbar', hasPE: false, fireClass: undefined }
       : { ...changes.cable,
           ...(changes.cable.customKind?.toLowerCase() === 'busbar'
             ? { customKind: undefined } : {}) }
+    // The merged patch still carries the old scheme when only the kind changed; a scheme the edit set itself survives.
+    if (previousCable.kind !== run.cable.kind && run.cable.coreScheme === previousCable.coreScheme)
+      delete run.cable.coreScheme
     if (!run.conductorsOverridden)
       run.conductors = reconcileConductors(run.conductors, deriveSeedConductors(run.cable))
-    else refitAuthoredCores(run, previousKind)
+    else refitAuthoredCores(run, previousCable)
+    // Colours belong to one colour order: another cable kind or scheme starts from its own.
+    if (previousCable.kind !== run.cable.kind || previousCable.coreScheme !== run.cable.coreScheme)
+      dropAuthoredColours(run)
+    else {
+      if (previousCable.conductors !== run.cable.conductors || !!previousCable.hasPE !== !!run.cable.hasPE)
+        keepShownColours(run, previousCores, shownColours, coreColourPhases())
+      normaliseAuthoredColours(run, coreColourPhases())
+    }
     delete run.followsDefaultCable
     if (run.cable.fireClass) delete run.fireClassNone
   }
@@ -290,6 +321,7 @@ export function editWireRunAtAnchor(
     if (Object.keys(sources).length > 0) run.segmentLengthSources = sources
     else delete run.segmentLengthSources
   }
+  if (changes.cores?.length) applyCoreEdits(run, changes.cores, coreColourPhases())
   if (run.medium === 'busbar') {
     // Cable routing and label overrides have no meaning on a comb busbar.
     run.route = undefined

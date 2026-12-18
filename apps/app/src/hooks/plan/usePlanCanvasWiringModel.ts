@@ -10,7 +10,7 @@ import { isCableRoutesEnabled } from '@/lib/cableRouting/availability'
 import {
   cableCategoryByCircuit,
   cableTraceInfoByAnchor,
-  planWireRouteMatchesSelection,
+  planWireRouteIdsForSelection,
 } from '@/lib/cableRouting/cableRoutePlanWires'
 import { useCableHoverStore } from '@/components/cableRouting/cableHoverStore'
 import type {
@@ -242,13 +242,9 @@ export function usePlanCanvasWiringModel({
     return ids
   }, [planWireRoutes, hoveredCableAnchors])
   const highlightedPlanWireRouteIds = useMemo(() => {
-    const ids = new Set<string>()
-    if (isCableRoutesEnabled()) {
-      for (const route of planWireRoutes) {
-        if (planWireRouteMatchesSelection(route, selection)) ids.add(route.id)
-      }
-    }
-    return ids
+    return isCableRoutesEnabled()
+      ? planWireRouteIdsForSelection(planWireRoutes, selection)
+      : new Set<string>()
   }, [planWireRoutes, selection])
   // Floor passages picked with a drag rectangle in wire mode (symbols are not selectable there).
   // The selected cable's and the selected passages' handles sit above the symbols.

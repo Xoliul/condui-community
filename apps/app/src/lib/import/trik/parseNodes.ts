@@ -7,6 +7,7 @@ import type {
 } from '@/types/schema'
 import type { TrikNode } from '@/lib/import/trik/shared'
 import { generateId } from '@/utils/project'
+import { isTrikCustomTerminal, parseTrikCustomTerminalNumber } from '@/lib/import/trik/customTerminals'
 import { parseTrikTerminalNumber } from '@/lib/import/trik/trikTerminalNumber'
 import {
   isTrikDraaischakelaarType,
@@ -28,10 +29,21 @@ function parseButtonCount(value: string | null | undefined): number | undefined 
 export function parseSocketCount(value: string | null | undefined): number | undefined {
   if (!value) return undefined
   const normalized = value.trim().toLowerCase()
-  if (normalized.includes('vier') || normalized === '4') return 4
-  if (normalized.includes('drie') || normalized === '3') return 3
-  if (normalized.includes('twee') || normalized === '2') return 2
-  if (normalized.includes('een') || normalized === '1') return 1
+  if (/^(?:[1-9]|10)$/.test(normalized)) return Number(normalized)
+  const wordCounts: Record<string, number> = {
+    een: 1,
+    twee: 2,
+    drie: 3,
+    vier: 4,
+    vijf: 5,
+    zes: 6,
+    zeven: 7,
+    acht: 8,
+    negen: 9,
+    tien: 10,
+  }
+  const word = Object.keys(wordCounts).find((candidate) => normalized.includes(candidate))
+  if (word) return wordCounts[word]
   return undefined
 }
 
@@ -400,16 +412,23 @@ function enclosingTrikBoard(element: Element): { board: Element; viaCable: boole
   return undefined
 }
 
+function isTrikResidualCurrentRail(board: Element): boolean {
+  const feeder = board.parentElement?.parentElement
+  return feeder?.tagName === 'AutomatischeSchakelaar' && !!feeder.getAttribute('VerliesStroomsterkte')?.trim()
+}
+
 /**
  * True for a `Verdeelbord` that is a board of its own. A board nested in another one is a
  * separate board (Trikker 2.0 draws a sub-board behind its feeder circuit) when a cable runs
  * between them or it carries its own board number; otherwise it is a sub-busbar whose
- * breakers belong to the enclosing board.
+ * breakers belong to the enclosing board. A number on a rail straight behind a residual-current
+ * device of the same board only numbers that rail's circuits (`1A`, `1B`, next to rails lettered by hand).
  */
 export function isVerdeelbordPanelRoot(board: Element): boolean {
   let enclosing = enclosingTrikBoard(board)
   if (!enclosing) return true
   if (enclosing.viaCable) return true
+  if (isTrikResidualCurrentRail(board)) return false
   const number = board.getAttribute('Nummer')?.trim()
   while (enclosing && !enclosing.viaCable && !enclosing.board.getAttribute('Nummer')?.trim()) {
     enclosing = enclosingTrikBoard(enclosing.board)
@@ -674,6 +693,10 @@ export function mapTrikElementToNode(element: Element): TrikNode | null {
   // assigned per circuit once the project is assembled (`terminalStrips.ts`).
   if (tag === 'Aansluitklem') {
     const terminalNumber = parseTrikTerminalNumber(element.getAttribute('Tekst'))
+    return { id, type: 'fixed_appliance', symbol: 'terminal_strip', branchKey, endpointNote, ...(terminalNumber ? { terminalNumber } : {}) }
+  }
+  if (isTrikCustomTerminal(element)) {
+    const terminalNumber = parseTrikCustomTerminalNumber(element.getAttribute('Adres'))
     return { id, type: 'fixed_appliance', symbol: 'terminal_strip', branchKey, endpointNote, ...(terminalNumber ? { terminalNumber } : {}) }
   }
   if (tag === 'Aftakkast') {

@@ -4,6 +4,7 @@ import {
   planDomoticaEndpointResize,
   resizeDomoticaEndpointCountInProject,
 } from '@/lib/eendraad/domoticaEndpointCountMutations'
+import { FED_MODULE_OUTPUTS_MESSAGE, highestFedOutputIndex } from '@/lib/eendraad/fedChildCircuitLifecycle'
 import { defineProjectCommand } from '../types'
 
 /** Changes how many outputs a regular-panel domotica module has, including its child endpoints. */
@@ -22,6 +23,8 @@ export const endpointResizeDomoticaOutputs = defineProjectCommand({
         code: 'endpoint_not_resizable',
         message: 'This endpoint has no resizable outputs',
       }
+    if (plan.ok && plan.nextCount <= highestFedOutputIndex(project as ProjectV2, input.endpointId))
+      return { ok: false, code: 'fed_module_outputs', message: FED_MODULE_OUTPUTS_MESSAGE }
     return { ok: true }
   },
   apply(draft, input) {

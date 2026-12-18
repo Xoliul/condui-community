@@ -1,4 +1,3 @@
-import { logger } from '@/lib/logger'
 /**
  * Wire Segment Component
  *
@@ -62,6 +61,9 @@ import { getDomainForSymbol, getSymbolById } from '@/lib/symbols'
 import { DomainMarker } from '@/components/canvas/eendraad/DomainMarker'
 import { ConductorMarks } from '@/components/canvas/shared/ConductorMarks'
 import { layoutOneWireConductorMarks } from '@/lib/wires/oneWireConductorMarkLayout'
+import { useShownConductorColours } from '@/hooks/eendraad/useShownConductorColours'
+import { ConductorColourSwatches } from '@/components/canvas/eendraad/ConductorColourSwatches'
+import { conductorColourCoresForSegment, layoutOneWireConductorColours } from '@/lib/wires/oneWireConductorColourLayout'
 import { CatalogSymbolImage } from '@/components/canvas/eendraad/CatalogSymbolImage'
 import {
   WIRE_LABEL_DISTANCE_FROM_WIRE,
@@ -319,6 +321,7 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
   const fontFamily = useCanvasFontFamily()
   const isPreviewSelected = useIsPreviewSelected('wire', wireSegment.id)
   const [isHovered, setIsHovered] = useState(false)
+  const conductorColours = useShownConductorColours(wireSegment)
 
   // Determine line properties based on wire type
   const isBusBar = wireSegment.type === 'mainBus'
@@ -456,52 +459,6 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
         return
       }
       event.cancelBubble = true
-
-      // Debug logging: inspect exact geometry & metadata for the clicked wire
-      // to investigate layout issues (e.g. short stubs above trunk devices).
-      // This only runs on user click, so it won't spam the console.
-
-      const renderOrigin = event.currentTarget.findAncestor('.wire-segment-origin')?.position() ?? {
-        x: 0,
-        y: 0,
-      }
-      const absoluteStartPoint = {
-        x: wireSegment.startPoint.x + renderOrigin.x,
-        y: wireSegment.startPoint.y + renderOrigin.y,
-      }
-      const absoluteEndPoint = {
-        x: wireSegment.endPoint.x + renderOrigin.x,
-        y: wireSegment.endPoint.y + renderOrigin.y,
-      }
-      logger.info('[Eendraad Wire Debug]', {
-        id: wireSegment.id,
-        type: wireSegment.type,
-        startPoint: absoluteStartPoint,
-        endPoint: absoluteEndPoint,
-        circuitId: wireSegment.circuitId,
-        panelId: wireSegment.panelId,
-        fromElementType: wireSegment.fromElementType,
-        fromElementId: wireSegment.fromElementId,
-        toElementType: wireSegment.toElementType,
-        toElementId: wireSegment.toElementId,
-        domain: wireSegment.domain,
-        isSupplyTrunk: wireSegment.isSupplyTrunk,
-        supplySegmentIndex: wireSegment.supplySegmentIndex,
-      })
-      logger.info('[Wire Selection Debug][manual click]', {
-        id: wireSegment.id,
-        type: wireSegment.type,
-        domain: wireSegment.domain,
-        circuitId: wireSegment.circuitId,
-        panelId: wireSegment.panelId,
-        fromElementType: wireSegment.fromElementType,
-        fromElementId: wireSegment.fromElementId,
-        toElementType: wireSegment.toElementType,
-        toElementId: wireSegment.toElementId,
-        startPoint: absoluteStartPoint,
-        endPoint: absoluteEndPoint,
-        selectionMetadata: wireMeta(),
-      })
 
       if ('shiftKey' in event.evt && event.evt.shiftKey) {
         // Add to selection
@@ -731,6 +688,22 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
         phaseLabelAt: incomingPanelPhaseLabel && isVertical ? incomingPanelPhaseLabelY : undefined,
       })
     : undefined
+  const conductorColourLayout = conductorColours
+    ? layoutOneWireConductorColours(wireSegment, conductorColourCoresForSegment({ conductorColours }, t), {
+        marks: conductorMarkLayout,
+        decorations: {
+          verticalRoute: showVerticalRouteIndicators ? effectiveRoute : undefined,
+          verticalConverterOutputRoute: showVerticalRouteIndicators && isMultiOutputCircuitConverterLead,
+          verticalTube: showVerticalRouteIndicators && wireSegment.inTube === true,
+          supplyRouteGlyphs: showSupplyRouteIndicators && (wireSegment.inTube === true || !!effectiveRoute),
+        },
+        phaseLabelAt: incomingPanelPhaseLabel && isVertical ? incomingPanelPhaseLabelY : undefined,
+        // The DC marker of the neighbouring output stands at the same height as this lead's own.
+        obstacles: isMultiOutputCircuitConverterLead
+          ? [[Math.max(wireSegment.startPoint.y, wireSegment.endPoint.y) - 16, Math.max(wireSegment.startPoint.y, wireSegment.endPoint.y) + 6]]
+          : undefined,
+      })
+    : undefined
 
   let hitArea: { x: number; y: number; width: number; height: number } | null = null
 
@@ -892,11 +865,12 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
         />
       )}
 
+      {/* Phase labels stay in the exported scene: the PDF label overlay does not redraw them. */}
       {incomingPanelPhaseLabel && (
         <Group
           x={incomingPanelPhaseLabelX}
           y={incomingPanelPhaseLabelY}
-          name="export-strip-label"
+          name="wire-phase-label"
           onClick={handleClick}
           onTap={handleClick}
           onMouseEnter={handleMouseEnter}
@@ -935,7 +909,7 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
         <Group
           x={wireSegment.endPoint.x}
           y={wireSegment.endPoint.y + protectionPhaseLabelOffsetY}
-          name="export-strip-label"
+          name="wire-phase-label"
           onClick={handleClick}
           onTap={handleClick}
           onMouseEnter={handleMouseEnter}
@@ -1094,6 +1068,10 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
           color={colors.wireColor}
           fontFamily={fontFamily}
         />
+      )}
+
+      {conductorColourLayout && (
+        <ConductorColourSwatches layout={conductorColourLayout} textColor={colors.wireColor} fontFamily={fontFamily} />
       )}
 
       {/* Domain-change marker immediately after a trunk or branch conversion device. */}

@@ -12,7 +12,9 @@
 import { getCircuitConverterPrimaryEndpointIds, isCircuitConverterDcChild } from './circuitConverterGeometry'
 import type { Circuit } from '@/types/schema'
 import { isInBetweenEndpoint } from '@/utils/symbolMapping'
+import { isDrawnHorizontalDomotica } from './domoticaHorizontalGeometry'
 import type { Endpoint } from '@/types/schema'
+import type { LayoutNode } from './layoutTree'
 
 export interface EndpointChain {
   endpoints: Endpoint[]
@@ -293,4 +295,15 @@ export function getStandardCircuitBranches(circuit: Circuit) {
           dcBusEndpointIds.has(endpoint.id)
       )
   )
+}
+
+/**
+ * An RCD or RCBO has no endpoint form: on an endpoint zone it is only offered on an output of a horizontal domotica
+ * module, where it heads a circuit of its own. True when the zone is refused for `symbolId`.
+ */
+export function refusesRcdOnEndpointZone(symbolId: string, zone: LayoutNode, circuit: Circuit | undefined): boolean {
+  if (symbolId !== 'rcd' && symbolId !== 'rcbo') return false
+  const module = zone.domainRef as Endpoint | undefined
+  const isOutput = !!zone.id?.includes('-domotica-endpoint-output-') && zone.hitZone?.outputGroup === 'endpoint'
+  return !(isOutput && module?.symbol === 'domotica' && !!circuit && isDrawnHorizontalDomotica(module, circuit.endpoints))
 }

@@ -11,6 +11,7 @@ export function trackCrashReport(): void {}
 export function trackValidationPanelVisibility(): void {}
 export function trackProjectVersionsVisibility(): void {}
 export function trackSymbolPlace(): void {}
+export function trackProjectExport(): void {}
 export function trackSupplyAssemblyMutation(): void {}
 export function trackSupplyAssembliesPersisted(): void {}
 export function trackReferralDiscountCheckout(): void {}

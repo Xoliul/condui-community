@@ -40,6 +40,7 @@ import { measurePanelSupplyMetadata } from './bottomUpSupplyMetadata'
 import { placePanelCircuitNotes } from './bottomUpCircuitNotes'
 import { buildPanelCircuitElements } from './bottomUpCircuitElements'
 import { buildPanelLayoutFrame } from './bottomUpPanelFrame'
+import { placeFedSubtrees, planFedSubtrees, type FedSubtreePlacement } from './fedSubtreeLayout'
 
 export { LAYOUT_CONSTANTS, MAIN_BUS_RENDER_STROKE_WIDTH } from './bottomUpLayoutConstants'
 
@@ -127,7 +128,7 @@ import {
   isPanelSupplyFrameDetached,
   ownsDetachedSupplyFrame,
 } from './supplyFrameDetachment'
-import { collectConductorMarkGaps } from './conductorMarkSpacing'
+import { addConductorWireSpacing } from './conductorColourSpacing'
 import { selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
 import { clonePanelForDiagramRole } from './clonePanelForDiagramRole'
 export { estimateCircuitNotesWidth } from './circuitNoteMetrics'
@@ -317,6 +318,8 @@ export interface BottomUpPanelLayout {
    * Taps of the owner's supply-taps board, drawn on the grid lane of a detached supply frame.
    * Canonical geometry: where each tap leaves the lane and how high it reaches.
    */
+  /** Subtrees fed from a module output; see `fedSubtreeLayout.ts`. */
+  fedSubtrees?: FedSubtreePlacement[]
   supplyTaps?: SupplyTapPlacement[]
   /** Orthogonal upper backup and lower grid lanes exposed by a modular source changeover. */
   supplyChangeoverBranches?: {
@@ -567,7 +570,7 @@ function findParentMcbForSubPanel(
 
 function calculateBottomUpPanelLayout(
   project: ProjectWithOptionalV2Electrical,
-  panel: Panel,
+  fullPanel: Panel,
   manualOverrides?: Map<string, Point>,
   frameOffset: Point = { x: 0, y: 0 },
   parentMcbInfo?: {
@@ -580,6 +583,9 @@ function calculateBottomUpPanelLayout(
   rootPanels?: Panel[],
   options: BottomUpPanelLayoutOptions = {}
 ): BottomUpPanelLayout {
+  // Subtrees fed from a module output are laid out apart and placed at that output (fedSubtreeLayout.ts).
+  const fed = planFedSubtrees({ project, panel: fullPanel, manualOverrides, installation, rootPanels, options })
+  const panel = fed.panel
   const circuitLayout = calculatePanelCircuitLayout({
     project,
     panel,
@@ -863,6 +869,7 @@ function calculateBottomUpPanelLayout(
     notesPositionMap: circuitNotes.notesPositionMap,
     circuitNotesLocal: circuitNotes.circuitNotesLocal,
   })
+  const fedParts = placeFedSubtrees(fed, { installation, elements, branches: branchSplit.main, supplyTopLabelPlacements: supplyMetadata.supplyTopLabelPlacements, renderedProtectionLabelIds, circuitNotesLocal: circuitNotes.circuitNotesLocal })
   let tapMinY = Number.POSITIVE_INFINITY
   for (const lane of splitSupplyTapPartsByLane(tapPlacements, tapParts)) {
     // The pass types its bus y as the layout constant; the lane stands in for the bus here.
@@ -894,20 +901,20 @@ function calculateBottomUpPanelLayout(
     tapMinY = Math.min(tapMinY, tapElements.minY)
   }
   const layoutWithFrame = buildPanelLayoutFrame({
-    panel,
+    panel: fullPanel,
     frameOffset,
     parentMcbInfo,
     installation,
     rootPanels,
     options,
     supplyTrunkNotesOrientation: circuitLayout.supplyTrunkNotesOrientation,
-    circuitLayouts: frameCircuitLayouts,
+    circuitLayouts: [...frameCircuitLayouts, ...fedParts.circuitLayouts],
     totalWidth: circuitLayout.totalWidth,
     mainBusX: circuitLayout.mainBusX,
     mainBusY: circuitLayout.mainBusY,
-    trunks: frameTrunks,
-    branches: frameBranches,
-    minY: Math.min(circuitElements.minY, tapMinY),
+    trunks: [...frameTrunks, ...fedParts.trunks],
+    branches: [...frameBranches, ...fedParts.branches],
+    minY: Math.min(circuitElements.minY, tapMinY, fedParts.minY),
     maxY: supplyMetadata.maxY,
     isSubPanel: supplyLayout.isSubPanel,
     hasGround: supplyLayout.hasGround,
@@ -957,6 +964,7 @@ function calculateBottomUpPanelLayout(
     supplyTapBlocks: getSupplyTapPaintBlocks(tapPlacements, placedTapMeasures),
   })
   if (tapPlacements.length > 0) layoutWithFrame.supplyTaps = tapPlacements
+  if (fedParts.placements.length > 0) layoutWithFrame.fedSubtrees = fedParts.placements
   return layoutWithFrame
 }
 
@@ -983,15 +991,7 @@ function runInLayoutScope(
   // envelopes and layout elements all read it through this one scope.
   const controlLinkNotes = buildControlLinkNoteMap(panels)
   // Wires showing conductor marks widen their branch spacing through the same scope.
-  for (const [key, value] of collectConductorMarkGaps(
-    panels,
-    new Map(
-      selectProjectWireRuns(project).flatMap((run) =>
-        run.members.map((anchor) => [anchor, run] as const)
-      )
-    )
-  ))
-    controlLinkNotes.set(key, value)
+  addConductorWireSpacing(controlLinkNotes, panels, selectProjectWireRuns(project), getProjectElectricalInstallation(project))
   addSocketPhaseMarks(controlLinkNotes, panels, getProjectElectricalInstallation(project), drawnPanels)
   const result = runWithControlLinkNotes(controlLinkNotes, calculate)
   return controlLinkNotes.size > 0 ? { ...result, controlLinkNotes } : result

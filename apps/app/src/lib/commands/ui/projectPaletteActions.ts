@@ -186,6 +186,8 @@ export function getProjectPaletteActions(
       ['panel_distribution', 'electrical.addPanelAtDomoticaOutput', 'commandPalette.addPanelAtDomoticaOutput'],
       ['mcb', 'electrical.addBreakerAtDomoticaOutput', 'commandPalette.addBreakerAtDomoticaOutput'],
       ['fuse', 'electrical.addFuseAtDomoticaOutput', 'commandPalette.addFuseAtDomoticaOutput'],
+      ['rcd', 'electrical.addRcdAtDomoticaOutput', 'commandPalette.addRcdAtDomoticaOutput'],
+      ['rcbo', 'electrical.addRcboAtDomoticaOutput', 'commandPalette.addRcboAtDomoticaOutput'],
     ] as const) {
       const invocation: ProjectPaletteAction['invocation'] = (values) => ({
         id: 'electrical.placeSymbol',

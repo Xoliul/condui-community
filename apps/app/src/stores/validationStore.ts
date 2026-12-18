@@ -104,6 +104,32 @@ export function getValidationDisplayKind(
   return state.status
 }
 
+/**
+ * Engineering add-on warnings (voltage drop) join the rule-pack issues here, on the main thread,
+ * because the worker cannot see the entitlement. Never blocks or fails a validation run.
+ */
+async function withEngineeringIssues(project: ValidatableProject, issues: Issue[]): Promise<Issue[]> {
+  try {
+    const [{ collectEngineeringValidationIssuesForEdition }, { default: validationI18n, prepareValidationLanguage }] =
+      await Promise.all([
+        import('@/lib/shortCircuit/engineeringValidationHooks'),
+        import('@/lib/validation/validationI18n'),
+      ])
+    await prepareValidationLanguage(
+      typeof document === 'undefined' ? 'nl-BE' : document.documentElement?.lang || 'nl-BE'
+    )
+    const extra = await collectEngineeringValidationIssuesForEdition(
+      project,
+      validationI18n.t.bind(validationI18n),
+      useProjectStore.getState().currentProjectStorageMode === 'cloud'
+    )
+    return extra.length > 0 ? [...issues, ...extra] : issues
+  } catch (error) {
+    logger.warn('[Validation] engineering checks skipped', error)
+    return issues
+  }
+}
+
 export const useValidationStore = create<ValidationState>()(
   immer((set, get) => ({
     issues: [],
@@ -230,13 +256,13 @@ export const useValidationStore = create<ValidationState>()(
 
       try {
         if (validationWorkerSupported()) {
-          finishValidation(await validateProjectInWorker(project))
+          finishValidation(await withEngineeringIssues(project, await validateProjectInWorker(project)))
           return
         }
 
         // Share the same lazy, read-only rule-pack runner with draft/MCP checks.
         // The editor's latest-only worker channel above remains independent.
-        finishValidation(await validateElectricalProject(project))
+        finishValidation(await withEngineeringIssues(project, await validateElectricalProject(project)))
       } catch (error) {
         failValidation(error)
       }

@@ -71,7 +71,7 @@ export interface ProjectAssetBlobReader {
   get(assetId: string): Promise<ProjectAssetBlob | undefined>
 }
 
-function isProjectAssetRef(value: string | undefined | null): value is string {
+export function isProjectAssetRef(value: string | undefined | null): value is string {
   return typeof value === 'string' && value.startsWith(PROJECT_ASSET_REF_PREFIX)
 }
 

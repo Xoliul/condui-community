@@ -12,7 +12,7 @@
     "validation:help": "node ./scripts/validation-help-cli.mjs"
   },
   "dependencies": {
-    "@capacitor/core": "8.5.3",
+    "@capacitor/core": "8.7.1",
     "@napi-rs/canvas": "1.0.11",
     "@node-projects/acad-ts": "3.6.0",
     "@tiptap/extension-text-style": "3.32.0",

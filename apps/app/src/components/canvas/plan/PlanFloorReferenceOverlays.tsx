@@ -1,3 +1,4 @@
+import { usePlanRenderProject } from '@/hooks/plan/usePlanRenderProject'
 import { memo, useMemo } from 'react'
 import { Group, Image } from 'react-konva'
 import { useProjectStore, type ProjectState } from '@/stores/projectStore'
@@ -31,7 +32,7 @@ const PlanFloorOverlaySingle = memo(function PlanFloorOverlaySingle({
   planVisibility: PlanVisibilityState
   customWallColors?: ThemeWallColors
 }) {
-  const currentProject = useProjectStore((s: ProjectState) => s.currentProject)
+  const currentProject = usePlanRenderProject()
   const floor = useMemo(
     () =>
       currentProject

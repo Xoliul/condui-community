@@ -301,6 +301,15 @@ export function getHorizontalDomoticaSwitchBlock(
   if (!module || module.symbol !== 'domotica') return 'not_a_module'
   if (module.domoticaChildProps) return 'nested'
   if (isDomoticaLayoutLocked(circuit, moduleId)) return 'layout_locked'
+  return getHorizontalDomoticaDrawBlock(circuit, moduleId, owner)
+}
+
+/** Why the module cannot be drawn horizontal where it stands, whatever the other modules of its circuit use. */
+export function getHorizontalDomoticaDrawBlock(
+  circuit: CircuitShape & Partial<SupplyCircuitShape>,
+  moduleId: string,
+  owner?: SupplySideOwner
+): Exclude<HorizontalDomoticaSwitchBlock, 'layout_locked' | 'nested'> | null {
   const site = locateModule(circuit, moduleId)
   if (!site) return 'not_a_module'
   if (site.branch.dcBusId) return 'dc_bus'

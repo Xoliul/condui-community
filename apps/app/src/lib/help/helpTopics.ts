@@ -48,6 +48,8 @@ export type HelpDocId = keyof typeof HELP_DOC_PATHS
 export const HELP_AREI_PATHS = {
   symbols: 'symbols',
   protection: 'terms/protection-devices',
+  shortCircuit: 'terms/short-circuit',
+  selectivity: 'terms/selectivity',
   wiring: 'terms/wiring',
   supply: 'issues/special-environments',
   issues: 'issues',
@@ -121,8 +123,8 @@ export const HELP_TOPICS = {
   // Parts of the one-wire diagram
   supplyAssembly: { docs: ['supplyFrame', 'backupSupplies'], video: 'supply', arei: ['supply'] },
   supplyDevice: { docs: ['supplyFrame', 'backupSupplies', 'placeSymbols'], video: 'supply', arei: ['supply', 'symbols'] },
-  board: { docs: ['firstOneWire', 'advancedOneWire', 'autoLabel'], video: 'oneWire', arei: ['protection'] },
-  protection: { docs: ['firstOneWire', 'oneWire', 'validation'], video: 'oneWire', arei: ['protection'] },
+  board: { docs: ['firstOneWire', 'advancedOneWire', 'autoLabel'], video: 'oneWire', arei: ['protection', 'selectivity'] },
+  protection: { docs: ['firstOneWire', 'oneWire', 'validation'], video: 'oneWire', arei: ['protection', 'shortCircuit', 'selectivity'] },
   point: { docs: ['placeSymbols', 'autoLabel', 'quickPlacer'], video: 'placeSymbols', arei: ['symbols'] },
   wireDevice: { docs: ['advancedOneWire', 'oneWire'], video: 'oneWire', arei: ['symbols', 'wiring'] },
   // Single controls and panel sections
@@ -144,8 +146,8 @@ export const HELP_TOPICS = {
   naming: { docs: ['autoLabel'] },
   domotica: { docs: ['domotica', 'placeSymbols'], arei: ['symbols'] },
   projectDetails: { docs: ['createProject', 'properties'] },
-  installationDetails: { docs: ['createProject', 'validation'], arei: ['supply', 'protection'] },
-  cables: { docs: ['properties', 'validation'], arei: ['wiring'] },
+  installationDetails: { docs: ['createProject', 'validation'], arei: ['supply', 'protection', 'shortCircuit'] },
+  cables: { docs: ['properties', 'validation'], arei: ['wiring', 'shortCircuit'] },
   wallProperties: { docs: ['drawMode', 'drawPlan'], video: 'drawPlan' },
   // Other tasks
   importPlan: { docs: ['importPlan', 'plan'], video: 'importPlan' },

@@ -2,7 +2,7 @@ import { circuitHasRootStems } from '@/lib/wires/riserStems'
 import { getBranchParentEndpointId, isOneWireRootRow } from '@/lib/eendraad/parallelSwitching'
 import { isRiserConverterDevice } from '@/lib/eendraad/oneWireRiserDevices'
 import { getTrunkDeviceStem, isConverterOutputDevice } from '@/lib/eendraad/trunkDeviceStems'
-import { getSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
+import { getOneWireSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
 import { layoutCircuitForkBranches } from './circuitForkBranches'
 import { getConverterOutputDevices } from '@/lib/eendraad/converterOutputDevices'
 import { getVisibleCertificationLabelParts } from '@/lib/certificationLabels'
@@ -37,11 +37,12 @@ import {
 } from './bottomUpBranchWidths'
 import { getCircuitBranches } from './endpointChains'
 import { measureCircuitColumnOffsets, planCircuitColumns } from './circuitColumns'
+import { getScopedConductorColourLeft } from './conductorColourSpacing'
 import { planCircuitRuns, usesForkRowLayout, type CircuitRunPlan } from './circuitRunPlan'
 import { getCircuitNotesPaintBounds } from './circuitNoteMetrics'
 import {
-  CIRCUIT_CONVERTER_BLOCK_SIZE,
   getCircuitConverterPortOffset,
+  getCircuitConverterOutputPitch,
   getCircuitConverterOutputChainXs,
   CIRCUIT_CONVERTER_OUTPUT_BRANCH_LEAD,
   getCircuitConverterDcConnectionCount,
@@ -197,7 +198,7 @@ function getEndpointEnvelope(
   const halfSymbol = symbolSize / 2
   const socketExtra =
     endpoint.type === 'socket'
-      ? getSocketExtraWidth(Math.max(1, endpoint.socketProps?.socketCount ?? 1))
+      ? getOneWireSocketExtraWidth(Math.max(1, endpoint.socketProps?.socketCount ?? 1))
       : 0
   const groupCenterX = anchorX + socketExtra / 2
   let envelope: HorizontalEnvelope = {
@@ -654,7 +655,7 @@ function getTrunkDeviceEnvelope(
   const connectionCount = getCircuitConverterDcConnectionCount(device)
   const bodyRight =
     supportsCircuitConverterDcConnections(device) && connectionCount > 1
-      ? (connectionCount - 1) * CIRCUIT_CONVERTER_BLOCK_SIZE + halfSymbol
+      ? (connectionCount - 1) * getCircuitConverterOutputPitch(device) + halfSymbol
       : halfSymbol
   let envelope: HorizontalEnvelope = { left: -halfSymbol, right: bodyRight }
   const labelLines =
@@ -872,15 +873,18 @@ export function measureCircuitLayoutEnvelope(
   const rowEnvelopes: HorizontalEnvelope[] = []
   const runOptions = { protection, circuitMap }
   const branchEnvelope = getBranchesEnvelope(circuit, config, rowEnvelopes, runOptions)
+  // Core-colour swatches stand left of every stem: widen the circuit, and space its risers by the same.
+  const colourLeft = getScopedConductorColourLeft(circuit.id)
+  const columnGutter = config.nestedGutter + colourLeft
   const runPlan = usesForkRowLayout(circuit, runOptions) ? planCircuitRuns(circuit, runOptions) : null
   const columnStarts = runPlan ? null : planCircuitColumns(circuit, rowEnvelopes.length, runOptions)
   let columnAnchorOffsets: number[] | undefined
   if (runPlan && rowEnvelopes.length === (circuit.branches?.length ?? -1)) {
-    const columns = measureCircuitColumnOffsets(runPlan.runs.map((_, index) => index), getRunExtents(circuit, runPlan, rowEnvelopes, getStemDeviceExtents(circuit, config)), config.nestedGutter)
+    const columns = measureCircuitColumnOffsets(runPlan.runs.map((_, index) => index), getRunExtents(circuit, runPlan, rowEnvelopes, getStemDeviceExtents(circuit, config)), columnGutter)
     columnAnchorOffsets = columns.offsets
     envelope = unionEnvelope(envelope, columns.left, columns.right)
   } else if (columnStarts) {
-    const columns = measureCircuitColumnOffsets(columnStarts, rowEnvelopes, config.nestedGutter)
+    const columns = measureCircuitColumnOffsets(columnStarts, rowEnvelopes, columnGutter)
     columnAnchorOffsets = columns.offsets
     envelope = unionEnvelope(envelope, columns.left, columns.right)
   } else {
@@ -926,6 +930,8 @@ export function measureCircuitLayoutEnvelope(
       }
     }
   }
+
+  if (colourLeft > 0) envelope = unionEnvelope(envelope, -colourLeft, 0)
 
   const notesEnvelope = getCircuitNotesEnvelope(circuit, config.circuitNotesOrientation)
   if (notesEnvelope) {

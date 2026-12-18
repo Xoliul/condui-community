@@ -10,6 +10,7 @@ import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { isAwaitingPlanPlacement } from '@/lib/plan/customPlacement'
 import { collectPlanPlacementIdentityConflicts } from '@/lib/plan/planPlacementIdentity'
 import type { ProjectV2 } from '@/types/projectV2'
+import { getTelecomOutlet, moveTelecomOutlet } from '@/lib/projectV2/telecomOutlets'
 import { defineProjectCommand, type CommandCheck, type EntityRef } from '../types'
 
 const point = z.object({ x: z.number().finite(), y: z.number().finite() })
@@ -80,7 +81,12 @@ export const planMovePlacements = defineProjectCommand({
     graphicElementMoves: z.array(
       z.object({ elementId: z.string().min(1), pos: point })
     ).default([]),
-  }).refine((input) => input.moves.length > 0 || input.graphicElementMoves.length > 0, {
+    /** Plan-only data outlets (ids from `plan.placeSymbol`'s `telecomOutlet` ref): position and/or rotation. */
+    telecomOutletMoves: z.array(
+      z.object({ outletId: z.string().min(1), pos: point.optional(), rotationDeg: z.number().finite().optional() })
+        .refine((move) => move.pos != null || move.rotationDeg != null, { message: 'A move needs a position or a rotation' })
+    ).default([]),
+  }).refine((input) => input.moves.length > 0 || input.graphicElementMoves.length > 0 || input.telecomOutletMoves.length > 0, {
     message: 'A plan move needs at least one item',
   }),
   check(project, input) {
@@ -92,6 +98,14 @@ export const planMovePlacements = defineProjectCommand({
     const missingGraphic = input.graphicElementMoves.find(
       (move) => !findLegacyGraphicElement(project, move.elementId) && !findGraphicElementModel(project, move.elementId)
     )
+    const missingOutlet = input.telecomOutletMoves.find((move) => !getTelecomOutlet(project, move.outletId))
+    if (missingOutlet)
+      return {
+        ok: false,
+        code: 'telecom_outlet_not_found',
+        message: 'Data outlet not found',
+        details: { outletId: missingOutlet.outletId },
+      }
     return missingGraphic
       ? {
           ok: false,
@@ -143,6 +157,9 @@ export const planMovePlacements = defineProjectCommand({
         }
       }
       changed.push({ kind: 'graphicElement', id: elementId })
+    }
+    for (const { outletId, pos, rotationDeg } of input.telecomOutletMoves) {
+      if (moveTelecomOutlet(project, outletId, { pos, rotationDeg })) changed.push({ kind: 'telecomOutlet', id: outletId })
     }
     return { created: [], changed, removed: [], related }
   },

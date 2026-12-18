@@ -11,6 +11,7 @@ import {
 import { DomoticaIcon, WiringIcon } from '@/components/icons/UiIcons'
 import { formatBytes } from '@/utils/formatBytes'
 import { ExportToggle } from './ExportToggle'
+import { MissingDocumentFile } from './MissingDocumentFile'
 import { PdfPageCanvas } from './PdfPageCanvas'
 
 const THUMBNAIL_WIDTH = 150
@@ -127,6 +128,7 @@ function DocumentThumbnail({ document }: { document: ProjectDocument }) {
     return <SheetThumbnail badge={<DomoticaIcon className="h-8 w-8 [&>svg]:block [&>svg]:h-full [&>svg]:w-full" />} />
   }
   if (document.kind === 'externalInfluences' || document.kind === 'shortCircuitCalculation') return <SheetThumbnail />
+  if (document.missing) return <MissingDocumentFile />
   if (failed) return <FileText className="h-10 w-10 text-gray-300 dark:text-gray-600" />
   if (document.kind === 'image') {
     return (

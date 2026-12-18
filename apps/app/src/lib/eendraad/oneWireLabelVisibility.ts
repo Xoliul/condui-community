@@ -24,6 +24,7 @@ export const ONE_WIRE_LABEL_KINDS = [
   'cableSpec',
   'fireClass',
   'cableLength',
+  'conductorColours',
   'phase',
   'rating',
   'rcd',
@@ -43,6 +44,7 @@ type LabelFlags = {
   hideWireLabel?: boolean
   showFireClassLabel?: boolean
   showWireLengthLabel?: boolean
+  showConductorColours?: boolean
 }
 
 const FLAG: Record<WireLabelKind, keyof LabelFlags> = {
@@ -50,6 +52,7 @@ const FLAG: Record<WireLabelKind, keyof LabelFlags> = {
   cableSpec: 'hideWireLabel',
   fireClass: 'showFireClassLabel',
   cableLength: 'showWireLengthLabel',
+  conductorColours: 'showConductorColours',
 }
 
 /** Every per-circuit layer below the wire run that stores caption flags. */

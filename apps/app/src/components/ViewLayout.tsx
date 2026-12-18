@@ -1,3 +1,4 @@
+import { InlineTextEditHost } from './canvas/InlineTextEditHost'
 import type { DockablePanelOption } from '@/components/panels/DockablePanelShell'
 import { useEffect } from 'react'
 import { useUIStore } from '@/stores/uiStore'
@@ -44,8 +45,9 @@ export default function ViewLayout({
     useUIStore.getState().setRenderedCanvases(panels.map((panel) => panel.canvas))
   }, [layout, compact, compactOrientation])
   useEffect(() => () => useUIStore.getState().setRenderedCanvases(null), [])
-  const renderPanel = (index: number, type: CanvasType) => (
+  const renderPanel = (index: number, type: CanvasType, dormant = false) => (
     <ViewportPanel
+      dormant={dormant}
       panelIndex={index}
       type={type}
       capabilities={capabilities}
@@ -55,6 +57,8 @@ export default function ViewLayout({
     />
   )
   return (
+    <>
+    <InlineTextEditHost />
     <ViewportWindows
       key={projectId}
       renderPanel={renderPanel}
@@ -66,8 +70,10 @@ export default function ViewLayout({
         {...insets}
         compact={compact}
         compactOrientation={compactOrientation}
-        renderPanel={(panelIndex, canvas) => (
+        keepHiddenOneWire
+        renderPanel={(panelIndex, canvas, dormant) => (
           <DetachableViewport
+            dormant={dormant}
             panelIndex={panelIndex}
             canvas={canvas}
             capabilities={capabilities}
@@ -78,5 +84,6 @@ export default function ViewLayout({
         <JunctionEditorHost />
       </ViewportGrid>
     </ViewportWindows>
+    </>
   )
 }

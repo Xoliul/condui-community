@@ -1,6 +1,7 @@
 import type { ControlSystem, Panel } from '@/types/schema'
 import { findPanelContainingCircuit } from '@/lib/eendraad/projectElectricalDomain'
 import { getElectricalLookupIndex } from '@/lib/projectV2/electricalLookupIndex'
+import { getDomoticaEndpointOutputLabel } from '@/lib/eendraad/domoticaRowLabel'
 import { addressKey } from './controlAddress'
 import { controlConnectionId, getControlButtonAddress, getControlButtonCount } from './buttonAddressing'
 import { getOutputChannelOptions } from './controlDevicePicker'
@@ -10,6 +11,7 @@ import {
   getOperatingDeviceKind,
   getChannelCapacity,
   issuesForConnection,
+  issuesForFedOutput,
   validateControlDevices,
   type ChannelCapacity,
   type ConnectedEndpointSource,
@@ -33,9 +35,15 @@ export interface AddressTableRow {
   channel: string | undefined
   groups: string[]
   load: string
+  /** Name of the module output a wired load is on; typing it renames that output only. */
+  outputName?: string
+  /** Every symbol on the output line, in drawn order. */
+  lineEndpointIds?: string[]
   circuitId: string
   circuit: string
   hasIssue: boolean
+  /** The row is a module output with a circuit of its own; `circuit` is that circuit and `endpointId` the module. */
+  fedOutput?: { outputIndex: number; protectionId: string }
   busKey?: string
   busName?: string
   system?: ControlSystem
@@ -139,7 +147,8 @@ export function buildAddressTable(panels: Panel[], filter: AddressTableFilter = 
           source: entry.source,
           channel: entry.channel,
           groups: entry.groups,
-          load: [
+          ...(entry.fedOutput ? { fedOutput: { outputIndex: entry.fedOutput.outputIndex, protectionId: entry.fedOutput.protectionId } } : {}),
+          load: entry.fedOutput ? label(entry.fedOutput.label) : [
             entry.buttonIndex == null || getControlButtonCount(entry.endpoint) === 1
               ? label(entry.endpoint.label)
               : `${label(entry.endpoint.label)} · ${entry.buttonIndex + 1}`,
@@ -148,17 +157,23 @@ export function buildAddressTable(panels: Panel[], filter: AddressTableFilter = 
           ...(entry.bus ? {
             busKey: entry.bus.key, busName: entry.bus.label,
             system: entry.bus.system, deviceAddress: entry.bus.deviceAddress,
-          } : {}),
+          } : entry.dali ? { system: 'dali' as const } : {}),
+          ...(entry.source === 'wired' && !entry.fedOutput && entry.endpoint.domoticaChildProps?.outputGroup === 'endpoint'
+            ? { outputName: getDomoticaEndpointOutputLabel(entry.circuit, entry.endpoint) }
+            : {}),
+          ...(entry.lineEndpointIds ? { lineEndpointIds: entry.lineEndpointIds } : {}),
           circuitId: entry.circuit.id,
           circuit: getCircuitIdentifierFromPanels(panels, entry.circuit.id),
-          hasIssue: issuesForConnection(issues, entry.endpoint.id, entry.buttonIndex).length > 0,
+          hasIssue: (entry.fedOutput
+            ? issuesForFedOutput(issues, entry.connectionId)
+            : issuesForConnection(issues, entry.endpoint.id, entry.buttonIndex)).length > 0,
         })
       )
       // Connections arrive sorted by channel; a stable sort keeps that within each direction.
       .sort((left, right) => (left.direction === right.direction ? 0 : left.direction === 'output' ? -1 : 1))
     const used = new Set(
       rows
-        .filter((row) => !row.busKey && row.direction === 'output' && row.channel != null)
+        .filter((row) => !row.busKey && !row.system && row.direction === 'output' && row.channel != null)
         .map((row) => addressKey(row.channel!))
     )
     const entry: AddressTableDevice = {

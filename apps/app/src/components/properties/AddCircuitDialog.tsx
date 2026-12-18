@@ -68,6 +68,7 @@ export default function AddCircuitDialog({
   })
   const [protectionType, setProtectionType] = useState<ProtectionType>('MCB')
   const [ratingA, setRatingA] = useState<number | ''>(defaultProtectionProps.ratingA ?? '')
+  const [customRatingSelected, setCustomRatingSelected] = useState(false)
   const [curve, setCurve] = useState<string>(defaultProtectionProps.curve ?? 'C')
   const [sensitivityMa, setSensitivityMa] = useState<number | ''>(
     (defaultProtectionProps as { sensitivityMa?: number }).sensitivityMa ?? 30
@@ -109,6 +110,7 @@ export default function AddCircuitDialog({
       protectionType
     )
     setRatingA((defaults.ratingA as number) ?? '')
+    setCustomRatingSelected(false)
     setCurve((defaults.curve as string) ?? 'C')
     setSensitivityMa((defaults as { sensitivityMa?: number }).sensitivityMa ?? 30)
     setResidualCurrentType(
@@ -221,19 +223,15 @@ export default function AddCircuitDialog({
               <>
                 <CustomDropdown
                   value={
-                    typeof ratingA === 'number' && ratingOptions.includes(ratingA)
+                    !customRatingSelected && typeof ratingA === 'number' && ratingOptions.includes(ratingA)
                       ? String(ratingA)
                       : OTHER_PROTECTION_RATING_OPTION
                   }
-                  onChange={(nextValue) =>
-                    setRatingA(
-                      nextValue === OTHER_PROTECTION_RATING_OPTION
-                        ? ''
-                        : nextValue
-                          ? Number(nextValue)
-                          : ''
-                    )
-                  }
+                  onChange={(nextValue) => {
+                    const custom = nextValue === OTHER_PROTECTION_RATING_OPTION
+                    setCustomRatingSelected(custom)
+                    setRatingA(custom || !nextValue ? '' : Number(nextValue))
+                  }}
                   options={[
                     ...ratingOptions.map((r) => ({ value: String(r), label: `${r} A` })),
                     { value: OTHER_PROTECTION_RATING_OPTION, label: t('protections.otherRating', 'Other…') },
@@ -241,7 +239,7 @@ export default function AddCircuitDialog({
                   placeholder={t('common.select', 'Select')}
                   className={selectClass}
                 />
-                {typeof ratingA !== 'number' || !ratingOptions.includes(ratingA) ? (
+                {customRatingSelected || typeof ratingA !== 'number' || !ratingOptions.includes(ratingA) ? (
                   <input
                     type="number"
                     value={ratingA === '' ? '' : ratingA}

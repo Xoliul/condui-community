@@ -41,10 +41,17 @@ import {
   parseConversionSymbol,
   resolveDubbeleWisselBranchStarts,
 } from '@/lib/import/trik/parseNodes'
-import { assignTrikAutomaticCircuitLetters, assignTrikDocumentCircuitLetters } from '@/lib/import/trik/trikCircuitLetters'
+import { assignTrikAutomaticCircuitLetters, assignTrikDocumentCircuitLetters, assignTrikNumberedRailLetters } from '@/lib/import/trik/trikCircuitLetters'
 import { resolveTrikCircuitHead } from '@/lib/import/trik/trikCircuitHead'
 import { planTrikRisers, trikStemOf } from '@/lib/import/trik/trikRisers'
-import { isTrikHorizontalDomotica, trikDomoticaCombiOutputs, type TrikDomoticaLine } from '@/lib/import/trik/domoticaOutputs'
+import { parseTrikCoreColours, readTrikLeidingCable } from '@/lib/import/trik/trikCoreColours'
+import { linkTrikBoardsByCableLabel, readTrikBoardOriginLabel } from '@/lib/import/trik/boardCableLabels'
+import {
+  isTrikHorizontalDomotica,
+  parseTrikOutputNames,
+  trikDomoticaCombiOutputs,
+  type TrikDomoticaLine,
+} from '@/lib/import/trik/domoticaOutputs'
 import { normalizeTrikPanelNameKey, trikNumberedPanelName } from '@/lib/import/trik/shared'
 import { CIRCUIT_CONVERTER_MAX_CONNECTIONS } from '@/lib/layout/circuitConverterGeometry'
 import {
@@ -437,6 +444,36 @@ function buildTrikCircuitFromBreaker(
   const breakerId = trikElementId(breaker)
   const { walkRoot, cableLeiding: firstLeiding, trunkClamp } = resolveTrikCircuitHead(breaker)
   const riserPlan = walkRoot?.tagName === 'Leiding' ? planTrikRisers(walkRoot) : undefined
+  /**
+   * The coloured Leiding that carries the wire into `element` (its first content, or the first content
+   * of a Leiding that is the first content of it). The circuit's own cable and a riser's are read
+   * elsewhere; a Leiding chained to one of those is the same cable.
+   */
+  const leidingCables = new Map<Element, ReturnType<typeof readTrikLeidingCable>>()
+  const leidingCableInto = (element: Element): TrikNode['leidingCable'] => {
+    const isFirstContent = (parent: Element, candidate: Element) =>
+      getTraversalChildren(parent).find((sibling) => sibling.tagName !== 'Nota') === candidate
+    const claimed = (leiding: Element) => {
+      for (let cursor: Element | undefined = leiding; cursor;) {
+        if (cursor === firstLeiding || riserPlan?.stemByRoot.has(cursor)) return true
+        const parent: Element | null | undefined = cursor.parentElement?.parentElement
+        cursor = parent?.tagName === 'Leiding' && getTraversalChildren(parent).filter((sibling) => sibling.tagName !== 'Nota').length === 1
+          ? parent
+          : undefined
+      }
+      return false
+    }
+    let cursor: Element = element
+    for (let direct = true; ; direct = false) {
+      const parent: Element | null | undefined = cursor.parentElement?.parentElement
+      // Every direct child of a Leiding hangs on its wire (a shared stem); further up only the first content does.
+      if (!parent || parent.tagName !== 'Leiding' || (!direct && !isFirstContent(parent, cursor))) return undefined
+      let cable = leidingCables.get(parent)
+      if (!cable && !leidingCables.has(parent)) leidingCables.set(parent, cable = readTrikLeidingCable(parent))
+      if (cable) return claimed(parent) ? undefined : cable
+      cursor = parent
+    }
+  }
   const nodes: TrikNode[] = []
   const trunkDevices: TrikCircuitTrunkDevice[] = []
   const branchDevices: TrikBranchDevice[] = []
@@ -490,7 +527,12 @@ function buildTrikCircuitFromBreaker(
       // In a Leiding on a module output TRiK draws its symbols along the cable (one line, as Condui
       // chains them) and a nested Leiding branching off it: that becomes a leg after the symbol before it.
       let lastSymbolId: string | undefined
-      const splitHere = !forceLinearBranch && traversalChildren.length > 1
+      // A module ends its line, so modules tapped off the cable at the head of a row (dimmers behind one power
+      // supply) each get a row of their own.
+      const splitsModules = !activeDomoticaModuleId && current.tagName === 'Leiding'
+        && outputChildren.slice(0, -1).some((child) => child.tagName === 'DomoticaModule')
+        && !nodes.some((node) => node.branchKey === (branchKey || '1'))
+      const splitHere = splitsModules || (!forceLinearBranch && traversalChildren.length > 1)
       // A Leiding split below a device (also through Leidingen without a device between) forks after that device.
       let anchorOwner: Element | null | undefined = current
       while (anchorOwner?.parentElement?.parentElement?.tagName === 'Leiding') anchorOwner = anchorOwner.parentElement.parentElement
@@ -684,6 +726,22 @@ function buildTrikCircuitFromBreaker(
           )
           return
         }
+        // A fuse or breaker on a module output is the first symbol of that output, not a device of the whole branch.
+        const outputProtection = activeDomoticaModuleId ? mapTrikDomoticaOutputProtection(child) : undefined
+        if (outputProtection) {
+          Object.assign(outputProtection, {
+            branchKey: normalizedStructuralKey,
+            domoticaParentNodeId: activeDomoticaModuleId,
+            domoticaDirectChild: isDirectDomoticaChild,
+            domoticaOutputRootNodeId: directOutputRootNodeId,
+          })
+          attachSatelliteNotasToNode(outputProtection, child)
+          pushNode(outputProtection)
+          lastSymbolId = outputProtection.id
+          walk(child, normalizedStructuralKey, true, activeDomoticaModuleId, directOutputRootNodeId, childConverterOutput,
+            { ...childLine, ownerNodeId: outputProtection.id })
+          return
+        }
         // Mid-branch glass fuses protect downstream loads on the same branch.
         if (child.tagName === 'Smeltveiligheid') {
           branchDevices.push({
@@ -761,8 +819,12 @@ function buildTrikCircuitFromBreaker(
           attachSatelliteMarksToNode(mappedNode, child)
           if (child.tagName === 'DomoticaModule' && mappedNode.type === 'domotica') {
             mappedNode.domoticaOutputCount = getTraversalChildren(child).filter((output) => output.tagName !== 'Nota').length
+            const outputNames = parseTrikOutputNames(child)
+            if (outputNames) mappedNode.domoticaOutputNames = outputNames
             if (isTrikHorizontalDomotica(current, outputChildren, walkRoot, activeDomoticaModuleId)) mappedNode.domoticaHorizontal = true
           }
+          const ownCable = leidingCableInto(child)
+          if (ownCable) mappedNode.leidingCable = ownCable
           pushNode(mappedNode)
           lastSymbolId = mappedNode.id
         }
@@ -836,6 +898,9 @@ function buildTrikCircuitFromBreaker(
       seedTrunkDevices()
       walk(walkRoot, '')
     }
+  } else {
+    // A breaker that ends on a single terminal: the terminal is the trunk's only device.
+    seedTrunkDevices()
   }
 
   const protectionType = classifyProtectionType(breaker)
@@ -865,6 +930,7 @@ function buildTrikCircuitFromBreaker(
     cableSectionMm2: parseNumber(firstLeiding?.getAttribute('GeleiderDoorsnede')),
     cableConductors: parseNumber(firstLeiding?.getAttribute('AantalGeleiders')),
     cableHasPe: parseBooleanJaNee(firstLeiding?.getAttribute('Beschermingsgeleider')),
+    ...(firstLeiding && parseTrikCoreColours(firstLeiding) ? { cableCores: parseTrikCoreColours(firstLeiding) } : {}),
     inTube: parseBooleanJaNee(firstLeiding?.getAttribute('InBuis')),
     nodes,
     switchControls: controls,
@@ -930,6 +996,7 @@ function buildTrikCircuitRecordOnly(breaker: Element): TrikCircuit {
     cableSectionMm2: parseNumber(leiding?.getAttribute('GeleiderDoorsnede')),
     cableConductors: parseNumber(leiding?.getAttribute('AantalGeleiders')),
     cableHasPe: parseBooleanJaNee(leiding?.getAttribute('Beschermingsgeleider')),
+    ...(leiding && parseTrikCoreColours(leiding) ? { cableCores: parseTrikCoreColours(leiding) } : {}),
     inTube: parseBooleanJaNee(leiding?.getAttribute('InBuis')),
     nodes: [],
     switchControls: [],
@@ -1046,6 +1113,28 @@ export function collectTrikCircuits(doc: Document): TrikCircuit[] {
     .flatMap((board) => collectTrikCircuitsFromBoard(board))
 }
 
+/** The fuse or plain breaker `element` is on a domotica module output; other protections are not drawn there. */
+function mapTrikDomoticaOutputProtection(element: Element): TrikNode | undefined {
+  const isFuse = element.tagName === 'Smeltveiligheid'
+  if (!isFuse && (element.tagName !== 'AutomatischeSchakelaar' || element.getAttribute('Type')?.trim())) return undefined
+  if (classifyProtectionType(element) !== (isFuse ? 'FUSE' : 'MCB')) return undefined
+  const device = trikCircuitTrunkFromBreaker(element)
+  return {
+    id: trikElementId(element),
+    type: 'fixed_appliance',
+    symbol: isFuse ? 'fuse' : 'mcb',
+    endpointNote: element.getAttribute('NaamKring')?.trim() || undefined,
+    protectionProps: {
+      protectionType: isFuse ? 'FUSE' : 'MCB',
+      ratingA: device.ratingA,
+      curve: device.curve,
+      breakingCapacityKa: device.breakingCapacityKa,
+      polesConfig: device.polesConfig,
+      poles: device.poles,
+    },
+  }
+}
+
 /** A board `NaamKring` such as `L1+N` or `L1,L2,L3+N` names its phases, not the board. */
 export function isTrikPhaseDescriptor(value: string): boolean {
   return /^\s*L[1-3](\s*[,/]\s*L[1-3])*\s*(\+\s*N)?\s*$/i.test(value)
@@ -1077,7 +1166,7 @@ function parentCircuitIdOf(parentBoard: Element, board: Element): string | undef
 
 export function collectTrikPanelBoards(doc: Document): TrikPanelBoard[] {
   const rootBoards = Array.from(doc.querySelectorAll('Verdeelbord')).filter(isVerdeelbordPanelRoot)
-  const boards = rootBoards.map((board) => {
+  const boards = rootBoards.map((board): TrikPanelBoard => {
     const vasteLetter = board.getAttribute('VasteLetter')?.trim() || undefined
     const rawNaamKring = board.getAttribute('NaamKring')?.trim() || undefined
     const naamKring = rawNaamKring && !isTrikPhaseDescriptor(rawNaamKring) ? rawNaamKring : undefined
@@ -1089,6 +1178,7 @@ export function collectTrikPanelBoards(doc: Document): TrikPanelBoard[] {
     for (const breaker of breakers) {
       buildTrikCircuitFromBreaker(breaker, circuits)
     }
+    assignTrikNumberedRailLetters(board, circuits)
     if (ownNumber) assignTrikAutomaticCircuitLetters(circuits, ownNumber)
     const inferredNumber = ownNumber ? undefined : inferTrikBoardNumber(circuits)
     // A lone board lettered `1A`, `1B` stays the project's main panel under its usual name.
@@ -1138,6 +1228,10 @@ export function collectTrikPanelBoards(doc: Document): TrikPanelBoard[] {
       localSupplyDevices: localSupplyDevices.length > 0 ? localSupplyDevices : undefined,
     }
   })
+  linkTrikBoardsByCableLabel(boards, new Map(rootBoards.flatMap((board) => {
+    const origin = readTrikBoardOriginLabel(board)
+    return origin ? [[trikElementId(board), origin] as const] : []
+  })))
   assignTrikDocumentCircuitLetters(doc, boards.flatMap((board) => board.circuits))
   // Unnamed boards are named after the circuit feeding them from another board, or take the
   // next free `Panel N`; never a name another board already uses.

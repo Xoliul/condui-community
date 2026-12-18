@@ -186,6 +186,24 @@ export function planWireRouteMatchesSelection(route: PlanWireRoute, selection: S
   return false
 }
 
+/**
+ * The traces the selection refers to. A selected point shows only the link that feeds it from
+ * the next device upstream, whether that wire is automatic or drawn by hand; the rest of the
+ * way back to the board stays untouched.
+ */
+export function planWireRouteIdsForSelection(
+  routes: readonly PlanWireRoute[],
+  selection: Selection
+): Set<string> {
+  const ids = new Set<string>()
+  for (const route of routes) if (planWireRouteMatchesSelection(route, selection)) ids.add(route.id)
+  if (selection.type !== 'endpoint') return ids
+  for (const route of routes) {
+    if (!route.riserExit && selection.ids.includes(route.to.endpointId)) ids.add(route.id)
+  }
+  return ids
+}
+
 export { DEFAULT_PLAN_WIRE_COLORS as CABLE_CATEGORY_COLORS } from '@/lib/plan/planColors'
 import { DEFAULT_PLAN_WIRE_COLORS } from '@/lib/plan/planColors'
 

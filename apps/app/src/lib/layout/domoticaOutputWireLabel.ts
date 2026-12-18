@@ -14,7 +14,8 @@ import { formatWireLabel, measureTextWidth, WIRE_LABEL_FONT_SIZE } from '@/lib/w
 import { formatWireLengthMeters } from '@/lib/wires/wireFingerprint'
 import { deriveWireAnchorKey } from '@/lib/projectV2/wireRuns'
 import { applyWireRunsToSegments, stampWireSegmentAnchors } from '@/lib/wires/wireIdentity'
-import { DOMOTICA_HORIZONTAL_CHAIN_STEP, DOMOTICA_HORIZONTAL_OUTPUT_LEAD } from './domoticaHorizontalGeometry'
+import { DOMOTICA_HORIZONTAL_CHAIN_STEP, DOMOTICA_HORIZONTAL_OUTPUT_LEAD, isDrawnHorizontalDomotica } from './domoticaHorizontalGeometry'
+import { getScopedConductorColourWire } from './conductorColourSpacing'
 import { isJunctionIdentityVisibleByDefault, isSharedJunctionSymbol } from '@/lib/junctionIdentity'
 import { isSymbolLabelVisible } from '@/lib/symbolLabels'
 import { getDomoticaOutputFeeds, getDomoticaOutputLegs } from '@/lib/eendraad/domoticaForkLegs'
@@ -65,6 +66,8 @@ const markedIds = new Set<string>()
 /** Caption lines of the wire into a symbol, and the row height a vertical module needs for its outputs. */
 const captionLines = new WeakMap<Endpoint, number>()
 const pitches = new WeakMap<Endpoint, number>()
+/** Height of the core-colour row under a vertical module's output wire (dots and codes). */
+const colourHeights = new WeakMap<Endpoint, number>()
 /** Per vertical module with legs: rows each output takes (1 plus its legs). */
 const outputRows = new WeakMap<Endpoint, number[]>()
 const LINE_HEIGHT = 9
@@ -103,6 +106,8 @@ function registerFannedWires(circuit: Circuit): void {
     const key = `${ref.parentEndpointId}:${ref.outputIndex}`
     outputs.set(key, [...(outputs.get(key) ?? []), endpoint])
   }
+  // A circuit-wide label setting also hides the captions that would otherwise be forced on fork legs.
+  if (circuit.hideWireLabel === true) return
   for (const members of outputs.values()) {
     const [main, ...legs] = getDomoticaOutputLegs(members)
     const taps = new Set(legs.map((leg) => leg.afterEndpointId))
@@ -143,7 +148,13 @@ export function registerDomoticaOutputCaptions(circuits: readonly Circuit[], run
           if (wire.showWireLengthLabel && wire.wireLengthM) lines.push(`≈ ${formatWireLengthMeters(wire.wireLengthM)}`)
         }
       }
-      captions.set(endpoint, captionWidth(lines))
+      // A core-colour row needs the wire as long as the row is wide (vertical module) or tall (horizontal).
+      const colours = getScopedConductorColourWire(endpoint.id)
+      const parent = circuit.endpoints.find((candidate) => candidate.id === ref.parentEndpointId)
+      const horizontalParent = !!parent && isDrawnHorizontalDomotica(parent, circuit.endpoints)
+      colourHeights.set(endpoint, horizontalParent ? 0 : colours.height)
+      const colourNeed = horizontalParent ? colours.height : colours.width
+      captions.set(endpoint, Math.max(captionWidth(lines), colourNeed))
       forkClearances.set(endpoint, clearance)
       captionLines.set(endpoint, lines.length)
       // Only a setting made on this wire draws markers; a route inherited from the circuit shows on its trunk.
@@ -158,7 +169,7 @@ export function registerDomoticaOutputCaptions(circuits: readonly Circuit[], run
       for (const child of circuit.endpoints) {
         if (child.domoticaChildProps?.parentEndpointId !== module.id) continue
         const text = (captionLines.get(child) ?? 0) * LINE_HEIGHT
-        const symbols = marked.has(child) ? MARKER_HEIGHT : 0
+        const symbols = (marked.has(child) ? MARKER_HEIGHT : 0) + (colourHeights.get(child) ?? 0)
         if (text || symbols) pitch = Math.max(pitch, text + symbols + 4)
       }
       // A junction number above its box, or the label under a chained module, needs a taller row.

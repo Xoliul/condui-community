@@ -1,5 +1,6 @@
 import type { Floor, ImportedPlanAsset, Placement, Point2 } from '@/types/schema'
 import type { ProjectV2 } from '@/types/projectV2'
+import { mapTelecomOutletPositions } from '@/lib/projectV2/telecomOutlets'
 import { getAllEndpoints, getAllCircuits } from '@/lib/eendraad/projectElectricalDomain'
 import { getAllSupplyTrunkDevices } from '@/lib/feedTopology'
 import {
@@ -193,6 +194,7 @@ export function rescalePlanFloorExtras(
         : note
     )
   )
+  mapTelecomOutletPositions(project, floorId, point)
 }
 
 /** Preserve the physical size of every other floor when the building's unit conversion changes. */

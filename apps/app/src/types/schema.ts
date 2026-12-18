@@ -1,6 +1,6 @@
 import type { SwitchDeviceProps } from './switchDeviceProps'
 export type { SwitchDeviceProps } from './switchDeviceProps'
-import type { CircuitDcBusSource, CircuitSupplySource, SupplyTapAnchor, VirtualPanelMarker } from './supplySources'
+import type { CircuitDcBusSource, CircuitSupplySource, FedProtectionFields, SupplyTapAnchor, VirtualPanelMarker } from './supplySources'
 import type { ProtectionCalculationInputs } from './protectionCalculation'
 import type { EndpointProtectionProps } from './endpointProtection'
 import type { EnergyMeterDeviceProps } from './energyMeter'
@@ -39,7 +39,7 @@ export interface CableSpec {
   fireClass?: 'Aca' | 'B1ca' | 'B2ca' | 'Cca' | 'Dca' | 'Eca' | 'Fca'
   /** Display name when `kind` is `other`. */
   customKind?: string
-  notes?: string
+  notes?: string; coreScheme?: import('./coreScheme').CoreScheme // colour order when not the default of the kind
 }
 
 export type AcPhase = 'L1' | 'L2' | 'L3' | 'N' | 'PE'
@@ -225,7 +225,7 @@ export interface SymbolLabelDisplayConfig {
   visibility?: Record<string, boolean>
 }
 
-export interface ProtectionDevice extends ProtectionCalculationInputs {
+export interface ProtectionDevice extends ProtectionCalculationInputs, FedProtectionFields {
   id: string
   type: ProtectionType
   label: string
@@ -360,7 +360,7 @@ export interface Circuit {
   /** Wire run length in meters (optional). */
   wireLengthM?: number
   /** When true, {@link wireLengthM} is drawn below the fire class on the one-wire diagram. */
-  showWireLengthLabel?: boolean
+  showWireLengthLabel?: boolean; showConductorColours?: boolean
   notes?: string
   /** If false, circuit notes are not shown on the eendraad canvas. Default true. */
   notesVisible?: boolean
@@ -385,7 +385,7 @@ export interface Circuit {
         hideWireLabel?: boolean
         showFireClassLabel?: boolean
         wireLengthM?: number
-        showWireLengthLabel?: boolean
+        showWireLengthLabel?: boolean; showConductorColours?: boolean
       }
     >
   >
@@ -412,7 +412,7 @@ export interface Circuit {
     hideWireLabel?: boolean
     showFireClassLabel?: boolean
     wireLengthM?: number
-    showWireLengthLabel?: boolean
+    showWireLengthLabel?: boolean; showConductorColours?: boolean
   }>
   subCircuitIds?: string[] // IDs of nested circuits (canonical data lives in protection.circuits)
   /** ISO installation date. Preferred over the legacy year override. */
@@ -734,9 +734,9 @@ export type DomoticaSwitchType = '1p' | '2p' | 'impulse' // 'impulse' is the per
 
 /**
  * Per-output wire overrides for a domotica module.
- * When unset for a given slot, the parent circuit's wire settings apply.
+ * Unset slots follow the parent circuit's wire; `channel`/`groups` address an output heading a fed circuit (2.9.0).
  */
-export interface DomoticaOutputWireProps {
+export interface DomoticaOutputWireProps extends Pick<ControlAddressing, 'channel' | 'groups'> {
   /** Optional physical bus on this existing output row; absent keeps a switched output. */
   connectionType?: 'bus'
   busName?: string
@@ -760,7 +760,7 @@ export interface DomoticaOutputWireProps {
   /** Wire run length in meters for this output. */
   wireLengthM?: number
   /** When true, show {@link wireLengthM} below the fire class on the one-wire diagram. */
-  showWireLengthLabel?: boolean
+  showWireLengthLabel?: boolean; showConductorColours?: boolean
 }
 
 /**
@@ -1024,7 +1024,7 @@ export interface SocketDeviceProps {
   switchOverlayLock?: boolean
   /** Waterproof / weatherproof: show small "h" in top right corner of symbol */
   waterproof?: boolean
-  /** Number of physical sockets in this endpoint (1-4). Multiple sockets are drawn repeated & offset. Default 1. */
+  /** Number of physical sockets in this endpoint (1-10). Counts above four use a multiplier badge in the one-wire view. Default 1. */
   socketCount?: number
   /**
    * Panel-mounted DIN modular socket. Electrically identical to a wall socket
@@ -1096,7 +1096,7 @@ export interface Endpoint {
   protectionProps?: EndpointProtectionProps
   /** When type === 'socket' — overlay options drawn on top of socket symbol */
   socketProps?: SocketDeviceProps
-  /** When type === 'switch' — poles, twoPole, verklikkerlamp overlay */
+  /** When type === 'switch' — poles, two-way pull mode and verklikkerlamp overlay */
   switchProps?: SwitchDeviceProps
   /** When symbol === 'light_point' — safety, autonomous, switch, onWall overlays */
   lightPointProps?: LightPointDeviceProps
@@ -1565,7 +1565,7 @@ export type InstallationProfile = 'household' | 'non_household'
 
 export interface Installation {
   /** Captions hidden on every circuit wire of the one-wire; display only, absent shows all. */
-  oneWireHiddenCaptions?: Array<'cableSpec' | 'fireClass' | 'cableLength' | 'phase'>
+  oneWireHiddenCaptions?: Array<'cableSpec' | 'fireClass' | 'cableLength' | 'phase' | 'conductorColours'>
   /** Installation use category. Missing values are interpreted as household for backward compatibility. */
   installationProfile?: InstallationProfile
   /** Rated connection current per phase in amperes. Missing means unspecified, not 40 A. */
@@ -1732,7 +1732,7 @@ export interface FeedWireSectionProperties {
   hideWireLabel?: boolean
   showFireClassLabel?: boolean
   wireLengthM?: number
-  showWireLengthLabel?: boolean
+  showWireLengthLabel?: boolean; showConductorColours?: boolean
 }
 
 export interface SharedFeedPath {
@@ -1768,7 +1768,7 @@ export interface RootPanelFeedPath {
   hideWireLabel?: boolean
   showFireClassLabel?: boolean
   wireLengthM?: number
-  showWireLengthLabel?: boolean
+  showWireLengthLabel?: boolean; showConductorColours?: boolean
   trunkDevices?: TrunkDevice[]
   segmentCables?: FeedSegmentCableOverride[]
   /** Stable per-run overrides for supply-frame wires that are not assembly connections. */
@@ -1822,7 +1822,7 @@ export interface WireSegment extends WireSegmentDerivedFields {
   /** True when {@link wireLengthM} is an accepted plan estimate rather than an entered length. */
   wireLengthEstimated?: boolean
   /** When true, {@link wireLengthM} is drawn below the fire class on the one-wire diagram. */
-  showWireLengthLabel?: boolean
+  showWireLengthLabel?: boolean; showConductorColours?: boolean
   conduitType?: string
   notes?: string
   // References to connected elements
@@ -1978,8 +1978,7 @@ export type OrphanReason =
   | 'supplyTrunkVisualPlacementMissing'
   /** Main panel retains multiple source bus sections without a connected backup supply path. */
   | 'splitBusWithoutBackupSupply'
-  | 'danglingReference'
-  | 'invalidGeometry'
+  | 'danglingReference' | 'fedProtectionAnchorInvalid' | 'invalidGeometry'
 
 /** Quarantined item: full data + metadata for recovery. Excluded from normal render/save behavior until restored or deleted. */
 export interface QuarantinedItem {
@@ -2039,6 +2038,7 @@ export interface Project {
     planFloorOverlayVisibleByBaseFloorId?: Record<string, string[]>
     /** Automatically learned creation properties from the last edited protection of each type. */
     protectionCreationTemplates?: Partial<Record<ProtectionType, ProtectionCreationTemplate>>
+    controlGroupNames?: Partial<Record<ControlSystem, Record<string, string>>>
     locale?: string
     /** Building construction year; separate from electrical installation dates. */
     yearOfConstruction?: number

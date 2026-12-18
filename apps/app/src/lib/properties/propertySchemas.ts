@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import { symbols } from '@/lib/symbols'
+import { isTelecomOutletSymbolId } from '@/lib/projectV2/telecomOutletConstants'
 import { isLibraryPresetEntryId } from '@/lib/library/libraryPresets'
 import type { LabelScheme, SymbolKey } from '@/types/schema'
 import { CONTROL_SYSTEMS } from '@/types/schema'
 import { MAX_PANEL_PREFIX_LENGTH } from '@/lib/eendraad/labelScheme'
 import { addressCountrySchema } from './addressCountry'
+import { CORE_SCHEMES } from '@/types/coreScheme'
 
 const nullable = <T extends z.ZodType>(schema: T) => schema.nullable()
 const str = nullable(z.string())
@@ -51,6 +53,7 @@ export const cableSpec = z
     fireClass: z.enum(['Aca', 'B1ca', 'B2ca', 'Cca', 'Dca', 'Eca', 'Fca']).nullable().optional(),
     customKind: str.optional(),
     notes: str.optional(),
+    coreScheme: z.enum(CORE_SCHEMES).nullable().optional(),
   })
   .strict()
 
@@ -110,13 +113,14 @@ const socketProps = patchObject({
   switchOverlay: bool,
   switchOverlayLock: bool,
   waterproof: bool,
-  socketCount: nullable(z.number().int().min(1).max(4)),
+  socketCount: nullable(z.number().int().min(1).max(10)),
   modular: bool,
   ratingA: nullable(z.union([z.literal(16), z.literal(32)])),
 })
 const switchProps = patchObject({
   poles: nullable(z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])),
   twoPole: bool,
+  pullTwoWay: bool,
   verklikkerlamp: bool,
   protected: bool,
   switchingCount: positiveCount,
@@ -162,11 +166,16 @@ export const domoticaOutputWire = patchObject({
   showFireClassLabel: bool,
   wireLengthM: num,
   showWireLengthLabel: bool,
+  showConductorColours: bool,
+  channel: str,
+  groups: stringArray,
 })
 export const domoticaProps = patchObject({
   oneWireLayout: enumOrNull(['horizontal']),
   system: enumOrNull(CONTROL_SYSTEMS),
-  outputSystem: enumOrNull(CONTROL_SYSTEMS),
+  outputSystem: enumOrNull(CONTROL_SYSTEMS).describe(
+    'Legacy gateway system: do not set it, null removes it. For a bus on one output, set that output wire\'s connectionType to "bus" and its busSystem.'
+  ),
   deviceAddress: str,
   line: str,
   channelCount: count,
@@ -177,7 +186,7 @@ export const domoticaProps = patchObject({
   controlChildEndpointIds: stringArray,
   endpointChildEndpointIds: stringArray,
   endpointOutputWires: nullable(z.array(domoticaOutputWire)),
-  controlOutputWires: nullable(z.array(domoticaOutputWire)),
+  controlOutputWires: nullable(z.array(domoticaOutputWire.omit({ channel: true, groups: true }))),
   control: nullable(
     z.array(
       z.enum([
@@ -365,6 +374,7 @@ export const circuitPatchSchema = patchObject({
   showFireClassLabel: bool,
   wireLengthM: num,
   showWireLengthLabel: bool,
+  showConductorColours: bool,
   notes: str,
   notesVisible: bool,
   installationDate: str,
@@ -449,7 +459,8 @@ export const endpointPatchSchema = patchObject({
         'switch_single',
         'switch_double',
         // A library preset entry is never stored: it places its base symbol.
-        ...symbols.filter((symbol) => !isLibraryPresetEntryId(symbol.id)).map((symbol) => symbol.id),
+        // Plan-only data outlets are not endpoint symbols either.
+        ...symbols.filter((symbol) => !isLibraryPresetEntryId(symbol.id) && !isTelecomOutletSymbolId(symbol.id)).map((symbol) => symbol.id),
       ]),
     ] as [SymbolKey, ...SymbolKey[]])
     .nullable(),
@@ -558,6 +569,7 @@ export const circuitWirePatchSchema = patchObject({
   showFireClassLabel: bool,
   wireLengthM: num,
   showWireLengthLabel: bool,
+  showConductorColours: bool,
   cable: cableSpec.nullable(),
   inTube: bool,
   inWall: bool,

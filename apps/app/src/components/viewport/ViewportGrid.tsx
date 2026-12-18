@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useViewportWindowStore } from './ViewportWindowStore'
+import { getKeptAliveZone } from './keptAliveSlot'
 import { ResizableDivider } from '@/components/layout/ResizableDivider'
 import { ViewportResizePreviewProvider } from '@/components/layout/ViewportResizePreviewContext'
 import { VIEWPORT_RATIO_MIN, VIEWPORT_RATIO_MAX } from '@/constants/layoutConstants'
@@ -20,12 +21,15 @@ export function ViewportGrid({
   children,
   compact = false,
   compactOrientation = 'portrait',
+  keepHiddenOneWire = false,
 }: {
   leftInsetPx?: number
   rightInsetPx?: number
   bottomInsetPx?: number
   resizePreviewActive?: boolean
-  renderPanel: (panelIndex: number, type: CanvasType) => ReactNode
+  renderPanel: (panelIndex: number, type: CanvasType, dormant: boolean) => ReactNode
+  /** Keep the one-wire mounted while another panel is maximized; `renderPanel` must honour `dormant`. */
+  keepHiddenOneWire?: boolean
   layoutOverride?: ViewportLayout
   children?: ReactNode
   compact?: boolean
@@ -70,6 +74,22 @@ export function ViewportGrid({
 
   const viewportResizePreviewActive = previewRatios != null || resizePreviewActive
 
+  const [mountedOneWire, setMountedOneWire] = useState<number | null>(null)
+  if (!layoutForRender.focusReturnLayout) {
+    const index = panelZones.find((zone) => zone.type === 'eendraad')?.panelIndex ?? null
+    if (index !== mountedOneWire) setMountedOneWire(index)
+  }
+  const keptZone =
+    keepHiddenOneWire && !compact ? getKeptAliveZone(layoutForRender, mountedOneWire) : null
+  const slots = panelZones.map((zone) => ({
+    zone,
+    key: layoutForRender.focusedPanelIndex ?? zone.panelIndex,
+    dormant: false,
+  }))
+  if (keptZone) slots.push({ zone: keptZone, key: keptZone.panelIndex, dormant: true })
+  // A stable order, so React never has to move a canvas in the document.
+  slots.sort((a, b) => a.key - b.key)
+
   return (
     <ViewportResizePreviewProvider active={viewportResizePreviewActive}>
       <div className="flex flex-col h-full">
@@ -83,24 +103,24 @@ export function ViewportGrid({
               bottom: `${bottomInsetPx}px`,
             }}
           >
-            {panelZones.map((slot) => {
-              const r = slot.rect
-              return (
-                <div
-                  key={layoutForRender.focusedPanelIndex ?? slot.panelIndex}
-                  className="absolute overflow-hidden"
-                  data-viewport-slot={slot.panelIndex}
-                  style={{
-                    left: `${r.left * 100}%`,
-                    top: `${r.top * 100}%`,
-                    width: `${r.width * 100}%`,
-                    height: `${r.height * 100}%`,
-                  }}
-                >
-                  {renderPanel(slot.panelIndex, slot.type)}
-                </div>
-              )
-            })}
+            {slots.map(({ zone, key, dormant }) => (
+              <div
+                key={key}
+                className="absolute overflow-hidden"
+                data-viewport-slot={dormant ? undefined : zone.panelIndex}
+                data-viewport-dormant={dormant ? zone.panelIndex : undefined}
+                inert={dormant}
+                style={{
+                  left: `${zone.rect.left * 100}%`,
+                  top: `${zone.rect.top * 100}%`,
+                  width: `${zone.rect.width * 100}%`,
+                  height: `${zone.rect.height * 100}%`,
+                  visibility: dormant ? 'hidden' : undefined,
+                }}
+              >
+                {renderPanel(zone.panelIndex, zone.type, dormant)}
+              </div>
+            ))}
             {children}
             <div className="pointer-events-none absolute inset-0" style={{ zIndex: 41 }}>
               {dividerSpecs.map((spec, i) => (

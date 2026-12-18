@@ -19,6 +19,7 @@ import {
   CIRCUIT_CONVERTER_BLOCK_SIZE,
   CIRCUIT_CONVERTER_TOP_WIRE_INSET,
   getCircuitConverterBodyGeometry,
+  getConverterNodeOutputPitch,
   getCircuitConverterDcConnectionCount,
   getSupplyConverterBodyGeometry,
   supportsCircuitConverterDcConnections,
@@ -125,7 +126,7 @@ export function applyNodeWireInset(
     const geometry =
       node.converterGrowthDirection === 'left'
         ? getSupplyConverterBodyGeometry(converter, node.connectionAnchor)
-        : getCircuitConverterBodyGeometry(converter, node.connectionAnchor)
+        : getCircuitConverterBodyGeometry(converter, node.connectionAnchor, getConverterNodeOutputPitch(converter, node.bounds.width))
     const dx = otherEnd.x - point.x
     const dy = otherEnd.y - point.y
     const edgeInset = CIRCUIT_CONVERTER_BLOCK_SIZE / 2 - CIRCUIT_CONVERTER_TOP_WIRE_INSET

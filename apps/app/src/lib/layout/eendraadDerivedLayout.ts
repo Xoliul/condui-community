@@ -337,6 +337,11 @@ export function getCachedLayoutTree(layout: BottomUpLayoutResult): LayoutTree {
   })
 }
 
+/** The wire pieces derived last for this project, without deriving them again. */
+export function peekDrawnEendraadWireSegments(project: ProjectV2): readonly WireSegment[] {
+  return latestWiresByProjectId.get(projectCacheKey(project)) ?? []
+}
+
 export function getCachedEendraadWireSegments(
   project: ProjectV2,
   layoutTree: LayoutTree

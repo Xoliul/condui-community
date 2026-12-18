@@ -1,3 +1,4 @@
+import { usePlanRenderProject } from '@/hooks/plan/usePlanRenderProject'
 import { usePlanGeometryContextMenu } from '@/hooks/plan/usePlanGeometryContextMenu'
 import { createPlanWireSymbolHitRenderer } from '@/components/canvas/plan/createPlanWireSymbolHitRenderer'
 import { usePlanImageInteractions } from '@/hooks/plan/usePlanImageInteractions'
@@ -203,15 +204,12 @@ function PlanCanvas({ onMultiFingerSwipe, capabilities }: PlanCanvasProps = {}) 
   const eendraadIsInLayout = useCanvasUIStore((s) =>
     s.viewportLayout.panels.some((p: { canvas: string }) => p.canvas === 'eendraad')
   )
-  const currentProject = useProjectStore((s: ProjectState) => s.currentProject)
+  const currentProject = usePlanRenderProject()
   const currentProjectFloors = useMemo(
     () => (currentProject ? selectProjectBuildingFloors(currentProject) : []),
     [currentProject]
   )
-  const sitplanNotes = useMemo(
-    () => (currentProject ? querySitplanNotes(currentProject) : []),
-    [currentProject]
-  )
+  const sitplanNotes = useMemo(() => (currentProject ? querySitplanNotes(currentProject) : []), [currentProject])
   const projectId = currentProject?.project.id
   
 

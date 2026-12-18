@@ -51,6 +51,7 @@ import {
   collectDomoticaRowLabelRects,
   collectEendraadDeviceLabelRects,
   computeEendraadFrameBounds,
+  domoticaRowLabelReader,
   type EendraadFrameBounds,
 } from '@/lib/eendraad/frameBounds'
 import {
@@ -777,6 +778,7 @@ export function buildDateFramesForPanel(
   const blockers: DateBlocker[] = []
   const directPanelYears: number[] = []
   const getEndpoint = (id: string) => findEndpointInPanel(panelLayout.panel, id)
+  const rowLabels = domoticaRowLabelReader(panelLayout)
   const getCanonicalFrameItem = (item: ResolvedFrameItem): ResolvedFrameItem => {
     if (item.kind !== 'endpoint') return item
 
@@ -827,12 +829,14 @@ export function buildDateFramesForPanel(
       items: [canonicalItem],
       panelLayout,
       getEndpointById: getEndpoint,
+      rowLabels,
       includeEndpointLabels: false,
     })
     const relationBounds = computeEendraadFrameBounds({
       items: [canonicalItem],
       panelLayout,
       getEndpointById: getEndpoint,
+      rowLabels,
       padding: 0,
       includeEndpointLabels: false,
     })
@@ -860,6 +864,7 @@ export function buildDateFramesForPanel(
       items: [item],
       panelLayout,
       getEndpointById: getEndpoint,
+      rowLabels,
       padding: 0,
       includeEndpointLabels: false,
     })
@@ -1057,6 +1062,7 @@ export function buildDateFramesForPanel(
           items: proposed,
           panelLayout,
           getEndpointById: getEndpoint,
+          rowLabels,
           padding: 0,
           includeEndpointLabels: false,
         })
@@ -1125,6 +1131,7 @@ export function buildDateFramesForPanel(
         items,
         panelLayout,
         getEndpointById: getEndpoint,
+        rowLabels,
         includeEndpointLabels: false,
       })
       const bounds = oldInstallGroup
@@ -1132,6 +1139,7 @@ export function buildDateFramesForPanel(
             items,
             panelLayout,
             getEndpointById: getEndpoint,
+            rowLabels,
             includeEndpointLabels: false,
           })
         : groupingBounds
@@ -1139,6 +1147,7 @@ export function buildDateFramesForPanel(
         items,
         panelLayout,
         getEndpointById: getEndpoint,
+        rowLabels,
         padding: 0,
         includeEndpointLabels: false,
       })

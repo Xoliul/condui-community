@@ -71,5 +71,8 @@ export const symbolTooltipsPL = {
   "solar_panel": "Łańcuch PV lub panel fotowoltaiczny prądu stałego.",
   "battery": "Magazyn energii z akumulatorami prądu stałego.",
   "dc_dc_converter": "Przetwornica DC-DC do bezpośredniego użycia między panelami fotowoltaicznymi a akumulatorami.",
-  "note": "Dowolna notatka lub etykieta na schemacie."
+  "note": "Dowolna notatka lub etykieta na schemacie.",
+  "data_outlet_utp": "Gniazdo sieciowe (UTP/RJ45), tylko na rzucie. Nie jest częścią schematu elektrycznego.",
+  "data_outlet_coax": "Gniazdo koncentryczne dla TV lub anteny, tylko na rzucie. Nie jest częścią schematu elektrycznego.",
+  "data_outlet_generic": "Gniazdo danych lub telekomunikacyjne (puste pole), tylko na rzucie. Nie jest częścią schematu elektrycznego."
 } as const

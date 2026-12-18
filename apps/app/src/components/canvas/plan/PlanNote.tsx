@@ -6,6 +6,10 @@ import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { useCanvasFontFamily, useClearSelectionStore, useSetSelectionStore } from '@/editions/community/communityHooks'
 import { useUIStore } from '@/stores/uiStore'
 import { noteCanvasChromePadding, noteContentToLines } from '@/utils/noteMarkdown'
+import { useTranslation } from 'react-i18next'
+import { saveFreeNoteText } from '@/handlers/properties/editNotesInline'
+import { noteToEditableText } from '@/lib/eendraad/notePlainText'
+import { openInlineEditorOver } from '../noteInlineEdit'
 import type { Note } from '@/types/schema'
 
 type NotePointerEvent = KonvaEventObject<MouseEvent | TouchEvent>
@@ -24,6 +28,7 @@ interface PlanNoteProps {
 export function PlanNote({ note, onDragEnd, onDragMove, interactive = true }: PlanNoteProps) {
   const colors = useThemeColors()
   const fontFamily = useCanvasFontFamily()
+  const { t } = useTranslation()
   const setSelection = useSetSelectionStore()
   const clearSelection = useClearSelectionStore()
   const isSelected = useStoreWithEqualityFn(
@@ -121,6 +126,20 @@ export function PlanNote({ note, onDragEnd, onDragMove, interactive = true }: Pl
   }, [onDragEnd, note.id, interactive])
   
   // Render parsed text segments
+  const handleDoubleClick = (e: NotePointerEvent) => {
+    if (!interactive) return
+    e.cancelBubble = true
+    openInlineEditorOver(e.currentTarget, { x: -padX, y: -padY, width: textWidth, height: textHeight }, {
+      text: noteToEditableText(note.text ?? ''),
+      fontSize: note.fontSize,
+      fontFamily,
+      color: textColor,
+      ariaLabel: t('notes.editOnDiagram', 'Note'),
+      multiline: true,
+      onCommit: (typed) => saveFreeNoteText(note, 'sitplan', typed),
+    })
+  }
+
   let yOffset = 0
   const textElements: React.JSX.Element[] = []
   
@@ -163,6 +182,8 @@ export function PlanNote({ note, onDragEnd, onDragMove, interactive = true }: Pl
       draggable={interactive}
       onClick={handleClick} 
       onTap={handleClick}
+      onDblClick={handleDoubleClick}
+      onDblTap={handleDoubleClick}
       onDragMove={handleDragMove}
       onDragEnd={handleDragEnd}
       listening={interactive}

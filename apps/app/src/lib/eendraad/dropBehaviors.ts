@@ -427,8 +427,7 @@ const protectionBehavior: DropBehavior = {
 export const mcbBehavior = protectionBehavior
 
 /**
- * RCD/RCBO drop behavior — creates protection + circuit, just like MCB.
- * All protection devices share the same base flow: create protection, create circuit, link them.
+ * RCD/RCBO drop behavior — creates protection + circuit, just like MCB (same base flow: protection, circuit, link).
  */
 const rcdBehavior: DropBehavior = {
   validTargets: [
@@ -441,9 +440,10 @@ const rcdBehavior: DropBehavior = {
     'supplyChangeoverGridWire',
     'supplyConverterGridWire',
     'supplyConverterBackupWire',
-    'supplyConverterDcWire',
+    'supplyConverterDcWire', 'endpoint', // endpoint: only a horizontal module output, hinted as such; the place command makes the fed circuit
   ],
   execute: (target, project, symbol, _t, callbacks) => {
+    if (target.type === 'endpoint') return // handled by the command before the drop engine runs
     if (target.dcBusId) {
       addDcBusBranchProtectionDevice(target, project, symbol, callbacks)
       return

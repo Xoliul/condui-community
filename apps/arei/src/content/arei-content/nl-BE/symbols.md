@@ -1,7 +1,7 @@
 ---
 title: Symbolen voor eendraadschema en situatieplan
 description: Elektrische symbolen voor je eendraadschema en situatieplan met korte uitleg per symbool, van stopcontact en wisselschakelaar tot differentieel en aardingsonderbreker.
-updated: 2026-12-08
+updated: 2026-12-16
 ---
 
 Hieronder staan de elektrische symbolen die je op een eendraadschema en situatieplan tegenkomt, met een korte uitleg per symbool. De meeste komen overeen met tabel 2.23 van AREI Boek 1 (hoofdstuk 2.13), een niet-limitatieve lijst. Voor onderdelen die daar ontbreken, zoals een thuisbatterij of een overspanningsbeveiliging, gebruikt {{brand}} een eigen symbool.
@@ -260,3 +260,15 @@ Een thuisbatterij of andere energieopslag.
 
 ### [dc_bus]
 Een DC-rail: een gemeenschappelijke gelijkstroomverbinding waarop panelen, batterij en omvormer aansluiten.
+
+## [telecom] Data en telecom
+Aansluitpunten voor netwerk, tv en andere communicatie. Ze komen alleen op het situatieplan, niet op het eendraadschema.
+
+### [data_outlet_utp]
+Een datapunt met UTP-kabel en RJ45-aansluiting, voor netwerk en internet. Op het plan staat de code RJ45 in het symbool.
+
+### [data_outlet_coax]
+Een coaxaansluiting voor tv, antenne of kabeldistributie. Op het plan staat de code TV in het symbool.
+
+### [data_outlet_generic]
+Een leeg data- en telecompunt. Vul zelf een code in het symbool in, bijvoorbeeld voor telefoon of intercom.

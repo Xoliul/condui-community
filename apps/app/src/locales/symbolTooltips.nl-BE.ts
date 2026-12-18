@@ -93,6 +93,9 @@ export const symbolTooltipsNlBE = {
   solar_panel: 'PV-string of zonnepaneel op gelijkspanning',
   battery: 'Batterijopslag op gelijkspanning.',
   note: 'Vrije notitie of label op het schema.',
+  data_outlet_utp: 'Netwerkaansluiting (UTP/RJ45), enkel op het grondplan. Maakt geen deel uit van het elektrisch schema.',
+  data_outlet_coax: 'Coaxaansluiting voor TV of antenne, enkel op het grondplan. Maakt geen deel uit van het elektrisch schema.',
+  data_outlet_generic: 'Data- of telecompunt (leeg vak), enkel op het grondplan. Maakt geen deel uit van het elektrisch schema.'
 } as const
 
 export type SymbolTooltipId = keyof typeof symbolTooltipsNlBE

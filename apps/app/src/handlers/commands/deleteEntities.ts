@@ -40,7 +40,6 @@ export function resolveSelectionDeleteRefs(
       const metadata = metadataById.get(id)
       const circuitId = metadata?.circuitId
       if (
-        !metadata?.isSupply &&
         !metadata?.isGround &&
         circuitId &&
         store.getCircuitById(circuitId) &&

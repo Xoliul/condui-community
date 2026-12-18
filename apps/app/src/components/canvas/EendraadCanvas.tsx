@@ -4,6 +4,7 @@ import { isSupplyDrawingDiagram } from '@/lib/layout/supplyFrameDetachment'
 import { useEendraadViewportNavigation } from './eendraad/useEendraadViewportNavigation'
 import { useEendraadElementDrag } from './eendraad/useEendraadElementDrag'
 import { useEendraadSceneArtwork } from './eendraad/useEendraadSceneArtwork'
+import { SeparatorTooltip } from './eendraad/SeparatorTooltip'
 import { getSupplySeparatorsForDiagram } from '@/lib/layout/supplySeparatorSceneGeometry'
 import { useEendraadInstallDateTool } from './eendraad/useEendraadInstallDateTool'
 import { useEendraadContextMenu } from './eendraad/useEendraadContextMenu'
@@ -371,7 +372,7 @@ function EendraadCanvasInner({
     if (!eendraadDateMarkingMode) return
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || !isActiveViewport()) return
       event.preventDefault()
       event.stopPropagation()
       event.stopImmediatePropagation()
@@ -380,7 +381,7 @@ function EendraadCanvasInner({
 
     window.addEventListener('keydown', handleEscape, true)
     return () => window.removeEventListener('keydown', handleEscape, true)
-  }, [eendraadDateMarkingMode, exitDateMarkingMode, window])
+  }, [eendraadDateMarkingMode, exitDateMarkingMode, window, isActiveViewport])
 
   const handleViewportPanStateChange = useCallback((isPanning: boolean) => {
     if (clearDateFrameSelectionSuppressionRef.current != null) {
@@ -1713,20 +1714,7 @@ function EendraadCanvasInner({
           pointerOverEendraadRef.current = false
         }}
       >
-        {separatorTooltip && containerRef.current && (
-          <div
-            className="pointer-events-none absolute z-50"
-            style={{
-              left: separatorTooltip.clientX - containerRef.current.getBoundingClientRect().left,
-              top: separatorTooltip.clientY - containerRef.current.getBoundingClientRect().top,
-              transform: 'translate(12px, 12px)',
-            }}
-          >
-            <div className="max-w-[240px] whitespace-pre-wrap rounded bg-black/85 px-2 py-1 text-xs text-white shadow-lg">
-              {separatorTooltip.text}
-            </div>
-          </div>
-        )}
+        <SeparatorTooltip tooltip={separatorTooltip} />
         {canPlaceSymbols && addElementDropPosition && (
           <AddElementPicker
             dropPosition={addElementDropPosition}

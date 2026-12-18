@@ -885,6 +885,11 @@ function checkEendraadOrphans(context: CheckContext, _params?: Record<string, un
           busSectionCount: opts.busSectionCount,
           defaultValue: `Panel "{{panelName}}" has {{busSectionCount}} bus sections but no connected backup supply. Merge it back onto one grid feed.`,
         }),
+      fedProtectionAnchorInvalid: (opts) =>
+        i18n.t('validation.orphanDetection.fedProtectionAnchorInvalid', {
+          label: opts.label,
+          defaultValue: `Protection "{{label}}" is fed from a domotica module output that no longer exists or is no longer drawn horizontal.`,
+        }),
       supplyAssemblyHandoffTargetMissing: (opts) =>
         i18n.t('validation.orphanDetection.supplyAssemblyHandoffTargetMissing', {
           missingCircuitId: opts.missingCircuitId,

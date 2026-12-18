@@ -32,6 +32,7 @@ import {
 import { deletePdfPages } from '@/lib/documents/pdfPageEditing'
 import { bytesToBase64 } from '@/lib/projectStorage/projectAssetBlobs'
 import { isProjectDocumentAsset } from '@/lib/projectV2/documentAssets'
+import { runProjectCommand } from '@/stores/liveProjectCommandSession'
 import { useProjectStore } from '@/stores/projectStore'
 
 export type { ProjectDocumentPatch } from '@/lib/documents/projectDocuments'
@@ -386,23 +387,10 @@ export function getFloorPlanDocumentFloors(
 
 /**
  * Removes an uploaded document, or a floor plan together with its place on the situation plan
- * (one undo step). Imported diagram sources stay.
+ * (one undo step). Imported diagram sources stay unless their file is gone.
  */
 export function removeProjectDocument(documentId: string): void {
-  const project = useProjectStore.getState()
-  const current = project.currentProject
-  if (!current) return
-  const asset = current.assets.find(({ id }) => id === documentId)
-  if (asset && isProjectDocumentAsset(asset)) {
-    project.removeProjectAssets([documentId])
-  } else {
-    const usage = getFloorPlanDocumentUsage(current.assets, current.building.floors, documentId)
-    if (!usage) return
-    project.removeFloorPlan({
-      planAssetId: usage.planAssetId,
-      floorIds: usage.floors.map((floor) => floor.id),
-    })
-  }
+  if (!runProjectCommand('document.remove', { documentId })) return
   const currentDocuments = useProjectDocumentsStore.getState()
   if (currentDocuments.openDocumentId === documentId) currentDocuments.openDocument(null)
 }

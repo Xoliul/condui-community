@@ -6,6 +6,7 @@ import {
   DOMOTICA_OUTPUT_PROTECTION_LOOSE_MESSAGE,
   isDomoticaOutputProtection,
 } from '@/lib/eendraad/domoticaOutputProtection'
+import { getFedProtections, validateFedAnchor } from '@/lib/eendraad/fedChildCircuit'
 import { CommandError } from './types'
 
 /** A fuse or breaker whose module is gone, or that never had one: it has no output to protect. */
@@ -31,5 +32,29 @@ export function assertNoNewLooseOutputProtections(base: ProjectV2, next: Project
     const before = new Set(previous ? getLooseOutputProtectionIds(previous) : [])
     if (getLooseOutputProtectionIds(circuit).some((id) => !before.has(id)))
       throw new CommandError('check_failed', DOMOTICA_OUTPUT_PROTECTION_LOOSE_MESSAGE, { reason: 'output_protection_only' })
+  }
+}
+
+export const FED_ANCHOR_DANGLING_MESSAGE =
+  'A circuit fed from a module output needs its horizontal module and an output of its own.'
+
+/**
+ * A protection with `feedFrom` hangs on a real output: the circuit and module exist, the module is drawn
+ * horizontal, the output is one of its outputs and no second head claims it. Refuses a change that leaves a new
+ * head without that; a saved project that already has one is left alone (same head, same problem).
+ */
+export function assertNoNewDanglingFedAnchors(base: ProjectV2, next: ProjectV2): void {
+  const heads = getFedProtections(next)
+  if (heads.length === 0) return
+  const before = new Map(
+    getFedProtections(base).flatMap(({ protection }) => {
+      const validation = validateFedAnchor(base, protection)
+      return validation.ok ? [] : [[protection.id, validation.problem] as const]
+    })
+  )
+  for (const { protection } of heads) {
+    const validation = validateFedAnchor(next, protection)
+    if (!validation.ok && before.get(protection.id) !== validation.problem)
+      throw new CommandError('check_failed', FED_ANCHOR_DANGLING_MESSAGE, { reason: `fed_anchor_${validation.problem}` })
   }
 }

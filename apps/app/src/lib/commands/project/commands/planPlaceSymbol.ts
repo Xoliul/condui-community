@@ -9,7 +9,10 @@ import {
 import { getEditableProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { getSymbolById } from '@/lib/symbols'
-import type { ProjectV2 } from '@/types/projectV2'
+import { addTelecomOutlet, telecomOutletElementId } from '@/lib/projectV2/telecomOutlets'
+import { TELECOM_OUTLET_MAX_COUNT, TELECOM_OUTLET_SYMBOL_IDS } from '@/lib/projectV2/telecomOutletConstants'
+import { PROJECT_V2_TELECOM_OUTLET_SCHEMA_VERSION, type ProjectV2 } from '@/types/projectV2'
+import { raiseSchemaVersion } from '@/lib/projectV2/projectSchemaVersion'
 import { getEndpointTypeFromSymbol } from '@/utils/symbolMapping'
 import { canSymbolBePlacedOnSituationPlanCircuit } from '@/lib/plan/situationPlanSymbolEligibility'
 import { moveProtectionOnBusInProject } from '@/lib/eendraad/busMoveMutations'
@@ -100,44 +103,70 @@ export const circuitCreateEmpty = defineProjectCommand({
   },
 })
 
+/** Panel, circuit symbol or plan-only data outlet. */
+const planPlaceSymbolInput = z.union([
+  z.strictObject({
+    symbolId: z.literal('panel_distribution'),
+    floorId: z.string().min(1),
+    floorLayer: z.string().min(1).default('electrical'),
+    pos: point,
+  }),
+  z.object({
+    symbolId: z
+      .string()
+      .min(1)
+      .refine((id) => id !== 'panel_distribution'),
+    searchPreset: z.string().min(1).optional(),
+    floorId: z.string().min(1),
+    floorLayer: z.string().min(1).default('electrical'),
+    pos: point,
+    panelId: z.string().min(1),
+    circuit: z.discriminatedUnion('mode', [
+      z.object({ mode: z.literal('existing'), circuitId: z.string().min(1) }),
+      z.object({
+        mode: z.literal('new'),
+        protectionLabel: z.string().optional(),
+        circuitNotes: z.string().optional(),
+      }),
+    ]),
+    /** Plan viewport centre on the active floor, for automatic placements of extra devices. */
+    viewportCenter: point.nullable().optional(),
+  }),
+  z.strictObject({
+    symbolId: z.enum(TELECOM_OUTLET_SYMBOL_IDS),
+    floorId: z.string().min(1),
+    pos: point,
+    rotationDeg: z.number().finite().optional(),
+    /** Connections in the box, 1 to 10 (TELECOM_OUTLET_MAX_COUNT). */
+    count: z.number().int().min(1).max(TELECOM_OUTLET_MAX_COUNT).optional(),
+  }),
+])
+
+type PlaceSymbolInput = z.output<typeof planPlaceSymbolInput>
+type TelecomPlaceInput = Extract<PlaceSymbolInput, { symbolId: (typeof TELECOM_OUTLET_SYMBOL_IDS)[number] }>
+
+/** A plan-only data outlet: no panel, no circuit. */
+function isTelecomPlacement(input: PlaceSymbolInput): input is TelecomPlaceInput {
+  return !('circuit' in input) && input.symbolId !== 'panel_distribution'
+}
+
 /**
  * Places a library symbol on the situation plan at a floor position, on an existing circuit or
  * on a new MCB + circuit, through the same drop rules as the one-wire canvas. Selects the new
  * placement. Device symbols (junction box, energy meter, converters) become circuit devices.
+ * A data outlet (`data_outlet_utp`, `data_outlet_coax`) is plan-only: it needs no panel or circuit,
+ * is not electrical, and is selected as a `telecomOutlet`.
  */
 export const planPlaceSymbol = defineProjectCommand({
   id: 'plan.placeSymbol',
   version: 1,
-  input: z.union([
-    z.strictObject({
-      symbolId: z.literal('panel_distribution'),
-      floorId: z.string().min(1),
-      floorLayer: z.string().min(1).default('electrical'),
-      pos: point,
-    }),
-    z.object({
-      symbolId: z
-        .string()
-        .min(1)
-        .refine((id) => id !== 'panel_distribution'),
-      searchPreset: z.string().min(1).optional(),
-      floorId: z.string().min(1),
-      floorLayer: z.string().min(1).default('electrical'),
-      pos: point,
-      panelId: z.string().min(1),
-      circuit: z.discriminatedUnion('mode', [
-        z.object({ mode: z.literal('existing'), circuitId: z.string().min(1) }),
-        z.object({
-          mode: z.literal('new'),
-          protectionLabel: z.string().optional(),
-          circuitNotes: z.string().optional(),
-        }),
-      ]),
-      /** Plan viewport centre on the active floor, for automatic placements of extra devices. */
-      viewportCenter: point.nullable().optional(),
-    }),
-  ]),
+  input: planPlaceSymbolInput,
   check(project, input) {
+    if (isTelecomPlacement(input)) {
+      return selectProjectBuildingFloors(project).some((floor) => floor.id === input.floorId)
+        ? { ok: true }
+        : { ok: false, code: 'floor_not_found', message: 'Floor not found' }
+    }
     if ('searchPreset' in input && input.searchPreset && !getSearchPreset(input.symbolId, input.searchPreset))
       return { ok: false, code: 'invalid_preset', message: 'Unknown preset for this symbol' }
     // Presets with their own library entry exist on the one-wire canvas only.
@@ -178,6 +207,19 @@ export const planPlaceSymbol = defineProjectCommand({
     return { ok: true }
   },
   apply(draft, input, env) {
+    if (isTelecomPlacement(input)) {
+      const id = addTelecomOutlet(draft as ProjectV2, {
+        id: telecomOutletElementId(env.newId()),
+        floorId: input.floorId,
+        pos: input.pos,
+        rotationDeg: input.rotationDeg,
+        symbolId: input.symbolId,
+        count: input.count,
+      })
+      raiseSchemaVersion(draft as ProjectV2, PROJECT_V2_TELECOM_OUTLET_SCHEMA_VERSION)
+      const ref: EntityRef = { kind: 'telecomOutlet', id }
+      return { created: [ref], changed: [], removed: [], select: [ref] }
+    }
     const before = collectTopologyRefs(draft as ProjectV2)
     if (!('circuit' in input)) {
       const outcome = placePanelOnPlanInProject(draft as ProjectV2, input, env.language)

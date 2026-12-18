@@ -114,10 +114,13 @@ export function ViewportPanel({
   compact = false,
   compactOrientation = 'portrait',
   onCompactAuxPanelVisibilityChange,
+  dormant = false,
 }: {
   panelIndex: number
   type: CanvasType
   capabilities?: EditorCapabilities
+  /** Hidden but kept mounted: not addressable as a visible panel. */
+  dormant?: boolean
   compact?: boolean
   compactOrientation?: 'portrait' | 'landscape'
   onCompactAuxPanelVisibilityChange?: (visible: boolean) => void
@@ -126,8 +129,8 @@ export function ViewportPanel({
   return (
     <div
       className="relative h-full w-full"
-      data-viewport-panel={panelIndex}
-      data-viewport-canvas={type}
+      data-viewport-panel={dormant ? undefined : panelIndex}
+      data-viewport-canvas={dormant ? undefined : type}
     >
       <div className="absolute left-3 top-3 z-[60] pointer-events-auto">
         <CanvasSwitcher
@@ -139,7 +142,7 @@ export function ViewportPanel({
       </div>
       <div
         className="relative h-full w-full"
-        data-canvas-surface={type}
+        data-canvas-surface={dormant ? undefined : type}
         onPointerDownCapture={() => setLastInteractedCanvas(type)}
         onFocusCapture={() => setLastInteractedCanvas(type)}
         onWheelCapture={() => setLastInteractedCanvas(type)}

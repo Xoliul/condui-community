@@ -1,4 +1,7 @@
+import { useContext } from 'react'
 import { Group, Rect, Text } from 'react-konva'
+import { NoteEditContext } from '../noteEditContext'
+import { SymbolNoteEditTarget } from './SymbolNoteEditTarget'
 import type { SymbolLabelDisplayConfig } from '@/types/schema'
 import { getSymbolLabelLayout, getSymbolLabelPosition } from '@/lib/symbolLabels'
 import {
@@ -16,6 +19,8 @@ export interface SymbolTextLabelItem {
   text: string
   /** Draw a thin inset stroked box around this label segment on the one-wire. */
   frame?: boolean
+  /** Symbol or device whose `notes` a `…Notes` item paints; makes that text editable in place. */
+  owner?: { id: string; notes?: string }
 }
 
 interface SymbolTextLabelsProps {
@@ -74,6 +79,7 @@ export function SymbolTextLabels({
   bottomMaximumRightX,
   onLabelClick,
 }: SymbolTextLabelsProps) {
+  const canEditNotes = useContext(NoteEditContext)
   if (items.length === 0 && (!lines || lines.length === 0)) return null
 
   const position = getSymbolLabelPosition(config)
@@ -136,6 +142,24 @@ export function SymbolTextLabels({
     ...centeredLineLeftXs.map((leftX, index) => leftX + (renderedLineWidths[index] ?? 0))
   )
   const labelHitPad = 4
+  const noteIndex = canEditNotes && !lines?.length ? items.findIndex((item) => isPaintedNote(item)) : -1
+  const noteItem = items[noteIndex]
+  const noteLine = layout === 'sequence' ? 0 : noteIndex
+  const noteTarget = (x: number, top: number) =>
+    noteItem?.owner && (
+      <SymbolNoteEditTarget
+        kind={noteItem.key === 'trunkDeviceNotes' ? 'trunkDevice' : 'endpoint'}
+        owner={noteItem.owner}
+        rect={{
+          x,
+          y: top + (verticalMetrics.lineOffsets[noteLine] ?? 0),
+          width: lineWidths[noteLine] ?? 0,
+          height: countSymbolLabelVisualLines(resolvedLines[noteLine] ?? '') * lineHeight - lineSpacing,
+        }}
+        fontSize={fontSize}
+        color={textColor}
+      />
+    )
 
   if (position === 'right' || position === 'left') {
     const x =
@@ -147,7 +171,7 @@ export function SymbolTextLabels({
       <Group
         x={x + (positionOffset?.x ?? 0)}
         y={positionOffset?.y ?? 0}
-        listening={!!onLabelClick}
+        listening={!!onLabelClick || !!noteItem}
         onClick={onLabelClick}
         onTap={onLabelClick}
       >
@@ -173,6 +197,7 @@ export function SymbolTextLabels({
             lineSpacing={lineSpacing}
           />
         ))}
+        {noteTarget(position === 'right' ? 0 : -(lineWidths[noteLine] ?? 0), blockTop)}
       </Group>
     )
   }
@@ -186,7 +211,7 @@ export function SymbolTextLabels({
     <Group
       x={positionOffset?.x ?? 0}
       y={y + (positionOffset?.y ?? 0)}
-      listening={!!onLabelClick}
+      listening={!!onLabelClick || !!noteItem}
       onClick={onLabelClick}
       onTap={onLabelClick}
     >
@@ -218,8 +243,15 @@ export function SymbolTextLabels({
           }
         />
       ))}
+      {noteTarget(centeredLineLeftXs[noteLine] ?? 0, lineBaseY)}
     </Group>
   )
+}
+
+/** A notes item whose painted text is the owner's own note (not a linked or multiplied text). */
+function isPaintedNote(item: SymbolTextLabelItem): boolean {
+  const flat = (text: string) => text.replace(/\s+/g, '')
+  return !!item.owner?.notes && item.key.endsWith('Notes') && flat(item.text) === flat(item.owner.notes)
 }
 
 /** Gap between label text and frame (horizontal vs vertical). */

@@ -19,8 +19,10 @@ import {
   getJunctionPanelTerminal,
   getJunctionPanelGridView,
 } from '@/lib/junctionPanel/grid'
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import { editWireRunAtAnchor, type WireRunChanges } from '@/lib/wires/editWireRun'
+import { CoreEditError } from '@/lib/wires/coreColourEdits'
+import { cloneValue } from '@/utils/cloneValue'
 import { findWireRunForAnchor, selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
 import { normalizePatch, patchChanges } from './propertyPatch'
 import type { CableSpec, Panel, PanelGridConfig } from '@/types/schema'
@@ -82,7 +84,7 @@ function resolve(
       ] ?? {}
     )
   }
-  const edge = buildElectricalStructureSnapshot(project).relationships.find(
+  const edge = readElectricalStructureSnapshot(project).relationships.find(
     (e) => e.properties?.wireAnchor === id
   )
   if (!edge) return undefined
@@ -107,7 +109,7 @@ export function checkExtraElectricalPropertyEdit(
         message: 'The electrical property target no longer exists',
       }
     if (edit.kind === 'canonicalWire' && edit.set.medium === 'busbar') {
-      const edge = buildElectricalStructureSnapshot(project).relationships.find(
+      const edge = readElectricalStructureSnapshot(project).relationships.find(
         (e) => e.properties?.wireAnchor === id
       )
       const medium = (edge?.properties?.wire as { medium?: string } | undefined)?.medium
@@ -119,6 +121,22 @@ export function checkExtraElectricalPropertyEdit(
       ...current,
       ...normalizePatch(current as Record<string, unknown>, edit.set as Record<string, unknown>),
     } as Record<string, unknown>
+    if (edit.kind === 'canonicalWire' && edit.set.cores) {
+      // Dry run on a copy: whether positions exist and colours are allowed depends on the cable after this edit.
+      try {
+        editWireRunAtAnchor(
+          cloneValue(project),
+          id,
+          (current as { cable: CableSpec }).cable,
+          normalizePatch(current as Record<string, unknown>, edit.set as Record<string, unknown>) as WireRunChanges,
+          undefined,
+          edit.sharedGeometryAnchors
+        )
+      } catch (error) {
+        if (error instanceof CoreEditError) return { ok: false, code: error.code, message: error.message }
+        throw error
+      }
+    }
     const cable =
       edit.kind === 'supplyConnection'
         ? (next.wireProperties as { cable?: CableSpec } | undefined)?.cable

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ProjectV2 } from '@/types/projectV2'
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import type { ElectricalStructureNode, StructureSourceReference } from '@/lib/electricalStructure/types'
 import { stableHash } from '@/utils/stableHash'
 import { CommandError, type EntityRef } from './types'
@@ -60,7 +60,7 @@ const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 /** A read-only allowlist over the shared electrical graph, never a replacement project. */
 export function inspectProjectGraph(project: ProjectV2, input: ProjectGraphQuery = {}) {
   const query = projectGraphQuerySchema.parse(input)
-  const snapshot = buildElectricalStructureSnapshot(project)
+  const snapshot = readElectricalStructureSnapshot(project)
   const allNodes = snapshot.nodes.filter((node) => query.includePlacements || node.kind !== 'occurrence')
     .map(compactNode).sort((a, b) => compare(a.key, b.key))
   const byKey = new Map(allNodes.map((node) => [node.key, node]))

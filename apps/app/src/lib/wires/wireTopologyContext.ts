@@ -1,5 +1,5 @@
 import type { ProjectV2 } from '@/types/projectV2'
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { walkPanels, collectCircuits } from '@/lib/panel/panelTree'
 
@@ -29,7 +29,7 @@ export function getWireTopologyContext(project: ProjectV2) {
       }
     }
   }
-  const snapshot = buildElectricalStructureSnapshot(project)
+  const snapshot = readElectricalStructureSnapshot(project)
   const nodes = new Map(snapshot.nodes.map((node) => [node.id, node]))
   const connections = new Map<string, CircuitWireConnection>()
   const byTarget = new Map<string, CircuitWireConnection>()

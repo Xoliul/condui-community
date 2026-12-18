@@ -36,6 +36,7 @@ const deletionRefSchema = z.union([
         'window',
         'stair',
         'graphicElement',
+        'telecomOutlet',
       ]),
       id,
     })

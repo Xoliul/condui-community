@@ -20,7 +20,7 @@ import {
   getReferenceLinkLayoutMm,
 } from './pdfPageLayout'
 import { EENDRAAD_MIN_SYMBOL_MM } from './slicing/eendraadSlicing'
-import { COMPACT_PAGE_MARGIN_MM, getPageDimensions, PAGE_MARGIN } from './pageSizes'
+import { COMPACT_PAGE_MARGIN_MM, getPageDimensions, PAGE_MARGIN, type ExportPaperSize } from './pageSizes'
 import { getPageScaleRulerBoxMm } from './sitplanScaleRuler'
 import type { PlanInkGrid, PlanRect } from './sitplanSheets/sheetTypes'
 import type { ExportPageChrome, SitplanPagePlacement } from './types'
@@ -149,6 +149,7 @@ export interface FitPlanInput {
   /** Page areas the drawing must keep `gapMm` away from (mm on the page). */
   obstacles: MmRect[]
   gapMm?: number
+  paperSize?: ExportPaperSize
   /** The scale the old full-width bands gave; the fit never goes below it. */
   legacy: { scale: number; x: number; y: number }
 }
@@ -168,7 +169,7 @@ export interface FittedPlan {
 export function fitPlanToPage(input: FitPlanInput): FittedPlan {
   const { bounds, grid, orientation, marginMm, legacy } = input
   const gap = input.gapMm ?? INFO_BLOCK_GAP_MM
-  const page = getPageDimensions(orientation)
+  const page = getPageDimensions(orientation, input.paperSize)
   const areaW = page.width - 2 * marginMm
   const areaH = page.height - 2 * marginMm
   const sMax = Math.min(areaW / bounds.width, areaH / bounds.height)
@@ -210,31 +211,33 @@ export function getSitplanPageObstaclesMm(
   marginMm: number,
   { title, chrome, infoBlockScale = 1, scaleRuler }: PlacementChromeInput
 ): MmRect[] {
-  const page = getPageDimensions(orientation)
+  const paperSize = chrome?.paperSize ?? 'A4'
+  const page = getPageDimensions(orientation, paperSize)
   const obstacles: MmRect[] = [
     getEendraadInfoBlockObstacleMm(
       orientation,
       chrome?.infoBlockNativeWidth ?? INFO_BLOCK_TOTAL_WIDTH,
-      'A4',
+      paperSize,
       chrome?.infoBlockNativeHeight ?? INFO_BLOCK_HEIGHT,
       infoBlockScale,
       marginMm
     ),
   ]
   if (title) {
-    const ink = getEendraadTitleInkBoxMm(title, 'A4', marginMm)
+    const ink = getEendraadTitleInkBoxMm(title, paperSize, marginMm)
     obstacles.push({ ...ink, width: Math.min(ink.width, page.width - 2 * marginMm) })
   }
   if (chrome?.hasReferenceLink) {
     // The composer draws the QR block from this same layout, so the obstacle is its real ink.
-    obstacles.push({ ...getReferenceLinkLayoutMm(page.width, marginMm).ink })
+    obstacles.push({ ...getReferenceLinkLayoutMm(page.width, marginMm, paperSize).ink })
   }
   if (scaleRuler) {
     obstacles.push(
       getPageScaleRulerBoxMm(
         orientation,
         marginMm,
-        { nativeWidth: chrome?.infoBlockNativeWidth ?? INFO_BLOCK_TOTAL_WIDTH, nativeHeight: chrome?.infoBlockNativeHeight ?? INFO_BLOCK_HEIGHT, scale: infoBlockScale }
+        { nativeWidth: chrome?.infoBlockNativeWidth ?? INFO_BLOCK_TOTAL_WIDTH, nativeHeight: chrome?.infoBlockNativeHeight ?? INFO_BLOCK_HEIGHT, scale: infoBlockScale },
+        paperSize
       )
     )
   }
@@ -248,7 +251,8 @@ function legacyPlacement(
   marginMm: number,
   { title, chrome, infoBlockScale }: PlacementChromeInput
 ): { scale: number; x: number; y: number } {
-  const page = getPageDimensions(orientation)
+  const paperSize = chrome?.paperSize ?? 'A4'
+  const page = getPageDimensions(orientation, paperSize)
   const contentW = page.width - 2 * marginMm
   const contentH = getPdfContentHeightMm(orientation, {
     hasInfoBlock: true,
@@ -257,9 +261,10 @@ function legacyPlacement(
     infoBlockNativeHeight: chrome?.infoBlockNativeHeight,
     marginMm,
     infoBlockScale,
+    paperSize,
   })
   const scale = Math.min(contentW / bounds.width, contentH / bounds.height)
-  const titleBand = title ? getPanelTitleHeightMm() : 0
+  const titleBand = title ? getPanelTitleHeightMm(paperSize) : 0
   return {
     scale,
     x: marginMm + (contentW - bounds.width * scale) / 2,
@@ -291,6 +296,7 @@ function bestOrientation(input: ChoosePlacementInput, marginMm: number, infoBloc
       grid,
       orientation,
       marginMm,
+      paperSize: input.chrome?.paperSize,
       obstacles: getSitplanPageObstaclesMm(orientation, marginMm, chromeInput),
       legacy: { scale: old.scale, x: old.x + (drawn.x - bounds.x) * old.scale, y: old.y + (drawn.y - bounds.y) * old.scale },
     })

@@ -310,6 +310,7 @@ const initialState = {
     energyConversionVisible: true,
     earthingVisible: true,
     otherVisible: true,
+    telecomVisible: true,
   },
   eendraadDateMarkingVisibility: {
     installDatesVisible: true,
@@ -362,6 +363,7 @@ function pickPersistedPlanVisibility(pv: PlanVisibilityState): PlanVisibilitySta
     energyConversionVisible: pv.energyConversionVisible ?? true,
     earthingVisible: pv.earthingVisible ?? true,
     otherVisible: pv.otherVisible ?? true,
+    telecomVisible: pv.telecomVisible ?? true,
   }
 }
 

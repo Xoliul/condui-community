@@ -1,12 +1,12 @@
 import type { ProjectV2 } from '@/types/projectV2'
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import { selectProjectWireRuns } from '@/lib/projectV2/wireRuns'
 
 /** Carry authored values from former node-pair keys to their canonical feed edges. */
 export function migrateLegacyWireRunEdgeAnchors(project: ProjectV2): boolean {
   const runs = selectProjectWireRuns(project)
   if (!runs.some((run) => run.members.some((anchor) => anchor.startsWith('wire:')))) return false
-  const snapshot = buildElectricalStructureSnapshot(project)
+  const snapshot = readElectricalStructureSnapshot(project)
   const replacements = new Map<string, string>()
   for (const relationship of snapshot.relationships) {
     const canonical = relationship.properties?.wireAnchor

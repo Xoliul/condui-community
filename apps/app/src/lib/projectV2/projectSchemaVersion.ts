@@ -1,16 +1,19 @@
 import type { Circuit, Panel } from '@/types/schema'
 import {
   PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION,
+  PROJECT_V2_FED_PROTECTION_SCHEMA_VERSION,
   PROJECT_V2_FORK_SCHEMA_VERSION,
   PROJECT_V2_PARALLEL_SCHEMA_VERSION,
   PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION,
   PROJECT_V2_RISER_SCHEMA_VERSION,
   PROJECT_V2_SCHEMA_VERSION,
+  PROJECT_V2_TELECOM_OUTLET_SCHEMA_VERSION,
   type ProjectV2,
   type ProjectV2SchemaVersion,
 } from '@/types/projectV2'
 import { isSupplyTapsPanel } from '@/lib/supplyTaps/virtualPanel'
 import { hasRiserCircuitMidTrunkDevice } from '@/lib/eendraad/trunkDeviceStems'
+import { TELECOM_OUTLET_ELEMENT_KIND } from '@/lib/projectV2/telecomOutletConstants'
 import { isDrawnHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 
 /**
@@ -24,6 +27,8 @@ export const CURRENT_PROJECT_V2_SCHEMA_VERSIONS: readonly ProjectV2SchemaVersion
   PROJECT_V2_RISER_DEVICE_SCHEMA_VERSION,
   PROJECT_V2_BACKUP_TAP_SCHEMA_VERSION,
   PROJECT_V2_PARALLEL_SCHEMA_VERSION,
+  PROJECT_V2_FED_PROTECTION_SCHEMA_VERSION,
+  PROJECT_V2_TELECOM_OUTLET_SCHEMA_VERSION,
 ]
 
 export function isCurrentProjectV2SchemaVersion(value: unknown): value is ProjectV2SchemaVersion {
@@ -45,8 +50,12 @@ const RISER_RANK = 2
 const RISER_DEVICE_RANK = 3
 const BACKUP_TAP_RANK = 4
 const PARALLEL_RANK = 5
+const FED_PROTECTION_RANK = 6
+const TELECOM_OUTLET_RANK = 7
 
 function circuitRequiredRank(circuit: Circuit): number {
+  // The address of a module output that has (or had) a circuit of its own: a 2.8.0 reader would drop it.
+  if (circuit.endpoints.some((endpoint) => endpoint.domoticaProps?.endpointOutputWires?.some((wire) => wire?.channel != null || wire?.groups?.length))) return FED_PROTECTION_RANK
   // Contacts in parallel: a 2.7.0 reader would draw the leg as a stray root row.
   if (circuit.branches?.some((branch) => branch.parallelTo)) return PARALLEL_RANK
   // A fuse or breaker on a domotica output (an endpoint with `protectionProps`): an older reader would draw it as a load.
@@ -69,6 +78,8 @@ function circuitRequiredRank(circuit: Circuit): number {
 /** The lowest current schema version whose readers understand everything in `project`. */
 export function getRequiredSchemaVersion(project: ProjectV2): ProjectV2SchemaVersion {
   let required = 0
+  // Plan-only data outlets live in `project.elements`; a 2.9.0 reader would drop them.
+  if (project.elements?.some((element) => element.kind === TELECOM_OUTLET_ELEMENT_KIND)) required = TELECOM_OUTLET_RANK
   const pending: Panel[] = [...(project.disciplines.electrical?.panels ?? [])]
   for (let index = 0; index < pending.length; index++) {
     const panel = pending[index]!
@@ -79,6 +90,8 @@ export function getRequiredSchemaVersion(project: ProjectV2): ProjectV2SchemaVer
     }
     for (const circuit of panel.circuits) required = Math.max(required, circuitRequiredRank(circuit))
     for (const protection of panel.protections) {
+      // A protection fed from a module output: a 2.8.0 reader would draw it on the main bus.
+      if (protection.feedFrom) required = Math.max(required, FED_PROTECTION_RANK)
       for (const circuit of protection.circuits ?? []) required = Math.max(required, circuitRequiredRank(circuit))
     }
     if (required === HIGHEST_RANK) break

@@ -4,6 +4,7 @@ import type { ClampTarget, EnergyMeterDeviceProps } from '@/types/energyMeter'
 import type { ProjectV2 } from '@/types/projectV2'
 import { getEditableProjectElectricalPanels, getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { collectCircuits, walkPanels } from '@/lib/panel/panelTree'
+import { getSupplyTapsPanel } from '@/lib/supplyTaps/virtualPanel'
 import { isClampMeter } from './clampMeter'
 
 interface MeterEntry {
@@ -14,14 +15,29 @@ interface MeterEntry {
   circuitCode?: string
 }
 
+/**
+ * The board a panel's drawings belong to: a supply-taps board is only a container, its taps are
+ * drawn in the frame of the main panel that owns it.
+ */
+function drawingBoards(panels: Panel[]): Map<string, string> {
+  const owners = new Map<string, string>()
+  for (const panel of walkPanels(panels)) {
+    const taps = getSupplyTapsPanel(panel)
+    if (taps) owners.set(taps.id, panel.id)
+  }
+  return owners
+}
+
 function collectMeters(panels: Panel[], include: (meter: Endpoint | TrunkDevice) => boolean): MeterEntry[] {
   const found: MeterEntry[] = []
+  const owners = drawingBoards(panels)
   for (const panel of walkPanels(panels)) {
+    const boardId = owners.get(panel.id) ?? panel.id
     for (const circuit of collectCircuits(panel)) {
       for (const meter of circuit.trunkDevices ?? [])
-        if (include(meter)) found.push({ meter, kind: 'trunkDevice', panelId: panel.id, circuitCode: circuit.code })
+        if (include(meter)) found.push({ meter, kind: 'trunkDevice', panelId: boardId, circuitCode: circuit.code })
       for (const meter of circuit.endpoints)
-        if (include(meter)) found.push({ meter, kind: 'endpoint', panelId: panel.id, circuitCode: circuit.code })
+        if (include(meter)) found.push({ meter, kind: 'endpoint', panelId: boardId, circuitCode: circuit.code })
     }
   }
   return found
@@ -68,8 +84,9 @@ export function findClampMeterOwner(panels: Panel[], meterId: string) {
   const entry = collectClampMeters(panels).find((candidate) => candidate.meter.id === meterId)
   if (!entry) return null
   const all = [...walkPanels(panels)]
+  const owners = drawingBoards(panels)
   const circuitPanels = new Map(
-    all.flatMap((panel) => collectCircuits(panel).map((circuit) => [circuit.id, panel.id] as const))
+    all.flatMap((panel) => collectCircuits(panel).map((circuit) => [circuit.id, owners.get(panel.id) ?? panel.id] as const))
   )
   const reaches = (anchors: string[]) =>
     anchors.every((anchor) => {

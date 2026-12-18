@@ -24,6 +24,9 @@ import {
   isDropTargetIntoSupplyAssembly,
 } from '@/lib/eendraad/horizontalDomoticaTerminal'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
+import { applyFedCircuitNamingToPanel } from '@/lib/eendraad/fedCircuitNaming'
+import { panelHasFedProtections } from '@/lib/eendraad/fedChildCircuit'
+import { checkFedProtectionPlacement, placeFedProtectionInProject, resolveFedDropOutput } from '@/lib/eendraad/fedChildCircuitPlacement'
 import {
   DOMOTICA_OUTPUT_PROTECTION_ONLY_MESSAGE,
   isDomoticaOutputDropTarget,
@@ -159,6 +162,14 @@ export const electricalPlaceSymbol = defineProjectCommand({
     const target = resolved.target
     const targetCheck = checkElectricalDropTarget(project, target, input.planPlacement?.floorId ?? input.sitplan?.activeFloorId)
     if (!targetCheck.ok) return targetCheck
+    // A protection on an output of a horizontal module heads a circuit of its own (the loads of the output move into it).
+    if ((PROTECTION_SYMBOL_IDS as readonly string[]).includes(input.symbolId)) {
+      const fedOutput = resolveFedDropOutput(project, normalizeElectricalDropTarget(input.symbolId, target, project))
+      if (fedOutput) {
+        const fed = checkFedProtectionPlacement(project, fedOutput, input.symbolId)
+        return fed.ok ? { ok: true } : fed
+      }
+    }
     if (target.domoticaLegAfter && input.symbolId === 'domotica')
       return { ok: false, code: 'unsupported_fork', message: 'A domotica module cannot start a leg on an output; place it on an output or after a symbol' }
     if (isHorizontalDomoticaPreset(input.symbolId, input.searchPreset)) {
@@ -282,6 +293,27 @@ export const electricalPlaceSymbol = defineProjectCommand({
     if (!resolved.ok)
       throw new CommandError('check_failed', resolved.message, { reason: resolved.code })
     let target = resolved.target
+    const fedOutput = (PROTECTION_SYMBOL_IDS as readonly string[]).includes(input.symbolId)
+      ? resolveFedDropOutput(project, normalizeElectricalDropTarget(input.symbolId, target, project))
+      : null
+    if (fedOutput) {
+      const placed = placeFedProtectionInProject(project, fedOutput, input.symbolId, env.newId)
+      if (!placed) {
+        const refusal = checkFedProtectionPlacement(project, fedOutput, input.symbolId)
+        throw new CommandError('check_failed', refusal.ok ? 'This symbol cannot be placed here' : refusal.message, {
+          reason: refusal.ok ? 'drop_rejected' : refusal.code,
+        })
+      }
+      persistAutomaticPanelSlotsInProject(project, placed.panelId)
+      const diff = diffTopologyRefs(before, collectTopologyRefs(project))
+      return {
+        created: [{ kind: 'protection' as const, id: placed.protectionId }, { kind: 'circuit' as const, id: placed.circuitId }],
+        changed: [...new Map(diff.changed.map((ref) => [`${ref.kind}:${ref.id}`, ref])).values()],
+        removed: diff.removed,
+        related: [{ kind: 'circuit' as const, id: placed.circuitId }, { kind: 'circuit' as const, id: fedOutput.circuitId }],
+        select: [{ kind: 'protection' as const, id: placed.protectionId }],
+      }
+    }
     const additionalCreated: EntityRef[] = []
     if (input.panelGrid?.ensureCircuitForProtectionId) {
       const panel = findPanelById(
@@ -342,6 +374,9 @@ export const electricalPlaceSymbol = defineProjectCommand({
     if (!outcome.mutated) {
       throw new CommandError('check_failed', 'Nothing was placed', { reason: 'nothing_placed' })
     }
+    // A circuit dropped behind a fed RCD is named after its output, which the drop engine cannot know.
+    const droppedOn = target.panelId ? findPanelById(getEditableProjectElectricalPanels(project), target.panelId) : undefined
+    if (droppedOn && panelHasFedProtections(droppedOn)) applyFedCircuitNamingToPanel(droppedOn)
     if (Object.keys(getRiserTargetFields(target)).length) raiseSchemaVersion(project, PROJECT_V2_RISER_SCHEMA_VERSION)
     else if (target.forkAfterEndpointId || target.forkBranchId) raiseSchemaVersion(project, PROJECT_V2_FORK_SCHEMA_VERSION)
     const created: EntityRef[] = [

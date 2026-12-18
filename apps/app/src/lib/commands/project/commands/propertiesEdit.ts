@@ -58,6 +58,7 @@ import {
   isEndpointInSupplyAssembly,
 } from '@/lib/eendraad/horizontalDomoticaTerminal'
 import { isDomoticaOutputProtectionSymbolId } from '@/lib/eendraad/domoticaOutputProtection'
+import { FED_MODULE_OUTPUTS_MESSAGE, FED_MODULE_VERTICAL_MESSAGE, highestFedOutputIndex, modulesFeedFedCircuits } from '@/lib/eendraad/fedChildCircuitLifecycle'
 import { checkDomoticaChildEdits } from '@/lib/eendraad/domoticaChildEditRules'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
 import { getPanelSupplyTrunkDevices, queryAllSupplyTrunkDevices } from '@/lib/feedTopology'
@@ -303,6 +304,9 @@ function preservesPanelSlots(input: z.output<typeof propertiesEditInputSchema>):
       ) || (
         ['protection', 'circuit', 'endpoint', 'trunkDevice'].includes(edit.kind) &&
         propertyPatchPreservesPanelSlots(edit.set)
+      ) || (
+        // Labels and core colours of a cable; another cable or medium may change what sits on a rail.
+        edit.kind === 'canonicalWire' && Object.keys(edit.set).every((key) => key === 'labels' || key === 'cores')
       )
     )
 }
@@ -380,14 +384,20 @@ function horizontalSwitchRefusal(
   if (edit.kind !== 'endpoint') return null
   const layout = (edit.set as { domoticaProps?: { oneWireLayout?: string | null } | null }).domoticaProps
     ?.oneWireLayout
-  if (layout === undefined) return null
+  const requestedCount = (edit.set as { domoticaProps?: { endpointCount?: number | null } | null }).domoticaProps?.endpointCount
+  if (layout === undefined && typeof requestedCount !== 'number') return null
   for (const id of edit.ids) {
+    if (typeof requestedCount === 'number' && requestedCount <= highestFedOutputIndex(project, id))
+      return { ok: false, code: 'fed_module_outputs', message: FED_MODULE_OUTPUTS_MESSAGE }
+    if (layout === undefined) continue
     const found = findEndpoint(project, id)
     if (!found) continue
     // Several modules on a circuit keep the layout of the first, in both directions.
     if (found.endpoint.symbol === 'domotica' && !found.endpoint.domoticaChildProps &&
       (layout === 'horizontal') !== isHorizontalDomotica(found.endpoint) && isDomoticaLayoutLocked(found.circuit, id))
       return { ok: false, code: 'domotica_layout_locked', message: DOMOTICA_LAYOUT_LOCKED_MESSAGE }
+    if (layout !== 'horizontal' && isHorizontalDomotica(found.endpoint) && modulesFeedFedCircuits(project, [id]))
+      return { ok: false, code: 'fed_module_vertical', message: FED_MODULE_VERTICAL_MESSAGE }
     if (layout !== 'horizontal' || isHorizontalDomotica(found.endpoint)) continue
     const block = getHorizontalDomoticaSwitchBlock(
       found.circuit,

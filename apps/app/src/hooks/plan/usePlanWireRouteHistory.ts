@@ -4,7 +4,7 @@ import type { Placement, PlanWireKind, PlanWireRoute } from '@/types/schema'
 import type { Selection } from '@/types/ui'
 import { isCableRoutesEnabled } from '@/lib/cableRouting/availability'
 import { cableCategoryByCircuit, cableTraceInfoByAnchor, hasOwnCableToggle,
-  isCableTraceShown, planWireRouteMatchesSelection } from '@/lib/cableRouting/cableRoutePlanWires'
+  isCableTraceShown, planWireRouteIdsForSelection } from '@/lib/cableRouting/cableRoutePlanWires'
 import { isWireToolTraceVisible } from '@/lib/cableRouting/planWireCategoryVisibility'
 import { deriveAutoPlanWireRoutes, filterPlanWireRoutesForPanel,
   filterPlanWireRoutesForSymbolVisibility, mergePlanWireRoutes, planWireKindsForVisibility,
@@ -77,10 +77,12 @@ export function usePlanWireRouteHistory(source: Source) {
       routes = routes.filter((route) => isCableTraceShown(route, info, planWiringVisibility))
     }
     const shown = new Set(routes.map((route) => route.id))
-    const selected = mergedRoutesFor(['lighting-control', 'sockets', 'other']).filter(
+    const candidates = mergedRoutesFor(['lighting-control', 'sockets', 'other'])
+    const selectedIds = planWireRouteIdsForSelection(candidates, selection)
+    const selected = candidates.filter(
       (route) =>
         !shown.has(route.id) &&
-        (planWireRouteMatchesSelection(route, selection) ||
+        (selectedIds.has(route.id) ||
           (route.wireAnchor != null && hoveredCableAnchors.has(route.wireAnchor)))
     )
     if (selected.length > 0) routes = [...routes, ...selected]

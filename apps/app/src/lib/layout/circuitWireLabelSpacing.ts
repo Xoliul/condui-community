@@ -1,11 +1,11 @@
 import { isSharedTrunkDevice } from '@/lib/eendraad/trunkDeviceStems'
 import type { Circuit } from '@/types/schema'
 import type { WireRun } from '@/types/projectV2'
-import { deriveWireAnchorKey } from '@/lib/projectV2/wireRuns'
 import { formatWireLabel, measureTextWidth, WIRE_LABEL_FONT_SIZE } from '@/lib/wireTextLabel'
 import { formatWireLengthMeters } from '@/lib/wires/wireFingerprint'
 import { CONDUCTOR_MARK_END_MARGIN, conductorMarkWireLength } from '@/lib/wires/conductorMarks'
-import { getCircuitBranches } from './endpointChains'
+import { getCircuitStemAnchors } from './circuitStemAnchors'
+import { getScopedConductorColourRise } from './conductorColourSpacing'
 import { CIRCUIT_WIRE_LABEL_BASE_SPAN } from './trunkDeviceSpacing'
 
 export const CIRCUIT_WIRE_LABEL_BRANCH_CLEARANCE = 20
@@ -18,18 +18,7 @@ export function getCircuitWireLabelSpan(
   // An inline device owns the first section's spacing instead of the branch row.
   if (circuit.trunkDevices?.some((device) => isSharedTrunkDevice(device))) return undefined
   const domain = circuit.dcBusSource ? 'DC' : 'AC'
-  const anchors = getCircuitBranches(circuit).flatMap((branch, index) => {
-    const device = circuit.branches?.[index]?.branchDevices?.[0]
-    const endpoint = branch.find((entry) => !entry.domoticaChildProps)
-    const nodeRef = device
-      ? `trunk-device:${device.id}`
-      : endpoint
-        ? `endpoint:${endpoint.id}`
-        : undefined
-    return nodeRef
-      ? [deriveWireAnchorKey({ kind: 'circuit-section', circuitId: circuit.id, nodeRef, domain })]
-      : []
-  })
+  const anchors = getCircuitStemAnchors(circuit)
   let width = 0
   // A stem showing conductor marks needs room for them beside its caption.
   const stemMarks = anchors.length > 0 && anchors.every((anchor) => {
@@ -65,6 +54,10 @@ export function getCircuitWireLabelSpan(
     for (const text of lines)
       width = Math.max(width, measureTextWidth(text, 'Figtree', WIRE_LABEL_FONT_SIZE))
   }
-  const span = Math.ceil(width + marksLength + CIRCUIT_WIRE_LABEL_BRANCH_CLEARANCE * 2)
+  // The core-colour row stands beside the stem, so it only needs the stem to be tall enough.
+  const span = Math.max(
+    Math.ceil(width + marksLength + CIRCUIT_WIRE_LABEL_BRANCH_CLEARANCE * 2),
+    getScopedConductorColourRise(circuit.id)
+  )
   return span > CIRCUIT_WIRE_LABEL_BASE_SPAN ? span : undefined
 }

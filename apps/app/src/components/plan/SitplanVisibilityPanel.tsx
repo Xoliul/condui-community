@@ -64,6 +64,8 @@ function EyeIcon({
   )
 }
 
+const TELECOM_TILE_ICON = '/symbols/telecom/data_outlet_utp_icon.svg'
+
 const defaultVisibility: PlanVisibilityState = {
   allVisible: true,
   groundPlansVisible: true,
@@ -80,6 +82,7 @@ const defaultVisibility: PlanVisibilityState = {
   energyConversionVisible: true,
   earthingVisible: true,
   otherVisible: true,
+  telecomVisible: true,
 }
 
 export default function SitplanVisibilityPanel({
@@ -212,6 +215,7 @@ export default function SitplanVisibilityPanel({
         energyConversionVisible: on,
         earthingVisible: on,
         otherVisible: on,
+        telecomVisible: on,
       })
       setPlanWiringVisibility(
         useWireToolVisibility
@@ -325,9 +329,11 @@ export default function SitplanVisibilityPanel({
 
   const anythingHidden =
     !planVisibility.groundPlansVisible ||
+    !planVisibility.labelsVisible ||
     !planVisibility.symbolsVisible ||
     !wiresVisible ||
     subSymbolKeys.some(({ key }) => planVisibility[SITPLAN_CATEGORY_VISIBILITY_KEYS[key]] === false) ||
+    planVisibility.telecomVisible === false ||
     wireItems.some((item) => !item.checked)
 
   const bg = isDark ? 'bg-gray-800 border-gray-600' : 'bg-white border-gray-200'
@@ -446,7 +452,7 @@ export default function SitplanVisibilityPanel({
           />
         </div>
 
-        {/* Symbols (their labels follow them) */}
+        {/* Symbols and labels */}
         <div className={`pt-3 ${divider} ${text}`}>
           <div className="flex items-center gap-2">
             <span className="w-[84px] shrink-0 text-sm font-medium">
@@ -482,9 +488,15 @@ export default function SitplanVisibilityPanel({
             <VisibilityEyeButton
               label={t('sitplanVisibility.symbols')}
               checked={planVisibility.symbolsVisible}
-              onChange={(checked) =>
-                setPlanVisibility({ symbolsVisible: checked, labelsVisible: checked })
-              }
+              onChange={(checked) => setPlanVisibility({ symbolsVisible: checked })}
+            />
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <span className="flex-1 text-sm font-medium">{t('sitplanVisibility.labels')}</span>
+            <VisibilityEyeButton
+              label={t('sitplanVisibility.labels')}
+              checked={planVisibility.labelsVisible}
+              onChange={(checked) => setPlanVisibility({ labelsVisible: checked })}
             />
           </div>
           <div
@@ -523,6 +535,14 @@ export default function SitplanVisibilityPanel({
                 />
               )
             })}
+            <VisibilityTile
+              label={t('sitplanVisibility.telecom')}
+              icon={TELECOM_TILE_ICON}
+              checked={planVisibility.telecomVisible !== false}
+              disabled={symbolsDisabled}
+              color={colorCoded ? planCategoryColor('other', planWiringVisibility.symbolColors) : undefined}
+              onChange={(checked) => setPlanVisibility({ telecomVisible: checked })}
+            />
           </div>
         </div>
 

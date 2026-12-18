@@ -60,7 +60,7 @@ export const importEndpointSchema = z
       ])
       .nullable()
       .optional(),
-    socketCount: z.number().int().min(1).max(4).nullable().optional(),
+    socketCount: z.number().int().min(1).max(10).nullable().optional(),
     quantity: z.number().int().min(2).max(250).nullable().optional(),
     waterproof: z.boolean().nullable().optional(),
     controls: z.array(z.string().trim().min(1)).optional(),

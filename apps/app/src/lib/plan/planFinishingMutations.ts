@@ -23,6 +23,7 @@ export type PlanWireFinishingEdit =
   | { operation: 'insertWaypoint'; floorId: string; routeId: string; index: number; point: Point2 }
   | { operation: 'moveWaypoint'; floorId: string; routeId: string; index: number; point: Point2 }
   | { operation: 'removeWaypoint'; floorId: string; routeId: string; index: number }
+  | { operation: 'removeRoute'; floorId: string; routeId: string }
   | { operation: 'hideSocketRoutes'; floorId: string; sourcePlacementId: string }
   | { operation: 'moveRiser'; floorId: string; routeId: string; point: Point2 }
   | { operation: 'moveRisers'; floorId: string; moves: Array<{ routeId: string; point: Point2 }> }
@@ -77,6 +78,15 @@ export function editPlanWireRouteInProject(
         waypoints: undefined,
       })),
     ])
+    return true
+  }
+  if (edit.operation === 'removeRoute') {
+    // Only a drawn wire can be deleted; automatic wires follow the cables.
+    const drawn = storedRoutes.find(
+      (route) => route.id === edit.routeId && route.floorId === edit.floorId && route.source === 'manual'
+    )
+    if (!drawn) return false
+    replacePlanWireRoutesForProject(project, storedRoutes.filter((route) => route.id !== drawn.id))
     return true
   }
   const route =

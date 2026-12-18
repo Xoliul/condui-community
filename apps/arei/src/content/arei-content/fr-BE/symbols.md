@@ -1,7 +1,7 @@
 ---
 title: Symboles pour schéma unifilaire et plan de situation
 description: Symboles électriques pour votre schéma unifilaire et plan de situation avec une courte explication par symbole, de la prise et l'interrupteur va-et-vient au différentiel et à la barrette de coupure.
-updated: 2026-12-08
+updated: 2026-12-16
 ---
 
 Voici les symboles électriques que vous rencontrez sur un schéma unifilaire et un plan de situation, avec une courte explication par symbole. La plupart correspondent au tableau 2.23 du RGIE Livre 1 (chapitre 2.13), une liste non limitative. Pour les éléments qui n'y figurent pas, comme une batterie domestique ou un parafoudre, {{brand}} utilise son propre symbole.
@@ -260,3 +260,15 @@ Une batterie domestique ou un autre stockage d'énergie.
 
 ### [dc_bus]
 Un rail DC : une liaison commune en courant continu pour panneaux, batterie et onduleur.
+
+## [telecom] Données et télécom
+Points de raccordement pour le réseau, la télévision et d'autres communications. Ils figurent uniquement sur le plan de situation, pas sur le schéma unifilaire.
+
+### [data_outlet_utp]
+Une prise de données avec câble UTP et connecteur RJ45, pour le réseau et internet. Sur le plan, le code RJ45 figure dans le symbole.
+
+### [data_outlet_coax]
+Une prise coaxiale pour la télévision, l'antenne ou la télédistribution. Sur le plan, le code TV figure dans le symbole.
+
+### [data_outlet_generic]
+Une prise de données et de télécommunication vide. Saisissez votre propre code dans le symbole, par exemple pour le téléphone ou l'interphone.

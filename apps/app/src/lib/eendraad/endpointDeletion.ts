@@ -14,6 +14,7 @@ import {
   pruneStaleElectricalEndpointRecords,
   removeEndpointIdsFromCircuit,
 } from '@/lib/eendraad/projectElectricalDomain'
+import { pruneOrphanFedSubtrees } from '@/lib/eendraad/fedChildCircuitLifecycle'
 import { logger } from '@/lib/logger'
 import { reconnectDeletedBranchInputs } from '@/lib/wires/reconnectDeletedBranchInputs'
 import {
@@ -114,6 +115,8 @@ export function deleteEndpointsFromProject(project: ProjectV2, ids: readonly str
       maybeApplyAutomaticEendraadNamingForPanel(project, panelId)
     }
   }
+  // A module that goes takes the subtrees fed from its outputs along.
+  pruneOrphanFedSubtrees(project)
   pruneEendraadFrames(project, { removedMemberIds: prunedMemberIds })
   healPlanWiring(project)
   pruneStaleElectricalEndpointRecords(project)

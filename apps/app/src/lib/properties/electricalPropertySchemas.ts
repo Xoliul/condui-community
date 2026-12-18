@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CONTROL_SYSTEMS } from '@/types/schema'
 import { ONE_WIRE_CAPTION_KINDS } from '@/lib/eendraad/oneWireCaptionMask'
 import { ONE_WIRE_LABEL_KINDS } from '@/lib/eendraad/oneWireLabelVisibility'
 import { SUPPLY_VOLTAGE_SYSTEMS } from '@/constants/nominalVoltage'
@@ -17,6 +18,15 @@ import {
   circuitWirePatchSchema,
 } from './propertySchemas'
 const bool = z.boolean().nullable()
+/** One core of a wire, by position in its conductor list; `null` clears a colour or label. */
+const coreEditSchema = z
+  .object({
+    position: z.number().int().nonnegative(),
+    colourCode: z.string().min(1).max(8).nullable().optional(),
+    marking: z.string().max(32).nullable().optional(),
+    exact: z.boolean().optional(),
+  })
+  .strict()
 const str = z.string().nullable()
 const num = z.number().finite().nonnegative().nullable()
 export const panelGridPropertiesSchema = patchObject({
@@ -160,7 +170,9 @@ export const extraElectricalPropertyEditSchema = z.discriminatedUnion('kind', [
           showWireLengthLabel: bool,
           showConductorMarks: bool,
           showBranchConductorMarks: bool,
+          showConductorColours: bool,
         }),
+        cores: z.array(coreEditSchema).min(1).max(64),
         lengthM: num,
         followsDefaultCable: bool,
         fireClassNone: bool,
@@ -324,6 +336,22 @@ export const extraElectricalActionSchema = z.discriminatedUnion('kind', [
     .strict(),
   z
     .object({
+      kind: z.literal('controlGroupName'),
+      system: z.enum(CONTROL_SYSTEMS),
+      address: z.string().trim().min(1).max(40).describe('A group address or prefix (1, 1/1 or 1/1/3 for KNX), or a function name as stored on a connection.'),
+      name: z.string().max(200).nullable().describe('Empty keeps the group listed without a name, also when no connection uses it; null removes it.'),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('controlGroupRenumber'),
+      system: z.enum(CONTROL_SYSTEMS),
+      from: z.string().trim().min(1).max(40).describe('Group address or KNX prefix to change (1, 1/1 or 1/1/3), or a function name.'),
+      to: z.string().trim().min(1).max(40).describe('Its new address at the same level.'),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal('resizeConverter'),
       deviceId: z.string().min(1),
       count: z.number().int().min(1).max(4),
@@ -350,5 +378,7 @@ export function isExtraElectricalAction(action: { kind: string }): action is Ext
     'resizeConverter',
     'oneWireLabelVisibility',
     'oneWireCaptionDisplay',
+    'controlGroupName',
+    'controlGroupRenumber',
   ].includes(action.kind)
 }

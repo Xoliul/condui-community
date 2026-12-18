@@ -63,7 +63,9 @@ import {
 } from '@/lib/panel/panelEarthingSync'
 import { syncPanelBackupBusPhaseOrderInProject } from '@/lib/panel/panelFeedOrganization'
 import { getModuleWidthInCols } from '@/lib/panel/panelGridLayout'
-import { findPanelById } from '@/lib/panel/panelTree'
+import { findPanelById, walkPanels } from '@/lib/panel/panelTree'
+import { isFedProtection } from '@/lib/eendraad/fedChildCircuit'
+import { pruneOrphanFedSubtrees, removeFedSubtreeBehind } from '@/lib/eendraad/fedChildCircuitLifecycle'
 import { setSupplyDevicePanelVisibility } from '@/lib/panel/supplyPanelVisibility'
 import { ensureElectricalLayerOnFloor } from '@/lib/plan/floorLayers'
 import {
@@ -533,6 +535,7 @@ export function deleteEndpointInProject(project: ProjectV2, id: string): Project
         }
 
         removeEndpointIdsFromCircuit(result.circuit, idsToDelete)
+        pruneOrphanFedSubtrees(project)
         normalizeDomoticaCircuit(result.circuit)
         syncDerivedEndpointFlags(result.circuit)
         syncSequentialEndpointBranchLabelsToCircuit(result.circuit)
@@ -889,6 +892,13 @@ export function deleteProtectionInProject(
       ...(protectionToDelete.circuits ?? []).flatMap((circuit) =>
         circuit.endpoints.filter(isDomoticaPanelFeedEndpoint).map((endpoint) => endpoint.panelId)),
     ])
+    // A fed head takes the circuits behind it along; they are not promoted onto a bus.
+    const removedBehindFedHead: string[] = []
+    if (isFedProtection(protectionToDelete)) {
+      for (const panel of walkPanels(panels)) {
+        if (panel.protections.some((protection) => protection.id === id)) removedBehindFedHead.push(...removeFedSubtreeBehind(panel, protectionToDelete))
+      }
+    }
     const protectionCircuits = protectionToDelete.circuits ?? []
     const hasSurvivingUpstreamProtection =
       protectionCircuits.length > 0 &&
@@ -951,6 +961,9 @@ export function deleteProtectionInProject(
         // visibility references with the row so a deleted structural device cannot leave a
         // blank module position behind.
         cleanupPanelGridSlotsForDevice(panels, { kind: 'protection', id })
+        for (const behindId of removedBehindFedHead) cleanupPanelGridSlotsForDevice(panels, { kind: 'protection', id: behindId })
+        // The circuits of the deleted protection may hold modules that fed other subtrees.
+        pruneOrphanFedSubtrees(project)
         pruneStalePanelGridProtectionReferencesInProject(project)
         const endpointIdsAfterDeletion = collectPanelEndpointIds(panels)
         const removedEndpointIds = [...endpointIdsBeforeDeletion].filter(

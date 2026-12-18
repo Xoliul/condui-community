@@ -1,4 +1,5 @@
 /* eslint react-refresh/only-export-components: off -- The pulse state helper and hook belong to this icon. */
+import { usePlanRenderProject } from '@/hooks/plan/usePlanRenderProject'
 import { useEffect, useMemo, useState } from 'react'
 import { QuickPlacerIcon } from '@/components/icons/UiIcons'
 import { getAwaitingSituationPlanPlacements } from '@/lib/plan/hiddenSituationPlanPlacements'
@@ -24,7 +25,7 @@ export function shouldPulseQuickPlacerAttention(projectId: string, awaitingCount
 
 /** Symbols created with manual plan placement that are not on the plan yet. */
 export function useAwaitingPlanPlacementCount(): number {
-  const currentProject = useProjectStore((state) => state.currentProject)
+  const currentProject = usePlanRenderProject()
   return useMemo(
     () => (currentProject ? getAwaitingSituationPlanPlacements(currentProject).length : 0),
     [currentProject]

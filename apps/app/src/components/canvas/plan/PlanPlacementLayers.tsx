@@ -1,4 +1,5 @@
 
+import { usePlanRenderElectrical } from '@/hooks/plan/usePlanRenderProject'
 import React from 'react'
 import { Group, Rect } from 'react-konva'
 import type Konva from 'konva'
@@ -263,7 +264,7 @@ export const PlanPlacementSymbolsLayer = React.memo(function PlanPlacementSymbol
   getSingleDragHandlers: (placement: PlacementRow) => SingleDragHandlers
   fontFamily: string
 }) {
-  const electrical = useProjectStore((state) => state.currentProject?.disciplines.electrical)
+  const electrical = usePlanRenderElectrical()
   const extents = React.useMemo(() => {
     const index = electrical ? getElectricalLookupIndex(electrical.panels) : null
     return new Map(
@@ -364,7 +365,7 @@ export const PlanPlacementLabelsLayer = React.memo(function PlanPlacementLabelsL
   labelPositions: Map<string, Point2>
   labelFontSize: number
 }) {
-  const electrical = useProjectStore((state) => state.currentProject?.disciplines.electrical)
+  const electrical = usePlanRenderElectrical()
   const extents = React.useMemo(() => {
     const project = electrical ? { disciplines: { electrical } } : null
     const index = electrical ? getElectricalLookupIndex(electrical.panels) : null

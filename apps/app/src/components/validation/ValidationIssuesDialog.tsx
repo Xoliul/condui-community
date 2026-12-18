@@ -1,11 +1,7 @@
 import { useValidationScope } from '@/hooks/useValidationScope'
 import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  getValidationDisplayKind,
-  useValidationStore,
-  type ValidationState,
-} from '@/stores/validationStore'
+import { getValidationDisplayKind, useValidationStore, type ValidationState } from '@/stores/validationStore'
 import { useProjectStore, type ProjectState } from '@/stores/projectStore'
 import { useUIStore } from '@/stores/uiStore'
 import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw, RotateCw, CircleHelp } from 'lucide-react'
@@ -41,6 +37,7 @@ import { IncompleteChecksDetails } from './IncompleteChecksDetails'
 import { cableSpecificationFocusSegment } from '@/lib/validation/cableSpecifications'
 import { AffectedCircuitTargets } from './AffectedCircuitTargets'
 import { ValidationIssueBadge } from './ValidationIssueBadge'
+import { focusEngineeringValidationIssue } from '@/lib/shortCircuit/engineeringValidationFocusHooks'
 import { useRevealValidationProperty, validationPropertyTarget } from './useValidationPropertyTarget'
 import {
   HIDDEN_SITUATION_PLAN_RULE_ID,
@@ -515,6 +512,8 @@ function ValidationIssuesDialog({
       })
       return
     }
+
+    if (focusEngineeringValidationIssue(issue)) return
 
     if (issue.scope.type === 'junction') {
       openJunctionAsset(issue.scope.id)

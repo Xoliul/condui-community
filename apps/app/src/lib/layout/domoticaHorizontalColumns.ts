@@ -21,6 +21,7 @@ import {
   type HorizontalDomoticaPoint,
 } from './domoticaHorizontalGeometry'
 import { domoticaChainExtra, getDomoticaOutputSpacing } from './domoticaOutputWireLabel'
+import { getFedOutputColumns } from './fedOutputColumns'
 
 /** The direct children of `module`, grouped per output index. */
 function groupOutputs(module: Pick<Endpoint, 'id'>, endpoints: readonly Endpoint[]): Map<number, Endpoint[]> {
@@ -53,8 +54,9 @@ function computeColumns(module: Endpoint, endpoints: readonly Endpoint[], ancest
   if (ancestry.has(module.id)) return Array.from({ length: count }, () => 1)
   const nextAncestry = new Set(ancestry).add(module.id)
   const outputs = groupOutputs(module, endpoints)
+  const fed = getFedOutputColumns(module)
   return Array.from({ length: count }, (_, index) =>
-    getDomoticaOutputLegs(outputs.get(index) ?? [])
+    (fed?.[index] ?? 0) + getDomoticaOutputLegs(outputs.get(index) ?? [])
       .reduce((sum, leg) => sum + getLineWidth(leg, endpoints, nextAncestry), 0))
 }
 

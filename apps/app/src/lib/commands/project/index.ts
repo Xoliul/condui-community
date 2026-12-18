@@ -14,6 +14,7 @@ import { electricalMoveProtectionOnBus } from './commands/electricalMoveProtecti
 import { entitiesDelete } from './commands/entitiesDelete'
 import { floorRename } from './commands/floorRename'
 import { documentShortCircuit } from './commands/documentShortCircuit'
+import { documentRemove } from './commands/documentRemove'
 import { planCopyToFloor } from './commands/planCopyToFloor'
 import { planDuplicate } from './commands/planDuplicate'
 import { circuitCreateEmpty, planPlaceSymbol } from './commands/planPlaceSymbol'
@@ -123,6 +124,7 @@ export function createProjectCommandRegistry(): ProjectCommandRegistry {
     .register(planSetColors)
     .register(floorRename)
     .register(documentShortCircuit)
+    .register(documentRemove)
     .register(planMovePlacements)
     .register(planMoveToFloor)
     .register(planSetPlacementsHidden)

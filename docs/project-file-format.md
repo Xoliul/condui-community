@@ -24,7 +24,7 @@ The current manifest has archive format version `1`, the format label `project-w
 
 ## `project.json`
 
-The current schema versions are `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0`, `2.7.0` and `2.8.0`. A project is written at the lowest
+The current schema versions are `2.3.0`, `2.4.0`, `2.5.0`, `2.6.0`, `2.7.0`, `2.8.0`, `2.9.0` and `2.10.0`. A project is written at the lowest
 version whose readers understand all of its content, and never at a lower version than it was
 read with:
 
@@ -38,7 +38,11 @@ read with:
   module nested under a horizontal module;
 - `2.7.0`: a supply tap on an inverter's backup line (`supplyTap.leg: "converter-backup"`; see
   [Supply taps](#supply-taps-virtual-board));
-- `2.8.0`: contacts in parallel (a branch with `parallelTo`; see [Parallel contacts](#parallel-contacts)).
+- `2.8.0`: contacts in parallel (a branch with `parallelTo`; see [Parallel contacts](#parallel-contacts));
+- `2.9.0`: a protection fed from a domotica module output (`ProtectionDevice.feedFrom`; see
+  [Fed protections](#fed-protections)) or the channel or groups of such an output;
+- `2.10.0`: a plan-only data outlet (an element of kind `telecom.outlet`; see
+  [Telecom outlets](#telecom-outlets)).
 
 `project.showConduiBranding` optionally controls the drawing title-block footer:
 missing or `true` shows the localized Condui attribution, `false` hides it.
@@ -47,6 +51,15 @@ heading with trimmed text (at most 80 characters); missing or blank uses the
 localized default. These portable preferences apply to all drawing title blocks
 and PDF pages when customization is available. Readers without support may use
 the defaults and should preserve the preferences. No schema bump is required.
+
+`project.controlGroupNames` optionally names domotics group addresses and functions:
+`{ "<system>": { "<address>": "<name>" } }`, with the system ids of
+`domoticaProps.system` (`other` for connections without one). For KNX an address may be a
+prefix (`1`, `1/1`) that names a main or middle group. The names annotate the group strings
+stored on connections and never change them; a name may exist for an unused address, and an
+address may have none. An empty name records a group that exists without a name, so an unused
+group stays listed. Readers without support may ignore the member and should preserve it.
+No schema bump is required.
 
 Canonical `disciplines.electrical.wireRuns[].route` accepts `"none"` as an explicit
 absence of an installation-route marking. An omitted route inherits the upstream
@@ -306,6 +319,44 @@ endpoint is missing, not a contact, in another branch, or the run is reversed) i
 branch appended to its circuit; its endpoints are kept. A document with any `parallelTo` is written with
 schema version `2.8.0`, so that older readers reject it rather than draw a leg as a stray root branch.
 
+<a id="telecom-outlets"></a>**Telecom outlets.** A data outlet (empty box, UTP/RJ45, coax/TV or own text) drawn on a floor plan is
+an element of the top-level `elements` array, not part of `disciplines.electrical`: it has no circuit, endpoint, one-wire
+presence, validation, cable estimate or hardware count. Its shape is
+`{ "id": "elem_telecom_<id>", "kind": "telecom.outlet", "scopeId": "coordination", "floorId": "<floor>",
+"systemId": "system_data_network", "layerId": "layer_telecom", "geometry": { "kind": "point", "position": {x, y},
+"rotationDeg": <n> }, "properties": { "symbolId": "data_outlet_utp" | "data_outlet_coax" | "data_outlet_generic",
+"medium": "generic" | "utp" | "coax" | "custom", "customText": "<own text>", "count": 1..10,
+"label": "<optional text>" } }`. `medium` selects what the box shows: nothing (`generic`), RJ45 (`utp`), TV (`coax`) or
+`customText` (`custom`; trimmed, at most 8 characters, written only for `custom`). `symbolId` is the library symbol of the
+medium (`data_outlet_generic` for `generic` and `custom`); a missing or unknown `medium` is read from `symbolId`
+(`data_outlet_coax` is `coax`, `data_outlet_generic` is `generic`, anything else `utp`). `count` is the number of
+connections in the box (default 1), drawn as boxes side by side. The values are additive within schema version `2.10.0`. The first outlet of a project adds the system `system_data_network` (`kind: "data-network"`, name
+"Data network") and the layer `layer_telecom` (`kind: "telecom"`, name "Data & telecom", `visibleByDefault` and
+`exportable` true, no `floorId`), both in the coordination scope; they stay when the last outlet is removed. Positions
+use the plan's coordinates (a drawn plan is 1 unit = 1 cm). An element whose `floorId` does not exist is a
+reference-integrity error. A document with any `telecom.outlet` element is written with schema version `2.10.0`, so that
+older readers reject it rather than silently drop the outlets on save.
+
+<a id="fed-protections"></a>**Fed protections.** A `ProtectionDevice` may persist
+`feedFrom: { "circuitId": "<id>", "moduleEndpointId": "<id>", "outputIndex": <n> }`. It is then fed from output
+`outputIndex` (0-based, an endpoint output) of the domotica module `moduleEndpointId` in circuit `circuitId`, instead
+of from a panel bus. The module must be drawn horizontal (`domoticaProps.oneWireLayout: "horizontal"`, or nested
+at any depth under such a module). The protection stays in `protections` of the panel that owns the parent
+circuit and its `circuits` are the child circuits; the parent circuit does not repeat the link, and at most
+one protection is fed from a given (module, output). A fed RCD or RCBO groups its MCBs the way a board
+does: those MCBs are ordinary protections of the same panel that the RCD lists in its `circuits`, and they
+carry no `feedFrom`. A `feedFrom` whose circuit, module or output does not resolve is a reference-integrity error
+on import and an orphan in the editor. A document with any `feedFrom` is written with schema version
+`2.9.0`, so that older readers reject it rather than draw the protection on the main bus.
+
+The address of a fed output lives on the module, not on the loads: the record of the output in
+`domoticaProps.endpointOutputWires[outputIndex]` may persist `channel` (free text) and `groups` (array of free
+text), like `domoticaChildProps.channel` and `groups`. The whole fed circuit is the one addressed load; the loads
+inside it carry no `domoticaChildProps`, and a reader lists the output once, named after the fed circuit. The address
+stays when the fed protection is deleted (it is then unused, and kept for the next circuit on that output). A
+document with a `channel` or `groups` on any output record is written with schema version `2.9.0`. An output
+without a fed circuit keeps the address on its loads (`domoticaChildProps`); a bus output never takes one.
+
 **Risers.** A root `Branch` (never one with `forkFrom`) may persist `stem`, a positive integer:
 the cable run that feeds it. Omitted or `0` is the trunk; `1..k` are manual risers, each a
 separate cable leaving the protection (the one-wire shows them as their own vertical runs).
@@ -445,6 +496,13 @@ It combines with `switchProps.verklikkerlamp` (indicator light), changes only th
 artwork, and requires no schema-version change. Readers without this drawing
 option should preserve it.
 
+On a `switch_1p_pull` endpoint, `switchProps.pullTwoWay: true` selects the
+two-way contact function while retaining the pull-switch artwork. Missing or
+`false` means a single-pole pull switch. The option affects switch-sequence
+validation as well as the drawing; it is optional and requires no schema-version
+change. Readers that do not support it may show the ordinary pull-switch symbol
+and should preserve the field.
+
 Control addressing records which channel of a building-control device (KNX, DALI,
 Loxone, Niko Home Control or Qbus) feeds a load. It is descriptive only: addresses are labels for
 the installer and integrator, never programming data. Every field below is optional;
@@ -504,8 +562,9 @@ their previous first-button addressing.
   independently from the module and row. Other loads may share that output.
   This is not a whole-circuit feed: the upstream protection's `subPanelId` stays
   absent. Existing endpoint fields carry the connection; no schema bump is required.
-- A domotica module (`domoticaProps`) may persist device fields: `system` and, for a
-  gateway, `outputSystem` (each one of `knx`, `niko_hc`, `dali`, `loxone`, `qbus`, `other`),
+- A domotica module (`domoticaProps`) may persist device fields: `system` and, from older
+  gateway setups, `outputSystem` (each one of `knx`, `niko_hc`, `dali`, `loxone`, `qbus`, `other`;
+  still loaded, but the editor only offers to remove it),
   `deviceAddress` (free text, e.g. the KNX physical address `1.1.12`), `line` (free text,
   e.g. a DALI line) and `channelCount` (positive integer physical output capacity,
   independent of the drawn `endpointCount`). Wired switches, pushbuttons and detectors
@@ -1262,6 +1321,13 @@ Each entry of `conductors` is one physical core. Its `function` is one of `L1`, 
 signal pair) or `spare`; readers that do not know a function keep the entry unchanged. A core
 may carry an `id` (stable within its run and unique there), `colour`, `marking`, `assignment`
 (`port`, `traveller`, `group`) and `signal` (`pair`, `member` `a`/`b`, optional `polarity`).
+The optional `colourCode` is an authored core colour in IEC 60757 code form (`BN`, `BU`, `GNYE`;
+white with a green ring is `WHGN`). A missing `colourCode` means the colour derives from the
+cable (kind, core count, `hasPE` and `coreScheme`), so a code equal to the derived one is never
+stored and a protective-earth core never carries one. `colour` stays the older CSS string some
+control-cable cores were seeded with; readers must not treat it as the authored colour. Numbered
+cores (black cores with printed numbers, or cores without a known colour) are numbered by their
+position among the non-PE cores; no number is stored. Readers keep `colourCode` unchanged.
 The `id` stays the same when the run's conductor list is rebuilt after a cable or phase change,
 as long as a core with the same function and assignment still exists; a removed core's id is
 never reused. Cores without an `id` (projects written before core identity, or by an older
@@ -1278,13 +1344,22 @@ with that id, else through this alias. Cores without a unique counterpart get no
 member leaves a run again, its aliases leave with it.
 
 A run's optional `labels` object holds display flags: `hideWireLabel`, `showFireClassLabel`,
-`showWireLengthLabel`, `showConductorMarks` and `showBranchConductorMarks`. When
+`showWireLengthLabel`, `showConductorMarks`, `showBranchConductorMarks` and `showConductorColours`. When
 `showConductorMarks` is `true` the one-wire and structure views draw IEC 60617 conductor tick
 marks on that run's own members only; downstream connections keep their own runs and flags.
 A run whose one-wire drawing has a vertical stem and a horizontal first branch draws marks on
 the stem for `showConductorMarks` and on the branch for `showBranchConductorMarks`; the
-structure view marks the run when either is set. Busbar runs drop `labels`. Readers that do
-not know a flag ignore it.
+structure view marks the run when either is set. When `showConductorColours` is `true` the
+one-wire draws the cable's core colours beside the wire, once per cable on the piece that carries
+its caption (the stem when the run has one); without a flag on the run, the same optional flag on
+the circuit, its `domainWireOverrides`, `sectionWireOverrides`, a module output wire, a root feed or
+supply connection wire decides, and such a fallback colours the stem only. Busbar runs drop
+`labels`. Readers that do not know a flag ignore it.
+
+A cable's optional `coreScheme` names the colour order it follows when that is not the default
+of its kind: `hd308-blue`, `din47100`, `svv`, `knx`, `loxone-tree`, `t568a`, `t568b` or
+`numbered`. It is removed when the cable kind changes, and the authored `colourCode` of the cores
+are removed when the kind or scheme changes. Readers that do not know a scheme ignore it.
 
 The circuit-section connection into `bus-section:secondary-bus:<circuitId>` is a
 secondary-bus feeder and supports both `medium: "busbar"` and `medium: "cable"`.
@@ -1421,7 +1496,7 @@ fields are ignored for DC, supply, earthing, and busbar runs. A missing `default
 `XVB`, so older projects render unchanged; no schema version change is required.
 
 `disciplines.electrical.installation.oneWireHiddenCaptions` is an optional array of `cableSpec`, `fireClass`,
-`cableLength` and `phase`: the caption kinds the one-wire hides on every circuit wire. It is a portable
+`cableLength`, `phase` and `conductorColours`: the caption kinds the one-wire hides on every circuit wire. It is a portable
 display setting that overrides the per-circuit caption choices without changing them; supply and
 earthing wires are not affected. A missing or empty field shows everything, so older projects render
 unchanged; readers may ignore it, and no schema version change is required.
@@ -1496,6 +1571,10 @@ spreadsheet copy of each table (`.xlsx`) under the same `documents/` folder. Tha
 informational: `project.json` stays the source, readers ignore it, and nothing references it. Copies embedded in an
 exported PDF, and diagnostic or support copies, omit them; a project restored from such a copy
 has no attached documents.
+
+A stored file that could not be loaded at export time keeps its `asset://` reference instead of an
+archive path; for vector plan content, the `.svg` file in the archive holds that reference as its text.
+Writers try to load every stored file first and do not refuse the export when one is unavailable.
 
 A document entry without a payload may instead carry `document.shortCircuit`, written by the
 hosted editor for a calculation document. It holds that document's own inputs and frozen copies
@@ -1584,6 +1663,8 @@ older versions have greyscale `svgContent` itself and cannot be switched back to
 
 The loader accepts:
 
+- `2.10.0`, the native format for projects with plan-only telecom outlets;
+- `2.9.0`, the native format for projects with a protection fed from a domotica module output;
 - `2.8.0`, the native format for projects with contacts in parallel;
 - `2.7.0`, the native format for projects with a supply tap on an inverter's backup line;
 - `2.6.0`, the native format for projects containing manual risers together with trunk devices between rows, and for circuits with forks or risers that hold a domotica module;

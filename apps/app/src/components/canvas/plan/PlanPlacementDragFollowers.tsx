@@ -6,13 +6,13 @@ import { selectProjectPlanWiringVisibility } from '@/lib/projectV2/planWiring'
 import { planSymbolColor } from '@/lib/plan/planColors'
 import {
   LIGHT_POINT_WATERPROOF_H_OFFSET_TOP,
-  MULTI_SOCKET_OFFSET,
   SOCKET_WATERPROOF_H_FONT_SIZE,
   SOCKET_WATERPROOF_H_OFFSET_RIGHT,
   SOCKET_WATERPROOF_H_OFFSET_TOP,
   SYMBOL_SIZE,
 } from '../eendraad/canvasSymbols'
 import { PlacementLabel } from './PlacementLabel'
+import { getSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
 import type { Placement } from '@/types/schema'
 import type { Endpoint, SymbolKey } from '@/types/schema'
 
@@ -66,7 +66,7 @@ export function PlanPlacementSocketWaterproofH({
   const symSize = baseSymbolSizePx * placement.scale
   const scale = symSize / SYMBOL_SIZE
   const epSocketExtra =
-    Math.max(0, (endpoint.socketProps?.socketCount || 1) - 1) * MULTI_SOCKET_OFFSET * scale
+    getSocketExtraWidth(endpoint.socketProps?.socketCount || 1) * scale
   const hX =
     placementPos.x + (SYMBOL_SIZE / 2 - SOCKET_WATERPROOF_H_OFFSET_RIGHT) * scale + epSocketExtra
   const hY = placementPos.y + (-SYMBOL_SIZE / 4 + SOCKET_WATERPROOF_H_OFFSET_TOP) * scale

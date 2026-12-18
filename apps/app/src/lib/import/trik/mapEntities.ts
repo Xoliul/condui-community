@@ -32,11 +32,14 @@ import { normalizeStoredProjectToV2 } from '@/lib/projectV2/migration'
 import { endpointSupportsMultiplier } from '@/utils/endpointMultipliers'
 import { numberBranchesForForks, selectTrikForkVariant } from '@/lib/import/trik/forkImport'
 import { applyTrikRiserCables } from '@/lib/import/trik/riserCableOverrides'
+import { trikCircuitColourJobs, trikEndpointColourJobs, trikStemCable } from '@/lib/import/trik/trikColourMapping'
+import type { TrikColourJob } from '@/lib/import/trik/trikColourJobs'
 import {
   assignTrikDomoticaOutputs,
   settleTrikHorizontalDomotica,
   trikDomoticaLineKey,
   trikDomoticaOutputsWithLegs,
+  trikOutputProtectionFields,
 } from '@/lib/import/trik/domoticaOutputs'
 import { generateId } from '@/utils/project'
 import { normalizeNominalVoltageSystem } from '@/constants/nominalVoltage'
@@ -572,6 +575,8 @@ export type TrikCircuitImportResult = {
   circuit: Circuit
   protection: ProtectionDevice
   source: TrikCircuit
+  /** Conductor colours the file gives this circuit's cables; applied to the wire runs after migration. */
+  colourJobs: TrikColourJob[]
 }
 
 export function addTrikCircuits(
@@ -623,7 +628,7 @@ export function addTrikCircuits(
         endpoint.terminalStripPin = node.terminalNumber.pin
       }
       if (node.type === 'socket' && node.socketCount && node.socketCount > 1) {
-        endpoint.socketProps = { ...(endpoint.socketProps ?? {}), socketCount: node.socketCount as 2 | 3 | 4 }
+        endpoint.socketProps = { ...(endpoint.socketProps ?? {}), socketCount: node.socketCount }
       }
       if (node.type === 'socket' && node.socketWaterproof) {
         endpoint.socketProps = { ...(endpoint.socketProps ?? {}), waterproof: true }
@@ -649,6 +654,7 @@ export function addTrikCircuits(
           ...(node.domoticaHorizontal ? { oneWireLayout: 'horizontal' as const } : {}),
         }
       }
+      if (node.protectionProps) Object.assign(endpoint, trikOutputProtectionFields(node.protectionProps))
       if (node.fixedApplianceProps) endpoint.fixedApplianceProps = node.fixedApplianceProps
       if (node.hvacProps) endpoint.hvacProps = node.hvacProps
       if (node.relayProps) endpoint.relayProps = node.relayProps
@@ -777,6 +783,7 @@ export function addTrikCircuits(
       return cur
     }
 
+    const endpointColourJobs = trikEndpointColourJobs(circuitNodes, endpointIdByNodeId, remapEndpointId, merged.endpoints, trikCableKind)
     const mergedEndpointIdForPreMerge = (preIdx: number): string | undefined => {
       const start = preMergeEndpoints[preIdx]
       if (!start) return undefined
@@ -961,17 +968,13 @@ export function addTrikCircuits(
       }
     })
 
+    const stemCable = trikStemCable(trikCircuit, trikCableKind)
     const circuit: Circuit = {
       id: generateId(),
       code: circuitCode,
       ...(manualCodeLock ? { eendraadManualCodeLock: true as const } : {}),
       kind: inferCircuitKind(endpoints),
-      cable: {
-        ...trikCableKind(trikCircuit.cableKind),
-        conductors: trikCircuit.cableConductors ?? 3,
-        sectionMm2: trikCircuit.cableSectionMm2 ?? 2.5,
-        hasPE: trikCircuit.cableHasPe ?? true,
-      },
+      cable: stemCable.cable,
       inTube: trikCircuit.inTube,
       notes: trikCircuit.name?.trim() || undefined,
       endpoints,
@@ -1001,9 +1004,11 @@ export function addTrikCircuits(
             : 'C',
       circuits: [circuit],
     }
-    if (forkVariant && trikCircuit.riserCables) applyTrikRiserCables(circuit, protection.id, trikCircuit.riserCables, trikCableKind)
+    const riserJobs = forkVariant && trikCircuit.riserCables
+      ? applyTrikRiserCables(circuit, protection.id, trikCircuit.riserCables, trikCableKind) : undefined
+    const colourJobs = trikCircuitColourJobs({ circuit, protection, source: trikCircuit, stemColours: stemCable.colours, endpointJobs: endpointColourJobs, riserJobs })
     panel.protections.push(protection)
-    importsBySourceId.set(trikCircuit.id, { circuit, protection, source: trikCircuit })
+    importsBySourceId.set(trikCircuit.id, { circuit, protection, source: trikCircuit, colourJobs })
   }
 
   for (const imported of importsBySourceId.values()) {
@@ -1258,17 +1263,13 @@ function synthesizeFeederImport(
   const manualCodeLock = !!rawFixed && circuitCode === rawFixed
   if (circuitCode) usedCodes.add(circuitCode)
   const isRotatingSwitch = feeder.protectionType === 'ROTATING_SWITCH'
+  const feederCable = trikStemCable(feeder, trikCableKind)
   const circuit: Circuit = {
     id: generateId(),
     code: circuitCode,
     ...(manualCodeLock ? { eendraadManualCodeLock: true as const } : {}),
     kind: 'empty',
-    cable: {
-      ...trikCableKind(feeder.cableKind),
-      conductors: feeder.cableConductors ?? 3,
-      sectionMm2: feeder.cableSectionMm2 ?? 2.5,
-      hasPE: feeder.cableHasPe ?? true,
-    },
+    cable: feederCable.cable,
     inTube: feeder.inTube,
     notes: feeder.name?.trim() || targetPanel.name,
     endpoints: [],
@@ -1295,7 +1296,7 @@ function synthesizeFeederImport(
     subPanelId: targetPanel.id,
   }
   panel.protections.push(protection)
-  return { circuit, protection, source: feeder }
+  return { circuit, protection, source: feeder, colourJobs: trikCircuitColourJobs({ circuit, protection, source: feeder, stemColours: feederCable.colours }) }
 }
 
 /**

@@ -38,9 +38,19 @@ export const DEMO_PROJECTS = [
     exampleProjectZipPath: '/examples/demo_industrial.zip',
     demoName: 'Industrieel',
     initialSecondaryCanvas: 'panel',
+    // On a big screen the demo opens with the one-wire and panel on top and the plan wide below.
+    initialBottomCanvas: 'plan',
     analyticsId: 'demo_industrial',
   },
 ] as const
+
+/** A demo's wide bottom canvas for big screens, when it has one. */
+export function getDemoBottomCanvas(demo: object): 'plan' | undefined {
+  return 'initialBottomCanvas' in demo ? (demo.initialBottomCanvas as 'plan') : undefined
+}
+
+/** Screens at least this big open a demo with a wide bottom canvas. */
+export const DEMO_TRIPLE_LAYOUT_MIN_SIZE = { width: 1500, height: 850 }
 
 export type DemoProjectTarget = (typeof DEMO_PROJECTS)[number]['id']
 

@@ -36,6 +36,7 @@ import {
 } from '../shared/propertiesSharedUtils'
 import { getProjectElectricalInstallation } from '@/lib/projectV2/electrical'
 import { editProperties } from '@/handlers/properties/editProperties'
+import { FedOutputAddressFields } from './ControlLinkFields'
 // Protection Properties Component
 export function ProtectionProperties({
   protectionId,
@@ -489,6 +490,10 @@ export function ProtectionProperties({
           placeholder={t('protections.labelText', 'Label text')}
         />
       </div>
+
+      {protection.feedFrom && (
+        <FedOutputAddressFields moduleEndpointId={protection.feedFrom.moduleEndpointId} outputIndex={protection.feedFrom.outputIndex} />
+      )}
     </div>
   )
 }

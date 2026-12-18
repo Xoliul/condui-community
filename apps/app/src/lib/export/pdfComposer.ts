@@ -727,10 +727,13 @@ export async function composeFullSvgPage(
   pageId: string,
   diagnostics: ExportDiagnostic[],
   orientation: 'portrait' | 'landscape' = 'portrait',
-  exportTheme: ExportTheme = 'light'
+  exportTheme: ExportTheme = 'light',
+  paperSize: ExportPaperSize = 'A4'
 ): Promise<void> {
   try {
-    const { width: pageWidth, height: pageHeight } = getPageDimensions(orientation)
+    // These pages are laid out for A4; a larger sheet prints them enlarged.
+    const design = getPageDimensions(orientation)
+    const { width: pageWidth, height: pageHeight } = getPageDimensions(orientation, paperSize)
     paintPdfPageBackground(pdf, pageWidth, pageHeight, exportTheme)
 
     const parser = new DOMParser()
@@ -738,7 +741,7 @@ export async function composeFullSvgPage(
     const svgElement = svgDoc.documentElement
     svgElement.setAttribute('width', `${pageWidth}`)
     svgElement.setAttribute('height', `${pageHeight}`)
-    svgElement.setAttribute('viewBox', `0 0 ${pageWidth} ${pageHeight}`)
+    svgElement.setAttribute('viewBox', `0 0 ${design.width} ${design.height}`)
 
     await renderSvgToPdf(svgElement, pdf, {
       width: pageWidth,

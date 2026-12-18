@@ -26,6 +26,8 @@ import type { BaseCanvasHandle } from '../BaseCanvas'
 import { WireSegments } from '../WireSegment'
 import { ClampLinkLayer } from './ClampLinkLayer'
 import { OneWireLinkLayer } from './OneWireLinkLayer'
+import { NoteEditContext } from '../noteEditContext'
+import { OneWireRowLabelEditLayer } from './OneWireRowLabelEditLayer'
 import { useOneWireLinkToolActive } from '@/handlers/eendraad/oneWireLinkTool'
 import { buildClampLinks } from '@/lib/layout/clampLinks'
 import { clearWireLabelsOfCoils } from '@/lib/layout/clampLabelClearance'
@@ -303,7 +305,7 @@ export function useEendraadSceneArtwork({
     const initialZoom = viewportUI.getState().eendraadView.zoom
 
     return (
-      <>
+      <NoteEditContext.Provider value={canDragItems}>
         {layout.panels.map((panelLayout) => {
           const panelNode = layoutTree.panels.find(
             (p) => p.diagramId === getPanelDiagramId(panelLayout)
@@ -382,6 +384,7 @@ export function useEendraadSceneArtwork({
                 canEdit={canDragItems}
                 scene={{ layout, layoutTree, wireSegments, panelId: panelLayout.panel.id, diagramId: getPanelDiagramId(panelLayout) }}
               />
+              <OneWireRowLabelEditLayer panelLayout={panelLayout} canEdit={canDragItems} />
 
               {/* Small hover zones naming the two enclosures of each dashed transition */}
               {supplySeparators
@@ -424,7 +427,7 @@ export function useEendraadSceneArtwork({
         {eendraadNotes.map((note) => (
           <NoteSymbol key={note.id} note={note} onDragEnd={stableNoteDragEnd} />
         ))}
-      </>
+      </NoteEditContext.Provider>
     )
   }, [
     advancedPanelLabels,
@@ -474,6 +477,7 @@ export function useEendraadSceneArtwork({
     )
     if (!panelLayout) return null
     return (
+      <NoteEditContext.Provider value={canDragItems}>
       <Group listening={!linkToolActive}>
       <CanvasPanOrClickProvider onBeginPan={beginInteractiveOverlayPan}>
         <RenderNode
@@ -494,6 +498,7 @@ export function useEendraadSceneArtwork({
         />
       </CanvasPanOrClickProvider>
       </Group>
+      </NoteEditContext.Provider>
     )
   }, [
     advancedPanelLabels,

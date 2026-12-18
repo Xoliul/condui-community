@@ -1,7 +1,8 @@
 import type { ProjectV2 } from '@/types/projectV2'
 import type { Endpoint, PlanWireRoute } from '@/types/schema'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
-import { replacePlanWireRoutesForProject } from '@/lib/projectV2/planWiring'
+import { replacePlanWireRoutesForProject, selectProjectPlanWireRoutes } from '@/lib/projectV2/planWiring'
+import { cloneValue } from '@/utils/cloneValue'
 import { editProjectWireRuns } from '@/lib/projectV2/wireRuns'
 import { collectCircuits, walkPanels } from '@/lib/panel/panelTree'
 import { followProjectWireAnchorReferences, rekeyWireRunMember } from '@/lib/wires/wireAnchorMutation'
@@ -98,4 +99,43 @@ function followLegsAndControls(endpoints: Endpoint[], previousId: string, next: 
     if (stayed && endpoint.controlledEndpointIds?.includes(previousId))
       endpoint.controlledEndpointIds = endpoint.controlledEndpointIds.map((id) => (id === previousId ? next.id : id))
   }
+}
+
+/**
+ * Symbols that keep their id but move to another circuit (a domotica output's loads moving into the
+ * circuit of a protection placed on that output). Wire identity is circuit-scoped, so what pointed at
+ * `circuit:<old>:into:endpoint:<id>` follows: junction connections, wire runs, plan routes and their aliases.
+ */
+export function followEndpointsIntoCircuit(
+  project: ProjectV2, endpointIds: readonly string[], previousCircuitId: string, nextCircuitId: string
+): void {
+  if (!endpointIds.length || previousCircuitId === nextCircuitId) return
+  const ids = new Set(endpointIds)
+  const into = /^circuit:([^:]+):into:endpoint:(.+):(AC|DC)$/
+  const replacements = new Map<string, string>()
+  const follow = (anchor: string | undefined) => {
+    const match = anchor ? into.exec(anchor) : null
+    if (match && match[1] === previousCircuitId && ids.has(match[2]!))
+      replacements.set(anchor!, `circuit:${nextCircuitId}:into:endpoint:${match[2]}:${match[3]}`)
+  }
+  for (const asset of project.disciplines.electrical?.junctionAssets ?? []) {
+    for (const termination of asset.terminations) follow(termination.core.wireAnchor)
+    for (const entry of asset.box?.entryAssignments ?? []) follow(entry.wireAnchor)
+  }
+  const routes = selectProjectPlanWireRoutes(project)
+  for (const route of routes) [route.wireAnchor, ...(route.wireAnchorAliases ?? [])].forEach(follow)
+  const runs = editProjectWireRuns(project)
+  for (const run of runs) run.members.forEach(follow)
+  for (const [from, to] of replacements) {
+    for (const run of runs) if (run.members.includes(from)) rekeyWireRunMember(run, from, to)
+  }
+  if (routes.some((route) => route.wireAnchorAliases?.some((anchor) => replacements.has(anchor)))) {
+    replacePlanWireRoutesForProject(project, routes.map((route) => ({
+      ...cloneValue(route),
+      ...(route.wireAnchorAliases
+        ? { wireAnchorAliases: route.wireAnchorAliases.map((anchor) => replacements.get(anchor) ?? anchor) }
+        : {}),
+    })))
+  }
+  followProjectWireAnchorReferences(project, replacements)
 }

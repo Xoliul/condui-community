@@ -1,7 +1,7 @@
 {
   "version": 1,
   "contentHashAlgorithm": "sha256-utf8-lf",
-  "catalogHash": "ac017ee1077b536c3d2300b0ab60ae492feaa9f7ff35c9011bc8114229c9e464",
+  "catalogHash": "16f63694bf9aed045ca4d9c2e34dd0b7c51caad14570f88a1bc2a4d50c88c5c9",
   "articles": {
     "nl-BE": {
       "/issues/breaker-vs-cross-section": {
@@ -360,6 +360,129 @@
             "endOffset": 5244
           }
         ]
+      },
+      "/terms/selectivity": {
+        "title": "Selectiviteit",
+        "summary": "Waarom bij een fout alleen de dichtstbijzijnde automaat of zekering mag afschakelen, hoe je dat controleert met nominale stroom en uitschakelcurve, en waar het AREI het verplicht. Met een interactieve tekening.",
+        "sourcePath": "apps/arei/src/content/arei-content/nl-BE/terms-selectivity.md",
+        "contentHash": "e4725b7eebc9cf1894e06eedca7dd17684ef67d3ac936a4d7df89048ff0f8f8b",
+        "markdown": "Een installatie is selectief als bij een fout alleen de automaat of zekering het dichtst bij die fout afschakelt, en alles erboven blijft werken. Een kortsluiting in de tuinverlichting mag de tuinkring uitschakelen, niet het hele huis. Het AREI verplicht selectiviteit voor veiligheidsstroombanen en kritische stroombanen. In een woning is het goed vakmanschap: wie ooit in het donker de hoofdschakelaar zocht, weet waarom.\n\nHoe een automaat afschakelt en wat Ia en de curve betekenen, lees je eerst bij [Kortsluiting](/nl/begrippen/kortsluiting#uitschakelcurve).\n\n:::source 5.5.7.1, 5.5.7.2, 5.6.2.4\n\n## [overbelasting] Bij overbelasting: de nominale stroom moet genoeg verschillen\n\nBij overbelasting werkt het thermische deel van beide automaten. Een automaat schakelt pas gegarandeerd af bij 1,45 × zijn nominale stroom, en mag al afschakelen vanaf 1,13 ×. Een 32 A-automaat onder een 40 A-hoofdautomaat schakelt dus pas zeker af bij 46 A, terwijl de 40 A-automaat vanaf 45 A al mag afschakelen. Wie eerst gaat, is toeval.\n\n| Verhouding bovenste ÷ onderste | Bij overbelasting |\n| --- | --- |\n| Kleiner dan 1,28 (1,45 ÷ 1,13) | Niet selectief: beide kunnen afschakelen |\n| 1,28 tot 1,6 | Krap: de banden raken elkaar bijna |\n| 1,6 of meer | Selectief, de vuistregel van de fabrikanten |\n\nVoorbeelden: 25 A boven 16 A is 1,56, net krap. 40 A boven 20 A is 2, selectief. Twee automaten van 20 A na elkaar zijn nooit selectief.\n\n## [kortsluiting] Bij kortsluiting: de magnetische banden mogen niet overlappen\n\nBij kortsluiting werkt het magnetische deel, en dat is bij elke automaat even snel: enkele milliseconden. Twee automaten zijn dan alleen selectief zolang de kortsluitstroom onder de magnetische band van de bovenste automaat blijft. Die grens heet de **selectiviteitsgrens** (Is).\n\nVoor een C40 als hoofdautomaat is dat 5 × 40 = 200 A. Een kortsluiting van 150 A achter een B16 schakelt alleen de B16 af. Een kortsluiting van 1000 A dicht bij het bord kan beide doen afschakelen.\n\n[[selectivity-curves]]\n\nTwee gewone automaten zijn dus bijna altijd maar **gedeeltelijk selectief**: voor kleine kortsluitingen wel, voor grote niet. Overlappen de banden helemaal, bijvoorbeeld een B25 boven een C16 (75 A tegen 160 A), dan is er bij kortsluiting geen selectiviteit. Volledige selectiviteit boven de selectiviteitsgrens kan alleen met de selectiviteitstabellen van de fabrikant, want stroombegrenzende automaten doen in de praktijk beter dan de curve belooft.\n\n## [smeltzekeringen] Smeltzekeringen\n\nTwee gG-smeltzekeringen zijn volledig selectief als de bovenste minstens 1,6 keer zo groot is als de onderste, en beide minstens 16 A zijn. Een gG 63 A boven een gG 32 A is dus selectief, een gG 32 A boven een gG 25 A niet.\n\nEen smeltzekering boven een automaat, of omgekeerd, volgt geen eenvoudige regel. Daarvoor gebruik je de tabellen van de fabrikant: daarin staat tot welke kortsluitstroom een combinatie selectief is.\n\n## [tijdselectiviteit] Wachten op de onderste automaat\n\nGrote vermogensschakelaars kunnen een korte vertraging krijgen (tsd). De bovenste automaat wacht dan bewust 0,1 tot 0,5 s, zodat de onderste eerst kan afschakelen. Zo blijft een fabriek draaien als één machine een kortsluiting maakt.\n\nBij differentiëlen bestaat hetzelfde: een selectieve differentieel (type S) wacht even, zodat een 30 mA-differentieel erachter eerst afschakelt. De gevoeligheid moet ook kloppen: nooit een 30 mA-differentieel boven een 300 mA-differentieel. Dat lees je bij [Bescherming](/nl/arei-regels/bescherming#main-rcd).\n\n:::source 5.3.5.3\n\n## [filiatie] Selectiviteit is geen filiatie\n\nBij filiatie helpt de bovenste automaat de onderste om een kortsluiting te onderbreken die te groot is voor die onderste alleen. Daarbij schakelen ze vaak samen af: dat is net het tegenovergestelde van selectiviteit. Filiatie gaat over het [uitschakelvermogen](/nl/begrippen/kortsluiting#uitschakelvermogen), selectiviteit over welke automaat afschakelt.\n\n:::source 4.4.1.3\n\n## [woning] In de praktijk in een woning\n\nDe beveiliging van de netbeheerder in de meterkast is vaak 40 A. Een kookplaat op 32 A of een laadpaal op 32 A daaronder is niet selectief bij overbelasting: een overbelaste kookplaat kan de hele woning uitschakelen. Dat is toegelaten, maar wel lastig. Gewone kringen van 16 en 20 A onder 40 A zijn wel selectief bij overbelasting, en bij kortsluiting tot de magnetische grens van de hoofdautomaat.\n\n:::condui title=\"Handig met Condui\"\nCondui vergelijkt elke automaat en zekering met de dichtstbijzijnde erboven en meldt de paren die bij overbelasting niet selectief zijn.\n:::\n\n## Bronnen in AREI Boek 1\n\n:::source 4.4.1.3, 5.3.5.3, 5.5.7.1, 5.5.7.2, 5.6.2.4\n",
+        "sections": [
+          {
+            "id": "overbelasting",
+            "title": "Bij overbelasting: de nominale stroom moet genoeg verschillen",
+            "level": 2,
+            "offset": 602,
+            "endOffset": 1429
+          },
+          {
+            "id": "kortsluiting",
+            "title": "Bij kortsluiting: de magnetische banden mogen niet overlappen",
+            "level": 2,
+            "offset": 1429,
+            "endOffset": 2467
+          },
+          {
+            "id": "smeltzekeringen",
+            "title": "Smeltzekeringen",
+            "level": 2,
+            "offset": 2467,
+            "endOffset": 2930
+          },
+          {
+            "id": "tijdselectiviteit",
+            "title": "Wachten op de onderste automaat",
+            "level": 2,
+            "offset": 2930,
+            "endOffset": 3551
+          },
+          {
+            "id": "filiatie",
+            "title": "Selectiviteit is geen filiatie",
+            "level": 2,
+            "offset": 3551,
+            "endOffset": 3972
+          },
+          {
+            "id": "woning",
+            "title": "In de praktijk in een woning",
+            "level": 2,
+            "offset": 3972,
+            "endOffset": 4673
+          }
+        ]
+      },
+      "/terms/short-circuit": {
+        "title": "Kortsluiting",
+        "summary": "Wat een kortsluiting is, waarom elke automaat twee controles moet doorstaan en hoe kabellengte, uitschakelcurve en uitschakelvermogen samenhangen. Met interactieve tekeningen.",
+        "sourcePath": "apps/arei/src/content/arei-content/nl-BE/terms-short-circuit.md",
+        "contentHash": "a68207ec21d9dfa0ffb695289ae74e21f88e472eda35d77626ed5d69555b8ba8",
+        "markdown": "Een automaat heeft bij een kortsluiting twee taken: hij moet afschakelen, en hij moet dat afschakelen overleven. Het AREI vraagt beide in 4.4.2.1. De eerste taak test je aan het einde van de kabel, waar de kortsluitstroom het kleinst is. De tweede test je aan het bord, waar ze het grootst is. Klopt het aan beide uiteinden, dan klopt het voor elke fout ertussen.\n\nWat een automaat en een smeltzekering zijn, en wat de letters B, C en D betekenen, lees je bij [Beveiligingsapparaten](/nl/begrippen/beveiligingsapparaten).\n\n## [wat_is_kortsluiting] Een kortsluiting is een kortere weg voor de stroom\n\nNormaal loopt de stroom door het toestel, en dat beperkt hem tot enkele ampère. Bij een kortsluiting raakt de fase de neuter of de aarding rechtstreeks. Dan houden alleen de kabels de stroom nog tegen, en schiet hij naar honderden of duizenden ampère. Een lamp van 60 W trekt 0,3 A; een kortsluiting in dezelfde kring al snel 1000 A.\n\nEen kortsluiting is iets anders dan een overbelasting. Bij een overbelasting loopt er net iets te veel stroom, minutenlang: drie elektrische vuurtjes op één kring. Bij een kortsluiting loopt er veel te veel stroom, en die moet binnen een fractie van een seconde weg. Het verschil lees je ook bij [Overbelasting of kortsluiting](/nl/arei-regels/overstroombeveiliging#overload-short-circuit).\n\n:::source 4.4.1.1, 4.4.2.1\n\n## [afstand] Hoe verder weg, hoe zwakker de kortsluiting\n\nEen kabel is een weerstand. De stroom gaat heen over de fase en terug over de neuter, dus hij legt de lengte twee keer af. Een langere of dunnere kabel geeft meer weerstand, en dus minder kortsluitstroom aan het einde.\n\n[[short-circuit-distance]]\n\nHet AREI geeft daarvoor een vereenvoudigde formule voor de kleinste kortsluitstroom, aan het verste punt van de kring:\n\n**Ik min = 0,8 · U · S ÷ (1,5 · ρ · 2 · L)**\n\n- **0,8**: de spanning zakt in tijdens de fout.\n- **U**: 230 V tussen fase en neuter.\n- **S**: de doorsnede van de kabel in mm².\n- **1,5**: een warme kabel heeft meer weerstand.\n- **ρ**: de soortelijke weerstand, 0,0178 voor koper en 0,0286 voor aluminium.\n- **2 · L**: heen en terug, L in meter.\n\nVerdubbel je de lengte, dan halveert de kortsluitstroom. Verdubbel je de doorsnede, dan verdubbelt ze.\n\n:::source 5.3.5.5.h\n\n## [uitschakelvermogen] Controle 1: overleeft de automaat de kortsluiting?\n\nVlak aan het bord houdt bijna niets de stroom tegen, behalve de aansluiting zelf. Dat is de grootste kortsluitstroom, **Ik max**. Elke automaat heeft een opgedrukte grens: zijn **uitschakelvermogen** (Icn), bijvoorbeeld 3000, 6000 of 10000 A. Is de kortsluitstroom groter, dan kan de automaat dichtlassen of openbarsten in plaats van open te gaan.\n\nDe regel: **uitschakelvermogen ≥ Ik max** op de plaats van de automaat.\n\nIn een woning legt het AREI de getallen vast:\n\n| Waar | Regel |\n| --- | --- |\n| Na de hoofddifferentieel, aan de uitgang van de eerste rij automaten | De kortsluitstroom is hoogstens 3000 A |\n| Automaten en smeltzekeringen in de woning | Uitschakelvermogen minstens 3000 A |\n| Beveiliging van de netbeheerder | Uitschakelvermogen minstens 6000 A |\n| Eerste automaten na de beveiliging van de netbeheerder | Energiebeperkingsklasse 3 |\n\nDaarom volstaat een gewone automaat met 3000 A in een woning. In een bedrijfsgebouw met een eigen transformator kan de kortsluitstroom aan het hoofdbord 20 kA of meer zijn. Dan moet je ze berekenen en een automaat kiezen die dat aankan.\n\nEen kleiner uitschakelvermogen mag wel als een toestel ervoor de stroom genoeg beperkt. Dat heet filiatie. Het kan alleen met de filiatietabellen van de fabrikant, en die combinatie staat dan op het schema.\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5.e\n\n## [uitschakelcurve] Hoe een automaat beslist wanneer hij afschakelt\n\nEen automaat heeft twee mechanismen. Het **thermische** deel warmt langzaam op en vangt overbelasting op: iets te veel stroom gedurende minuten. Het **magnetische** deel slaat meteen af als de stroom een veelvoud van de nominale waarde is. Dat deel vangt de kortsluiting op.\n\nDe letter zegt waar het magnetische deel zit:\n\n| Curve | Schakelt meteen af tussen | Voor |\n| --- | --- | --- |\n| B | 3 en 5 × de nominale stroom | Gewone kringen zonder inschakelpiek, lange kabels |\n| C | 5 en 10 × | Stopcontacten, verlichting, kleine motoren |\n| D | 10 en 20 × | Motoren, transformatoren, lasapparaten |\n\nBinnen die band verschilt het per exemplaar. Alleen de bovengrens is gegarandeerd. Die stroom heet de **aanspreekstroom** (Ia): voor een B16 is dat 5 × 16 = 80 A, voor een C16 160 A.\n\n[[breaker-trip-curve]]\n\n:::source 5.3.5.5.h\n\n## [maximale_lengte] Controle 2: is de kortsluiting groot genoeg om af te schakelen?\n\nNu komen afstand en curve samen. Aan het einde van de kabel moet de kleinste kortsluitstroom Ik min minstens de aanspreekstroom Ia halen: **Ik min ≥ Ia**. Lukt dat niet, dan schakelt de automaat alleen thermisch af, na seconden of minuten, terwijl de kabel in de muur opwarmt.\n\nZo krijgt elke combinatie van automaat en kabel een **maximale lengte**:\n\n| 16 A op | B | C | D |\n| --- | --- | --- | --- |\n| 1,5 mm² | 64 m | 32 m | 16 m |\n| 2,5 mm² | 107 m | 53 m | 26 m |\n\nDe meeste kamers zitten daar ruim onder. Een tuinhuis, een stal, een lange werkplaatsmuur of de voeding naar een onderbord haalt die grens wel. Elke stap van B naar C naar D halveert de maximale lengte.\n\n[[short-circuit-check]]\n\nIs een kring te lang, dan heb je drie oplossingen: een **kortere** kabel, een **dikkere** kabel, of een automaat met een **lagere aanspreekstroom** (een lagere nominale stroom, of B in plaats van C).\n\n:::source 4.4.2.1, 5.3.5.5.h\n\n## [aanraakveiligheid] Aanraakveiligheid: TT of TN\n\nRaakt de fase de metalen behuizing van een toestel, dan staat die onder spanning. Hoe die fout afgeschakeld wordt, hangt af van het aardingsstelsel.\n\n[[earth-fault-loop]]\n\nIn een gewone Belgische woning (TT) doet de differentieel het werk: de stroom door de grond is te klein voor een automaat. In een gebouw met een eigen transformator (TN) loopt de fout terug over de beschermingsgeleider in de kabel. Dan is het een echte kortsluiting en moet de automaat zelf afschakelen, voor een eindkring in de praktijk binnen 0,4 s en voor een voeding naar een ander bord binnen 5 s. De automaat moet dan dus ook aan het einde van de kabel nog magnetisch afschakelen.\n\n:::source 4.2.4.3, 4.2.4.4\n\n## [instelbare_automaat] Grote automaten: instellen in plaats van een letter\n\nVanaf ongeveer 100 A gebruik je een vermogensschakelaar met instelbare drempels in plaats van een curve:\n\n| Instelling | Wat ze doet |\n| --- | --- |\n| Ir | De trage, thermische drempel. Vergelijkbaar met de nominale stroom van een gewone automaat. |\n| Isd + tsd | Een middelste drempel die bewust even wacht (tsd), zodat een automaat verderop eerst de kans krijgt. |\n| Ii | De onmiddellijke drempel, zoals het magnetische deel van een gewone automaat. |\n\nDe aanspreekstroom is dan de laagste drempel die op tijd werkt. Ii telt altijd. Isd telt alleen als de wachttijd tsd binnen de toegelaten tijd past.\n\n## [smeltzekering] Smeltzekeringen: gG of aM\n\nEen smeltzekering heeft geen letter maar een klasse. **gG** is de gewone zekering die kabels beschermt. De norm garandeert bij welke stroom ze binnen een bepaalde tijd gesmolten is: een gG 63 A smelt gegarandeerd binnen 5 s bij 320 A. **aM** is een motorzekering. Ze vangt alleen kortsluitingen op en laat overbelasting over aan een motorbeveiliging.\n\nVoor een smeltzekering geldt dezelfde controle als voor een automaat: de kleinste kortsluitstroom aan het einde van de kabel moet de zekering doen smelten.\n\n:::source 5.3.5.5.d, 5.3.5.5.h\n\n## [woorden] Woorden\n\n| Symbool | Betekenis |\n| --- | --- |\n| Ik | Kortsluitstroom |\n| Ik max | Grootste kortsluitstroom, aan het bord |\n| Ik min | Kleinste kortsluitstroom, aan het verste punt |\n| Icn | Uitschakelvermogen van de automaat |\n| Ia | Aanspreekstroom: de stroom die de automaat gegarandeerd snel doet afschakelen |\n| In | Nominale stroom van de automaat of zekering |\n\n:::condui title=\"Handig met Condui\"\nMet de module Engineering berekent Condui voor elke kring Ik max, Ik min en de maximale lengte, en markeert de kringen die niet voldoen.\n:::\n\n## Bronnen in AREI Boek 1\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5\n",
+        "sections": [
+          {
+            "id": "wat_is_kortsluiting",
+            "title": "Een kortsluiting is een kortere weg voor de stroom",
+            "level": 2,
+            "offset": 523,
+            "endOffset": 1355
+          },
+          {
+            "id": "afstand",
+            "title": "Hoe verder weg, hoe zwakker de kortsluiting",
+            "level": 2,
+            "offset": 1355,
+            "endOffset": 2250
+          },
+          {
+            "id": "uitschakelvermogen",
+            "title": "Controle 1: overleeft de automaat de kortsluiting?",
+            "level": 2,
+            "offset": 2250,
+            "endOffset": 3669
+          },
+          {
+            "id": "uitschakelcurve",
+            "title": "Hoe een automaat beslist wanneer hij afschakelt",
+            "level": 2,
+            "offset": 3669,
+            "endOffset": 4568
+          },
+          {
+            "id": "maximale_lengte",
+            "title": "Controle 2: is de kortsluiting groot genoeg om af te schakelen?",
+            "level": 2,
+            "offset": 4568,
+            "endOffset": 5584
+          },
+          {
+            "id": "aanraakveiligheid",
+            "title": "Aanraakveiligheid: TT of TN",
+            "level": 2,
+            "offset": 5584,
+            "endOffset": 6324
+          },
+          {
+            "id": "instelbare_automaat",
+            "title": "Grote automaten: instellen in plaats van een letter",
+            "level": 2,
+            "offset": 6324,
+            "endOffset": 7007
+          },
+          {
+            "id": "smeltzekering",
+            "title": "Smeltzekeringen: gG of aM",
+            "level": 2,
+            "offset": 7007,
+            "endOffset": 7594
+          },
+          {
+            "id": "woorden",
+            "title": "Woorden",
+            "level": 2,
+            "offset": 7594,
+            "endOffset": 8217
+          }
+        ]
       }
     },
     "en": {
@@ -712,6 +835,129 @@
             "endOffset": 4412
           }
         ]
+      },
+      "/terms/selectivity": {
+        "title": "Selectivity",
+        "summary": "Why only the nearest breaker or fuse may trip when there is a fault, how you check that with rated current and trip curve, and where AREI requires it. With an interactive drawing.",
+        "sourcePath": "apps/arei/src/content/arei-content/en/terms-selectivity.md",
+        "contentHash": "862c48195ff59e8f35d1d0590f981ad4077e8e9070f8e0ef75ea64c22e0dd174",
+        "markdown": "An installation is selective if, in a fault, only the breaker or fuse closest to that fault trips, and everything above it keeps working. A short circuit in the garden lighting may switch off the garden circuit, not the whole house. AREI requires selectivity for safety circuits and critical circuits. In a home it is good workmanship: anyone who has ever searched for the main switch in the dark knows why.\n\nHow a breaker trips and what Ia and the curve mean is covered first under [Short circuit](/en/terms/short-circuit#uitschakelcurve).\n\n:::source 5.5.7.1, 5.5.7.2, 5.6.2.4\n\n## [overbelasting] In an overload: the rated currents must differ enough\n\nIn an overload the thermal part of both breakers works. A breaker is only guaranteed to trip at 1.45 × its rated current, and may already trip from 1.13 ×. A 32 A breaker under a 40 A main breaker is therefore only certain to trip at 46 A, while the 40 A breaker may already trip from 45 A. Who goes first is down to chance.\n\n| Ratio upstream ÷ downstream | In an overload |\n| --- | --- |\n| Less than 1.28 (1.45 ÷ 1.13) | Not selective: both may trip |\n| 1.28 to 1.6 | Tight: the bands almost touch |\n| 1.6 or more | Selective, the manufacturers' rule of thumb |\n\nExamples: 25 A above 16 A is 1.56, just tight. 40 A above 20 A is 2, selective. Two 20 A breakers in series are never selective.\n\n## [kortsluiting] In a short circuit: the magnetic bands must not overlap\n\nIn a short circuit the magnetic part works, and that is equally fast in every breaker: a few milliseconds. Two breakers are then only selective as long as the short-circuit current stays below the magnetic band of the upstream breaker. That limit is called the **selectivity limit** (Is).\n\nFor a C40 as main breaker it is 5 × 40 = 200 A. A short circuit of 150 A behind a B16 trips only the B16. A short circuit of 1000 A close to the board may trip both.\n\n[[selectivity-curves]]\n\nTwo ordinary breakers are therefore almost always only **partially selective**: for small short circuits yes, for large ones no. If the bands overlap completely, for example a B25 above a C16 (75 A against 160 A), there is no selectivity in a short circuit. Full selectivity above the selectivity limit is only possible with the manufacturer's selectivity tables, because current-limiting breakers do better in practice than the curve promises.\n\n## [smeltzekeringen] Fuses\n\nTwo gG fuses are fully selective if the upper one is at least 1.6 times as large as the lower one, and both are at least 16 A. A gG 63 A above a gG 32 A is therefore selective, a gG 32 A above a gG 25 A is not.\n\nA fuse above a breaker, or the other way round, follows no simple rule. Use the manufacturer's tables for that: they state up to which short-circuit current a combination is selective.\n\n## [tijdselectiviteit] Waiting for the lower breaker\n\nLarge power circuit breakers can be given a short delay (tsd). The upper breaker then deliberately waits 0.1 to 0.5 s, so the lower one can trip first. That keeps a factory running when one machine causes a short circuit.\n\nThe same exists for RCDs: a selective RCD (type S) waits a moment, so a 30 mA RCD behind it trips first. The sensitivity must also be right: never a 30 mA RCD above a 300 mA RCD. You can read that under [Protection](/en/issues/protection#main-rcd).\n\n:::source 5.3.5.3\n\n## [filiatie] Selectivity is not back-up protection\n\nWith back-up protection (filiation) the upper breaker helps the lower one to break a short circuit that is too large for the lower one alone. They often trip together: that is exactly the opposite of selectivity. Back-up protection is about the [breaking capacity](/en/terms/short-circuit#uitschakelvermogen), selectivity is about which breaker trips.\n\n:::source 4.4.1.3\n\n## [woning] In practice in a home\n\nThe grid operator's protection in the meter cupboard is often 40 A. A hob on 32 A or an EV charger on 32 A below it is not selective in an overload: an overloaded hob can switch off the whole home. That is allowed, but annoying. Ordinary circuits of 16 and 20 A under 40 A are selective in an overload, and in a short circuit up to the magnetic limit of the main breaker.\n\n:::condui title=\"Useful in Condui\"\nCondui compares every breaker and fuse with the nearest one above it and reports the pairs that are not selective in an overload.\n:::\n\n## Sources in AREI Book 1\n\n:::source 4.4.1.3, 5.3.5.3, 5.5.7.1, 5.5.7.2, 5.6.2.4\n",
+        "sections": [
+          {
+            "id": "overbelasting",
+            "title": "In an overload: the rated currents must differ enough",
+            "level": 2,
+            "offset": 579,
+            "endOffset": 1347
+          },
+          {
+            "id": "kortsluiting",
+            "title": "In a short circuit: the magnetic bands must not overlap",
+            "level": 2,
+            "offset": 1347,
+            "endOffset": 2349
+          },
+          {
+            "id": "smeltzekeringen",
+            "title": "Fuses",
+            "level": 2,
+            "offset": 2349,
+            "endOffset": 2775
+          },
+          {
+            "id": "tijdselectiviteit",
+            "title": "Waiting for the lower breaker",
+            "level": 2,
+            "offset": 2775,
+            "endOffset": 3321
+          },
+          {
+            "id": "filiatie",
+            "title": "Selectivity is not back-up protection",
+            "level": 2,
+            "offset": 3321,
+            "endOffset": 3746
+          },
+          {
+            "id": "woning",
+            "title": "In practice in a home",
+            "level": 2,
+            "offset": 3746,
+            "endOffset": 4405
+          }
+        ]
+      },
+      "/terms/short-circuit": {
+        "title": "Short circuit",
+        "summary": "What a short circuit is, why every breaker has to pass two checks, and how cable length, trip curve and breaking capacity fit together. With interactive drawings.",
+        "sourcePath": "apps/arei/src/content/arei-content/en/terms-short-circuit.md",
+        "contentHash": "104a77896245f448617652e3d42a1f638642e3d211368229d27d628b368c0a33",
+        "markdown": "During a short circuit a breaker has two jobs: it must trip, and it must survive tripping. AREI asks for both in 4.4.2.1. You test the first job at the end of the cable, where the short-circuit current is smallest. You test the second at the board, where it is largest. If both ends check out, every fault in between does too.\n\nWhat a breaker and a fuse are, and what the letters B, C and D mean, is covered under [Protection devices](/en/terms/protection-devices).\n\n## [wat_is_kortsluiting] A short circuit is a shortcut for the current\n\nNormally the current flows through the appliance, which limits it to a few amps. In a short circuit the phase touches the neutral or the earth directly. Then only the cables hold the current back, and it shoots up to hundreds or thousands of amps. A 60 W lamp draws 0.3 A; a short circuit on the same circuit easily reaches 1000 A.\n\nA short circuit is not the same as an overload. In an overload slightly too much current flows for minutes: three electric heaters on one circuit. In a short circuit far too much current flows, and it has to be gone within a fraction of a second. You can also read the difference under [Overload or short circuit](/en/issues/overcurrent-protection#overload-short-circuit).\n\n:::source 4.4.1.1, 4.4.2.1\n\n## [afstand] The further away, the weaker the short circuit\n\nA cable is a resistance. The current runs out over the phase and back over the neutral, so it covers the length twice. A longer or thinner cable has more resistance, and so less short-circuit current at the end.\n\n[[short-circuit-distance]]\n\nAREI gives a simplified formula for the smallest short-circuit current, at the furthest point of the circuit:\n\n**Ik min = 0.8 · U · S ÷ (1.5 · ρ · 2 · L)**\n\n- **0.8**: the voltage dips during the fault.\n- **U**: 230 V between phase and neutral.\n- **S**: the cross-section of the cable in mm².\n- **1.5**: a warm cable has more resistance.\n- **ρ**: the resistivity, 0.0178 for copper and 0.0286 for aluminium.\n- **2 · L**: out and back, L in metres.\n\nDouble the length and the short-circuit current halves. Double the cross-section and it doubles.\n\n:::source 5.3.5.5.h\n\n## [uitschakelvermogen] Check 1: does the breaker survive the short circuit?\n\nRight at the board almost nothing holds the current back, except the connection itself. That is the largest short-circuit current, **Ik max**. Every breaker has a limit printed on it: its **breaking capacity** (Icn), for example 3000, 6000 or 10000 A. If the short-circuit current is larger, the breaker can weld shut or burst open instead of opening.\n\nThe rule: **breaking capacity ≥ Ik max** at the location of the breaker.\n\nIn a home AREI fixes the numbers:\n\n| Where | Rule |\n| --- | --- |\n| After the main RCD, at the output of the first row of breakers | The short-circuit current is at most 3000 A |\n| Breakers and fuses in the home | Breaking capacity of at least 3000 A |\n| Protection of the grid operator | Breaking capacity of at least 6000 A |\n| First breakers after the grid operator's protection | Energy limiting class 3 |\n\nThat is why an ordinary 3000 A breaker is enough in a home. In a commercial building with its own transformer, the short-circuit current at the main board can be 20 kA or more. Then you have to calculate it and choose a breaker that can handle it.\n\nA lower breaking capacity is allowed if a device upstream limits the current enough. That is called back-up protection (filiation). It only works with the manufacturer's back-up tables, and the combination is then shown on the diagram.\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5.e\n\n## [uitschakelcurve] How a breaker decides when to trip\n\nA breaker has two mechanisms. The **thermal** part heats up slowly and handles overload: slightly too much current for minutes. The **magnetic** part trips at once when the current is a multiple of the rated value. That part handles the short circuit.\n\nThe letter tells you where the magnetic part sits:\n\n| Curve | Trips instantly between | For |\n| --- | --- | --- |\n| B | 3 and 5 × the rated current | Ordinary circuits without an inrush peak, long cables |\n| C | 5 and 10 × | Sockets, lighting, small motors |\n| D | 10 and 20 × | Motors, transformers, welding equipment |\n\nWithin that band it differs from one unit to the next. Only the upper limit is guaranteed. That current is the **trip current** (Ia): for a B16 it is 5 × 16 = 80 A, for a C16 160 A.\n\n[[breaker-trip-curve]]\n\n:::source 5.3.5.5.h\n\n## [maximale_lengte] Check 2: is the short circuit large enough to trip?\n\nNow distance and curve come together. At the end of the cable the smallest short-circuit current Ik min must reach at least the trip current Ia: **Ik min ≥ Ia**. If it does not, the breaker only trips thermally, after seconds or minutes, while the cable heats up inside the wall.\n\nSo every combination of breaker and cable gets a **maximum length**:\n\n| 16 A on | B | C | D |\n| --- | --- | --- | --- |\n| 1.5 mm² | 64 m | 32 m | 16 m |\n| 2.5 mm² | 107 m | 53 m | 26 m |\n\nMost rooms are well below that. A garden shed, a stable, a long workshop wall or the feeder to a sub-board does reach that limit. Every step from B to C to D halves the maximum length.\n\n[[short-circuit-check]]\n\nIf a circuit is too long, you have three fixes: a **shorter** cable, a **thicker** cable, or a breaker with a **lower trip current** (a lower rated current, or B instead of C).\n\n:::source 4.4.2.1, 5.3.5.5.h\n\n## [aanraakveiligheid] Touch safety: TT or TN\n\nIf the phase touches the metal casing of an appliance, the casing is live. How that fault is cleared depends on the earthing system.\n\n[[earth-fault-loop]]\n\nIn an ordinary Belgian home (TT) the RCD does the work: the current through the ground is too small for a breaker. In a building with its own transformer (TN) the fault current returns over the protective conductor in the cable. Then it is a real short circuit and the breaker itself must trip: for a final circuit in practice within 0.4 s, and for a feeder to another board within 5 s. So the breaker must still trip magnetically at the end of the cable.\n\n:::source 4.2.4.3, 4.2.4.4\n\n## [instelbare_automaat] Large breakers: settings instead of a letter\n\nFrom about 100 A you use a power circuit breaker with adjustable thresholds instead of a curve:\n\n| Setting | What it does |\n| --- | --- |\n| Ir | The slow, thermal threshold. Comparable to the rated current of an ordinary breaker. |\n| Isd + tsd | A middle threshold that deliberately waits a moment (tsd), so a breaker downstream gets the first chance. |\n| Ii | The instantaneous threshold, like the magnetic part of an ordinary breaker. |\n\nThe trip current is then the lowest threshold that works in time. Ii always counts. Isd only counts if the delay tsd fits within the permitted time.\n\n## [smeltzekering] Fuses: gG or aM\n\nA fuse has no letter but a class. **gG** is the ordinary fuse that protects cables. The standard guarantees at which current it has blown within a given time: a gG 63 A is guaranteed to blow within 5 s at 320 A. **aM** is a motor fuse. It only handles short circuits and leaves overload to a motor protection device.\n\nThe same check applies to a fuse as to a breaker: the smallest short-circuit current at the end of the cable must make the fuse blow.\n\n:::source 5.3.5.5.d, 5.3.5.5.h\n\n## [woorden] Terms\n\n| Symbol | Meaning |\n| --- | --- |\n| Ik | Short-circuit current |\n| Ik max | Largest short-circuit current, at the board |\n| Ik min | Smallest short-circuit current, at the furthest point |\n| Icn | Breaking capacity of the breaker |\n| Ia | Trip current: the current that is guaranteed to make the breaker trip quickly |\n| In | Rated current of the breaker or fuse |\n\n:::condui title=\"Useful in Condui\"\nWith the Engineering module, Condui calculates Ik max, Ik min and the maximum length for every circuit, and flags the circuits that do not comply.\n:::\n\n## Sources in AREI Book 1\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5\n",
+        "sections": [
+          {
+            "id": "wat_is_kortsluiting",
+            "title": "A short circuit is a shortcut for the current",
+            "level": 2,
+            "offset": 467,
+            "endOffset": 1274
+          },
+          {
+            "id": "afstand",
+            "title": "The further away, the weaker the short circuit",
+            "level": 2,
+            "offset": 1274,
+            "endOffset": 2144
+          },
+          {
+            "id": "uitschakelvermogen",
+            "title": "Check 1: does the breaker survive the short circuit?",
+            "level": 2,
+            "offset": 2144,
+            "endOffset": 3585
+          },
+          {
+            "id": "uitschakelcurve",
+            "title": "How a breaker decides when to trip",
+            "level": 2,
+            "offset": 3585,
+            "endOffset": 4445
+          },
+          {
+            "id": "maximale_lengte",
+            "title": "Check 2: is the short circuit large enough to trip?",
+            "level": 2,
+            "offset": 4445,
+            "endOffset": 5407
+          },
+          {
+            "id": "aanraakveiligheid",
+            "title": "Touch safety: TT or TN",
+            "level": 2,
+            "offset": 5407,
+            "endOffset": 6095
+          },
+          {
+            "id": "instelbare_automaat",
+            "title": "Large breakers: settings instead of a letter",
+            "level": 2,
+            "offset": 6095,
+            "endOffset": 6756
+          },
+          {
+            "id": "smeltzekering",
+            "title": "Fuses: gG or aM",
+            "level": 2,
+            "offset": 6756,
+            "endOffset": 7277
+          },
+          {
+            "id": "woorden",
+            "title": "Terms",
+            "level": 2,
+            "offset": 7277,
+            "endOffset": 7914
+          }
+        ]
       }
     },
     "fr-BE": {
@@ -1062,6 +1308,129 @@
             "level": 2,
             "offset": 4773,
             "endOffset": 5287
+          }
+        ]
+      },
+      "/terms/selectivity": {
+        "title": "Sélectivité",
+        "summary": "Pourquoi, en cas de défaut, seul le disjoncteur ou le fusible le plus proche doit couper, comment vous le vérifiez avec le courant nominal et la courbe de déclenchement, et où le RGIE l'impose. Avec un dessin interactif.",
+        "sourcePath": "apps/arei/src/content/arei-content/fr-BE/terms-selectivity.md",
+        "contentHash": "4d7d38854e04b3d435ff0d1effb801f3f0a14316ad08c87e38099fe4aae3c9d8",
+        "markdown": "Une installation est sélective si, en cas de défaut, seul le disjoncteur ou le fusible le plus proche de ce défaut coupe, et que tout ce qui est en amont continue à fonctionner. Un court-circuit dans l'éclairage du jardin peut couper le circuit du jardin, pas toute la maison. Le RGIE impose la sélectivité pour les circuits de sécurité et les circuits critiques. Dans une habitation, c'est du bon travail : qui a déjà cherché l'interrupteur général dans le noir sait pourquoi.\n\nComment un disjoncteur coupe et ce que signifient Ia et la courbe, vous le lirez d'abord sous [Court-circuit](/fr/terms/short-circuit#uitschakelcurve).\n\n:::source 5.5.7.1, 5.5.7.2, 5.6.2.4\n\n## [overbelasting] En cas de surcharge : le courant nominal doit assez différer\n\nEn cas de surcharge, la partie thermique des deux disjoncteurs travaille. Un disjoncteur ne coupe à coup sûr qu'à 1,45 × son courant nominal, et peut déjà couper à partir de 1,13 ×. Un disjoncteur de 32 A sous un disjoncteur général de 40 A ne coupe donc à coup sûr qu'à 46 A, alors que celui de 40 A peut déjà couper à partir de 45 A. Qui part en premier est une question de hasard.\n\n| Rapport amont ÷ aval | En cas de surcharge |\n| --- | --- |\n| Inférieur à 1,28 (1,45 ÷ 1,13) | Non sélectif : les deux peuvent couper |\n| 1,28 à 1,6 | Juste : les plages se touchent presque |\n| 1,6 ou plus | Sélectif, la règle pratique des fabricants |\n\nExemples : 25 A au-dessus de 16 A donne 1,56, juste. 40 A au-dessus de 20 A donne 2, sélectif. Deux disjoncteurs de 20 A l'un derrière l'autre ne sont jamais sélectifs.\n\n## [kortsluiting] En cas de court-circuit : les plages magnétiques ne peuvent pas se chevaucher\n\nEn cas de court-circuit, c'est la partie magnétique qui travaille, et elle est aussi rapide dans tous les disjoncteurs : quelques millisecondes. Deux disjoncteurs ne sont alors sélectifs que tant que le courant de court-circuit reste sous la plage magnétique du disjoncteur amont. Cette limite s'appelle la **limite de sélectivité** (Is).\n\nPour un C40 comme disjoncteur général, c'est 5 × 40 = 200 A. Un court-circuit de 150 A derrière un B16 ne fait couper que le B16. Un court-circuit de 1000 A près du tableau peut faire couper les deux.\n\n[[selectivity-curves]]\n\nDeux disjoncteurs ordinaires ne sont donc presque toujours que **partiellement sélectifs** : pour les petits courts-circuits oui, pour les grands non. Si les plages se chevauchent entièrement, par exemple un B25 au-dessus d'un C16 (75 A contre 160 A), il n'y a pas de sélectivité en cas de court-circuit. Une sélectivité totale au-delà de la limite de sélectivité n'est possible qu'avec les tableaux de sélectivité du fabricant, car les disjoncteurs limiteurs de courant font mieux en pratique que ce que la courbe promet.\n\n## [smeltzekeringen] Fusibles\n\nDeux fusibles gG sont totalement sélectifs si celui du dessus est au moins 1,6 fois plus grand que celui du dessous, et que les deux font au moins 16 A. Un gG 63 A au-dessus d'un gG 32 A est donc sélectif, un gG 32 A au-dessus d'un gG 25 A ne l'est pas.\n\nUn fusible au-dessus d'un disjoncteur, ou l'inverse, ne suit pas de règle simple. Utilisez pour cela les tableaux du fabricant : ils indiquent jusqu'à quel courant de court-circuit une combinaison est sélective.\n\n## [tijdselectiviteit] Attendre le disjoncteur du dessous\n\nLes gros disjoncteurs de puissance peuvent recevoir une courte temporisation (tsd). Le disjoncteur du dessus attend alors volontairement 0,1 à 0,5 s, pour que celui du dessous coupe d'abord. Une usine continue ainsi de tourner quand une seule machine provoque un court-circuit.\n\nCela existe aussi pour les différentiels : un différentiel sélectif (type S) attend un instant, pour qu'un différentiel de 30 mA placé derrière coupe d'abord. La sensibilité doit aussi être cohérente : jamais un différentiel de 30 mA au-dessus d'un différentiel de 300 mA. Vous le lisez sous [Protection](/fr/issues/protection#main-rcd).\n\n:::source 5.3.5.3\n\n## [filiatie] La sélectivité n'est pas la filiation\n\nAvec la filiation, le disjoncteur du dessus aide celui du dessous à couper un court-circuit trop grand pour celui du dessous seul. Ils coupent alors souvent ensemble : c'est exactement le contraire de la sélectivité. La filiation concerne le [pouvoir de coupure](/fr/terms/short-circuit#uitschakelvermogen), la sélectivité concerne quel disjoncteur coupe.\n\n:::source 4.4.1.3\n\n## [woning] En pratique dans une habitation\n\nLa protection du gestionnaire de réseau dans l'armoire de compteur est souvent de 40 A. Une plaque de cuisson de 32 A ou une borne de recharge de 32 A en dessous n'est pas sélective en cas de surcharge : une plaque de cuisson en surcharge peut couper toute l'habitation. C'est autorisé, mais gênant. Les circuits ordinaires de 16 et 20 A sous 40 A sont sélectifs en cas de surcharge, et en cas de court-circuit jusqu'à la limite magnétique du disjoncteur général.\n\n:::condui title=\"Utile dans Condui\"\nCondui compare chaque disjoncteur et chaque fusible avec le plus proche au-dessus, et signale les paires qui ne sont pas sélectives en cas de surcharge.\n:::\n\n## Sources dans le Livre 1 du RGIE\n\n:::source 4.4.1.3, 5.3.5.3, 5.5.7.1, 5.5.7.2, 5.6.2.4\n",
+        "sections": [
+          {
+            "id": "overbelasting",
+            "title": "En cas de surcharge : le courant nominal doit assez différer",
+            "level": 2,
+            "offset": 669,
+            "endOffset": 1560
+          },
+          {
+            "id": "kortsluiting",
+            "title": "En cas de court-circuit : les plages magnétiques ne peuvent pas se chevaucher",
+            "level": 2,
+            "offset": 1560,
+            "endOffset": 2747
+          },
+          {
+            "id": "smeltzekeringen",
+            "title": "Fusibles",
+            "level": 2,
+            "offset": 2747,
+            "endOffset": 3246
+          },
+          {
+            "id": "tijdselectiviteit",
+            "title": "Attendre le disjoncteur du dessous",
+            "level": 2,
+            "offset": 3246,
+            "endOffset": 3942
+          },
+          {
+            "id": "filiatie",
+            "title": "La sélectivité n'est pas la filiation",
+            "level": 2,
+            "offset": 3942,
+            "endOffset": 4371
+          },
+          {
+            "id": "woning",
+            "title": "En pratique dans une habitation",
+            "level": 2,
+            "offset": 4371,
+            "endOffset": 5165
+          }
+        ]
+      },
+      "/terms/short-circuit": {
+        "title": "Court-circuit",
+        "summary": "Ce qu'est un court-circuit, pourquoi chaque disjoncteur doit réussir deux contrôles et comment la longueur du câble, la courbe de déclenchement et le pouvoir de coupure sont liés. Avec des dessins interactifs.",
+        "sourcePath": "apps/arei/src/content/arei-content/fr-BE/terms-short-circuit.md",
+        "contentHash": "55bfa8106c7dc603ec77795b61315106fbd4a6ce13a477993fa50c09bf2f6f46",
+        "markdown": "En cas de court-circuit, un disjoncteur a deux tâches : il doit couper, et il doit survivre à cette coupure. Le RGIE exige les deux au point 4.4.2.1. Vous testez la première tâche au bout du câble, là où le courant de court-circuit est le plus faible. Vous testez la seconde au tableau, là où il est le plus élevé. Si les deux extrémités sont en ordre, toutes les fautes entre les deux le sont aussi.\n\nCe que sont un disjoncteur et un fusible, et ce que signifient les lettres B, C et D, vous le lirez dans [Appareils de protection](/fr/terms/protection-devices).\n\n## [wat_is_kortsluiting] Un court-circuit est un raccourci pour le courant\n\nNormalement, le courant traverse l'appareil, qui le limite à quelques ampères. Lors d'un court-circuit, la phase touche directement le neutre ou la terre. Alors seuls les câbles retiennent encore le courant, et il grimpe à des centaines ou des milliers d'ampères. Une lampe de 60 W consomme 0,3 A ; un court-circuit sur le même circuit atteint vite 1000 A.\n\nUn court-circuit n'est pas une surcharge. Lors d'une surcharge, le courant est à peine trop élevé, pendant des minutes : trois radiateurs électriques sur un seul circuit. Lors d'un court-circuit, le courant est beaucoup trop élevé et doit disparaître en une fraction de seconde. Vous retrouvez la différence sous [Surcharge ou court-circuit](/fr/issues/overcurrent-protection#overload-short-circuit).\n\n:::source 4.4.1.1, 4.4.2.1\n\n## [afstand] Plus c'est loin, plus le court-circuit est faible\n\nUn câble est une résistance. Le courant part par la phase et revient par le neutre, il parcourt donc la longueur deux fois. Un câble plus long ou plus fin a plus de résistance, et donc moins de courant de court-circuit au bout.\n\n[[short-circuit-distance]]\n\nLe RGIE donne pour cela une formule simplifiée du plus petit courant de court-circuit, au point le plus éloigné du circuit :\n\n**Ik min = 0,8 · U · S ÷ (1,5 · ρ · 2 · L)**\n\n- **0,8** : la tension chute pendant le défaut.\n- **U** : 230 V entre phase et neutre.\n- **S** : la section du câble en mm².\n- **1,5** : un câble chaud a plus de résistance.\n- **ρ** : la résistivité, 0,0178 pour le cuivre et 0,0286 pour l'aluminium.\n- **2 · L** : aller et retour, L en mètres.\n\nSi vous doublez la longueur, le courant de court-circuit est divisé par deux. Si vous doublez la section, il double.\n\n:::source 5.3.5.5.h\n\n## [uitschakelvermogen] Contrôle 1 : le disjoncteur survit-il au court-circuit ?\n\nJuste au tableau, presque rien ne retient le courant, à part le raccordement lui-même. C'est le plus grand courant de court-circuit, **Ik max**. Chaque disjoncteur porte une limite imprimée : son **pouvoir de coupure** (Icn), par exemple 3000, 6000 ou 10000 A. Si le courant de court-circuit est plus grand, le disjoncteur peut se souder ou éclater au lieu de s'ouvrir.\n\nLa règle : **pouvoir de coupure ≥ Ik max** à l'endroit du disjoncteur.\n\nDans une habitation, le RGIE fixe les chiffres :\n\n| Où | Règle |\n| --- | --- |\n| Après le différentiel général, à la sortie de la première rangée de disjoncteurs | Le courant de court-circuit est de 3000 A au maximum |\n| Disjoncteurs et fusibles dans l'habitation | Pouvoir de coupure d'au moins 3000 A |\n| Protection du gestionnaire de réseau | Pouvoir de coupure d'au moins 6000 A |\n| Premiers disjoncteurs après la protection du gestionnaire de réseau | Classe de limitation d'énergie 3 |\n\nC'est pourquoi un disjoncteur ordinaire de 3000 A suffit dans une habitation. Dans un bâtiment d'entreprise avec son propre transformateur, le courant de court-circuit au tableau principal peut atteindre 20 kA ou plus. Il faut alors le calculer et choisir un disjoncteur qui le supporte.\n\nUn pouvoir de coupure plus faible est autorisé si un appareil en amont limite assez le courant. C'est la filiation. Elle n'est possible qu'avec les tableaux de filiation du fabricant, et cette combinaison figure alors sur le schéma.\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5.e\n\n## [uitschakelcurve] Comment un disjoncteur décide de couper\n\nUn disjoncteur a deux mécanismes. La partie **thermique** chauffe lentement et gère la surcharge : un courant à peine trop élevé pendant des minutes. La partie **magnétique** coupe tout de suite quand le courant atteint un multiple de la valeur nominale. Cette partie gère le court-circuit.\n\nLa lettre indique où se situe la partie magnétique :\n\n| Courbe | Coupe tout de suite entre | Pour |\n| --- | --- | --- |\n| B | 3 et 5 × le courant nominal | Circuits ordinaires sans pointe de démarrage, longs câbles |\n| C | 5 et 10 × | Prises, éclairage, petits moteurs |\n| D | 10 et 20 × | Moteurs, transformateurs, appareils de soudage |\n\nDans cette plage, cela varie d'un exemplaire à l'autre. Seule la limite supérieure est garantie. Ce courant est le **courant de déclenchement** (Ia) : pour un B16, c'est 5 × 16 = 80 A, pour un C16 160 A.\n\n[[breaker-trip-curve]]\n\n:::source 5.3.5.5.h\n\n## [maximale_lengte] Contrôle 2 : le court-circuit est-il assez grand pour couper ?\n\nLa distance et la courbe se rejoignent ici. Au bout du câble, le plus petit courant de court-circuit Ik min doit atteindre au moins le courant de déclenchement Ia : **Ik min ≥ Ia**. Sinon, le disjoncteur ne coupe que thermiquement, après des secondes ou des minutes, pendant que le câble chauffe dans le mur.\n\nChaque combinaison de disjoncteur et de câble reçoit ainsi une **longueur maximale** :\n\n| 16 A sur | B | C | D |\n| --- | --- | --- | --- |\n| 1,5 mm² | 64 m | 32 m | 16 m |\n| 2,5 mm² | 107 m | 53 m | 26 m |\n\nLa plupart des pièces restent largement en dessous. Un abri de jardin, une étable, un long mur d'atelier ou l'alimentation d'un sous-tableau atteignent bien cette limite. Chaque pas de B vers C puis D divise la longueur maximale par deux.\n\n[[short-circuit-check]]\n\nSi un circuit est trop long, vous avez trois solutions : un câble **plus court**, un câble **plus gros**, ou un disjoncteur avec un **courant de déclenchement plus bas** (un courant nominal plus bas, ou B au lieu de C).\n\n:::source 4.4.2.1, 5.3.5.5.h\n\n## [aanraakveiligheid] Sécurité au contact : TT ou TN\n\nSi la phase touche l'enveloppe métallique d'un appareil, celle-ci est sous tension. La façon dont ce défaut est coupé dépend du schéma de liaison à la terre.\n\n[[earth-fault-loop]]\n\nDans une habitation belge ordinaire (TT), c'est le différentiel qui fait le travail : le courant à travers le sol est trop faible pour un disjoncteur. Dans un bâtiment avec son propre transformateur (TN), le courant de défaut revient par le conducteur de protection du câble. C'est alors un vrai court-circuit et le disjoncteur doit couper lui-même : pour un circuit terminal, en pratique en 0,4 s, et pour une alimentation vers un autre tableau en 5 s. Le disjoncteur doit donc encore couper magnétiquement au bout du câble.\n\n:::source 4.2.4.3, 4.2.4.4\n\n## [instelbare_automaat] Gros disjoncteurs : des réglages au lieu d'une lettre\n\nÀ partir d'environ 100 A, vous utilisez un disjoncteur de puissance à seuils réglables au lieu d'une courbe :\n\n| Réglage | Ce qu'il fait |\n| --- | --- |\n| Ir | Le seuil lent, thermique. Comparable au courant nominal d'un disjoncteur ordinaire. |\n| Isd + tsd | Un seuil intermédiaire qui attend volontairement un instant (tsd), pour qu'un disjoncteur en aval ait sa chance en premier. |\n| Ii | Le seuil instantané, comme la partie magnétique d'un disjoncteur ordinaire. |\n\nLe courant de déclenchement est alors le seuil le plus bas qui agit à temps. Ii compte toujours. Isd ne compte que si le temps d'attente tsd reste dans le temps autorisé.\n\n## [smeltzekering] Fusibles : gG ou aM\n\nUn fusible n'a pas de lettre mais une classe. **gG** est le fusible ordinaire qui protège les câbles. La norme garantit à quel courant il a fondu dans un temps donné : un gG 63 A fond à coup sûr en 5 s à 320 A. **aM** est un fusible de moteur. Il ne couvre que les courts-circuits et laisse la surcharge à une protection moteur.\n\nLe même contrôle vaut pour un fusible que pour un disjoncteur : le plus petit courant de court-circuit au bout du câble doit faire fondre le fusible.\n\n:::source 5.3.5.5.d, 5.3.5.5.h\n\n## [woorden] Termes\n\n| Symbole | Signification |\n| --- | --- |\n| Ik | Courant de court-circuit |\n| Ik max | Plus grand courant de court-circuit, au tableau |\n| Ik min | Plus petit courant de court-circuit, au point le plus éloigné |\n| Icn | Pouvoir de coupure du disjoncteur |\n| Ia | Courant de déclenchement : le courant qui fait couper le disjoncteur rapidement, c'est garanti |\n| In | Courant nominal du disjoncteur ou du fusible |\n\n:::condui title=\"Utile dans Condui\"\nAvec le module Engineering, Condui calcule Ik max, Ik min et la longueur maximale pour chaque circuit, et signale les circuits non conformes.\n:::\n\n## Sources dans le Livre 1 du RGIE\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5\n",
+        "sections": [
+          {
+            "id": "wat_is_kortsluiting",
+            "title": "Un court-circuit est un raccourci pour le courant",
+            "level": 2,
+            "offset": 565,
+            "endOffset": 1429
+          },
+          {
+            "id": "afstand",
+            "title": "Plus c'est loin, plus le court-circuit est faible",
+            "level": 2,
+            "offset": 1429,
+            "endOffset": 2356
+          },
+          {
+            "id": "uitschakelvermogen",
+            "title": "Contrôle 1 : le disjoncteur survit-il au court-circuit ?",
+            "level": 2,
+            "offset": 2356,
+            "endOffset": 3936
+          },
+          {
+            "id": "uitschakelcurve",
+            "title": "Comment un disjoncteur décide de couper",
+            "level": 2,
+            "offset": 3936,
+            "endOffset": 4880
+          },
+          {
+            "id": "maximale_lengte",
+            "title": "Contrôle 2 : le court-circuit est-il assez grand pour couper ?",
+            "level": 2,
+            "offset": 4880,
+            "endOffset": 5998
+          },
+          {
+            "id": "aanraakveiligheid",
+            "title": "Sécurité au contact : TT ou TN",
+            "level": 2,
+            "offset": 5998,
+            "endOffset": 6789
+          },
+          {
+            "id": "instelbare_automaat",
+            "title": "Gros disjoncteurs : des réglages au lieu d'une lettre",
+            "level": 2,
+            "offset": 6789,
+            "endOffset": 7513
+          },
+          {
+            "id": "smeltzekering",
+            "title": "Fusibles : gG ou aM",
+            "level": 2,
+            "offset": 7513,
+            "endOffset": 8066
+          },
+          {
+            "id": "woorden",
+            "title": "Termes",
+            "level": 2,
+            "offset": 8066,
+            "endOffset": 8757
           }
         ]
       }
@@ -1423,6 +1792,129 @@
             "endOffset": 5595
           }
         ]
+      },
+      "/terms/selectivity": {
+        "title": "Selektivität",
+        "summary": "Warum bei einem Fehler nur der nächstgelegene Leitungsschutzschalter oder die nächste Sicherung abschalten darf, wie Sie das mit Nennstrom und Auslösekennlinie prüfen und wo AREI es verlangt. Mit einer interaktiven Zeichnung.",
+        "sourcePath": "apps/arei/src/content/arei-content/de/terms-selectivity.md",
+        "contentHash": "08188b4c0f1b7bc615f25280489e74325709c86a314ed48ff4da7fe9f50a6bc7",
+        "markdown": "Eine Anlage ist selektiv, wenn bei einem Fehler nur der Schalter oder die Sicherung abschaltet, die dem Fehler am nächsten liegt, und alles darüber weiterläuft. Ein Kurzschluss in der Gartenbeleuchtung darf den Gartenstromkreis abschalten, nicht das ganze Haus. AREI verlangt Selektivität für Sicherheitsstromkreise und kritische Stromkreise. In einer Wohnung ist sie gutes Handwerk: Wer im Dunkeln schon einmal den Hauptschalter gesucht hat, weiß warum.\n\nWie ein Leitungsschutzschalter abschaltet und was Ia und die Kennlinie bedeuten, lesen Sie zuerst unter [Kurzschluss](/de/terms/short-circuit#uitschakelcurve).\n\n:::source 5.5.7.1, 5.5.7.2, 5.6.2.4\n\n## [overbelasting] Bei Überlast: Die Nennströme müssen genug voneinander abweichen\n\nBei Überlast arbeitet der thermische Teil beider Schalter. Ein Schalter schaltet erst bei 1,45 × seinem Nennstrom garantiert ab und darf schon ab 1,13 × abschalten. Ein 32-A-Schalter unter einem 40-A-Hauptschalter schaltet also erst bei 46 A sicher ab, während der 40-A-Schalter schon ab 45 A abschalten darf. Wer zuerst geht, ist Zufall.\n\n| Verhältnis vorgeschaltet ÷ nachgeschaltet | Bei Überlast |\n| --- | --- |\n| Kleiner als 1,28 (1,45 ÷ 1,13) | Nicht selektiv: Beide können abschalten |\n| 1,28 bis 1,6 | Knapp: Die Bereiche berühren sich fast |\n| 1,6 oder mehr | Selektiv, die Faustregel der Hersteller |\n\nBeispiele: 25 A über 16 A ergibt 1,56, gerade knapp. 40 A über 20 A ergibt 2, selektiv. Zwei Schalter mit 20 A hintereinander sind nie selektiv.\n\n## [kortsluiting] Bei Kurzschluss: Die magnetischen Bereiche dürfen sich nicht überlappen\n\nBei Kurzschluss arbeitet der magnetische Teil, und der ist bei jedem Schalter gleich schnell: einige Millisekunden. Zwei Schalter sind dann nur selektiv, solange der Kurzschlussstrom unter dem magnetischen Bereich des vorgeschalteten Schalters bleibt. Diese Grenze heißt **Selektivitätsgrenze** (Is).\n\nFür einen C40 als Hauptschalter sind das 5 × 40 = 200 A. Ein Kurzschluss von 150 A hinter einem B16 schaltet nur den B16 ab. Ein Kurzschluss von 1000 A nahe am Verteiler kann beide abschalten.\n\n[[selectivity-curves]]\n\nZwei gewöhnliche Schalter sind also fast immer nur **teilweise selektiv**: bei kleinen Kurzschlüssen ja, bei großen nein. Überlappen sich die Bereiche ganz, zum Beispiel ein B25 über einem C16 (75 A gegen 160 A), gibt es bei Kurzschluss keine Selektivität. Volle Selektivität oberhalb der Selektivitätsgrenze geht nur mit den Selektivitätstabellen des Herstellers, denn strombegrenzende Schalter leisten in der Praxis mehr, als die Kennlinie verspricht.\n\n## [smeltzekeringen] Schmelzsicherungen\n\nZwei gG-Sicherungen sind vollständig selektiv, wenn die obere mindestens 1,6-mal so groß ist wie die untere und beide mindestens 16 A haben. Eine gG 63 A über einer gG 32 A ist also selektiv, eine gG 32 A über einer gG 25 A nicht.\n\nFür eine Sicherung über einem Leitungsschutzschalter oder umgekehrt gibt es keine einfache Regel. Nehmen Sie dafür die Tabellen des Herstellers: Dort steht, bis zu welchem Kurzschlussstrom eine Kombination selektiv ist.\n\n## [tijdselectiviteit] Auf den unteren Schalter warten\n\nGroße Leistungsschalter können eine kurze Verzögerung (tsd) bekommen. Der obere Schalter wartet dann bewusst 0,1 bis 0,5 s, damit der untere zuerst abschalten kann. So läuft eine Fabrik weiter, wenn eine Maschine einen Kurzschluss verursacht.\n\nBei Fehlerstromschutzschaltern gibt es dasselbe: Ein selektiver Fehlerstromschutzschalter (Typ S) wartet kurz, damit ein 30-mA-Schalter dahinter zuerst abschaltet. Auch die Empfindlichkeit muss stimmen: nie ein 30-mA-Schalter über einem 300-mA-Schalter. Das lesen Sie unter [Schutz](/de/issues/protection#main-rcd).\n\n:::source 5.3.5.3\n\n## [filiatie] Selektivität ist keine Filiation\n\nBei der Filiation (Back-up-Schutz) hilft der obere Schalter dem unteren, einen Kurzschluss zu unterbrechen, der für den unteren allein zu groß ist. Dabei schalten oft beide gemeinsam ab: das genaue Gegenteil von Selektivität. Filiation betrifft das [Schaltvermögen](/de/terms/short-circuit#uitschakelvermogen), Selektivität betrifft die Frage, welcher Schalter abschaltet.\n\n:::source 4.4.1.3\n\n## [woning] In der Praxis in einer Wohnung\n\nDer Schutz des Netzbetreibers im Zählerschrank ist oft 40 A. Ein Kochfeld mit 32 A oder eine Wallbox mit 32 A darunter ist bei Überlast nicht selektiv: Ein überlastetes Kochfeld kann die ganze Wohnung abschalten. Das ist erlaubt, aber lästig. Normale Stromkreise mit 16 und 20 A unter 40 A sind bei Überlast selektiv und bei Kurzschluss bis zur magnetischen Grenze des Hauptschalters.\n\n:::condui title=\"Nützlich mit Condui\"\nCondui vergleicht jeden Schalter und jede Sicherung mit dem nächsten darüber und meldet die Paare, die bei Überlast nicht selektiv sind.\n:::\n\n## Quellen in AREI Buch 1\n\n:::source 4.4.1.3, 5.3.5.3, 5.5.7.1, 5.5.7.2, 5.6.2.4\n",
+        "sections": [
+          {
+            "id": "overbelasting",
+            "title": "Bei Überlast: Die Nennströme müssen genug voneinander abweichen",
+            "level": 2,
+            "offset": 654,
+            "endOffset": 1495
+          },
+          {
+            "id": "kortsluiting",
+            "title": "Bei Kurzschluss: Die magnetischen Bereiche dürfen sich nicht überlappen",
+            "level": 2,
+            "offset": 1495,
+            "endOffset": 2561
+          },
+          {
+            "id": "smeltzekeringen",
+            "title": "Schmelzsicherungen",
+            "level": 2,
+            "offset": 2561,
+            "endOffset": 3055
+          },
+          {
+            "id": "tijdselectiviteit",
+            "title": "Auf den unteren Schalter warten",
+            "level": 2,
+            "offset": 3055,
+            "endOffset": 3691
+          },
+          {
+            "id": "filiatie",
+            "title": "Selektivität ist keine Filiation",
+            "level": 2,
+            "offset": 3691,
+            "endOffset": 4132
+          },
+          {
+            "id": "woning",
+            "title": "In der Praxis in einer Wohnung",
+            "level": 2,
+            "offset": 4132,
+            "endOffset": 4823
+          }
+        ]
+      },
+      "/terms/short-circuit": {
+        "title": "Kurzschluss",
+        "summary": "Was ein Kurzschluss ist, warum jeder Leitungsschutzschalter zwei Prüfungen bestehen muss und wie Kabellänge, Auslösekennlinie und Schaltvermögen zusammenhängen. Mit interaktiven Zeichnungen.",
+        "sourcePath": "apps/arei/src/content/arei-content/de/terms-short-circuit.md",
+        "contentHash": "fad2e0e51eebfc1c953fb232124d61c1d8da11f9f65e8efb338faf218601ede7",
+        "markdown": "Ein Leitungsschutzschalter hat bei einem Kurzschluss zwei Aufgaben: Er muss abschalten, und er muss das Abschalten überstehen. AREI verlangt beides in 4.4.2.1. Die erste Aufgabe prüfen Sie am Kabelende, wo der Kurzschlussstrom am kleinsten ist. Die zweite prüfen Sie am Verteiler, wo er am größten ist. Stimmt es an beiden Enden, stimmt es für jeden Fehler dazwischen.\n\nWas ein Leitungsschutzschalter und eine Schmelzsicherung sind und was die Buchstaben B, C und D bedeuten, lesen Sie unter [Schutzgeräte](/de/terms/protection-devices).\n\n## [wat_is_kortsluiting] Ein Kurzschluss ist eine Abkürzung für den Strom\n\nNormalerweise fließt der Strom durch das Gerät, und das begrenzt ihn auf einige Ampere. Bei einem Kurzschluss berührt der Außenleiter direkt den Neutralleiter oder die Erdung. Dann halten nur noch die Kabel den Strom zurück, und er schießt auf Hunderte oder Tausende Ampere. Eine 60-W-Lampe zieht 0,3 A; ein Kurzschluss im selben Stromkreis schnell 1000 A.\n\nEin Kurzschluss ist etwas anderes als eine Überlast. Bei einer Überlast fließt etwas zu viel Strom, minutenlang: drei Heizlüfter an einem Stromkreis. Bei einem Kurzschluss fließt viel zu viel Strom, und der muss binnen einem Bruchteil einer Sekunde weg sein. Den Unterschied lesen Sie auch unter [Überlast oder Kurzschluss](/de/issues/overcurrent-protection#overload-short-circuit).\n\n:::source 4.4.1.1, 4.4.2.1\n\n## [afstand] Je weiter weg, desto schwächer der Kurzschluss\n\nEin Kabel ist ein Widerstand. Der Strom fließt über den Außenleiter hin und über den Neutralleiter zurück, legt die Länge also zweimal zurück. Ein längeres oder dünneres Kabel hat mehr Widerstand und damit am Ende weniger Kurzschlussstrom.\n\n[[short-circuit-distance]]\n\nAREI gibt dafür eine vereinfachte Formel für den kleinsten Kurzschlussstrom am entferntesten Punkt des Stromkreises:\n\n**Ik min = 0,8 · U · S ÷ (1,5 · ρ · 2 · L)**\n\n- **0,8**: Die Spannung bricht während des Fehlers ein.\n- **U**: 230 V zwischen Außenleiter und Neutralleiter.\n- **S**: der Querschnitt des Kabels in mm².\n- **1,5**: Ein warmes Kabel hat mehr Widerstand.\n- **ρ**: der spezifische Widerstand, 0,0178 für Kupfer und 0,0286 für Aluminium.\n- **2 · L**: hin und zurück, L in Metern.\n\nVerdoppeln Sie die Länge, halbiert sich der Kurzschlussstrom. Verdoppeln Sie den Querschnitt, verdoppelt er sich.\n\n:::source 5.3.5.5.h\n\n## [uitschakelvermogen] Prüfung 1: Übersteht der Schalter den Kurzschluss?\n\nDirekt am Verteiler hält fast nichts den Strom zurück, außer dem Anschluss selbst. Das ist der größte Kurzschlussstrom, **Ik max**. Jeder Leitungsschutzschalter hat eine aufgedruckte Grenze: sein **Schaltvermögen** (Icn), zum Beispiel 3000, 6000 oder 10000 A. Ist der Kurzschlussstrom größer, kann der Schalter verschweißen oder aufplatzen, statt zu öffnen.\n\nDie Regel: **Schaltvermögen ≥ Ik max** am Ort des Schalters.\n\nIn einer Wohnung legt AREI die Zahlen fest:\n\n| Wo | Regel |\n| --- | --- |\n| Nach dem Haupt-Fehlerstromschutzschalter, am Ausgang der ersten Reihe Leitungsschutzschalter | Der Kurzschlussstrom beträgt höchstens 3000 A |\n| Leitungsschutzschalter und Schmelzsicherungen in der Wohnung | Schaltvermögen von mindestens 3000 A |\n| Schutz des Netzbetreibers | Schaltvermögen von mindestens 6000 A |\n| Erste Leitungsschutzschalter nach dem Schutz des Netzbetreibers | Energiebegrenzungsklasse 3 |\n\nDarum reicht in einer Wohnung ein gewöhnlicher Schalter mit 3000 A. In einem Gewerbegebäude mit eigenem Transformator kann der Kurzschlussstrom am Hauptverteiler 20 kA oder mehr betragen. Dann müssen Sie ihn berechnen und einen Schalter wählen, der das aushält.\n\nEin kleineres Schaltvermögen ist erlaubt, wenn ein vorgeschaltetes Gerät den Strom genug begrenzt. Das heißt Back-up-Schutz (Filiation). Es geht nur mit den Back-up-Tabellen des Herstellers, und die Kombination steht dann im Schaltplan.\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5.e\n\n## [uitschakelcurve] Wie ein Schalter entscheidet, wann er abschaltet\n\nEin Leitungsschutzschalter hat zwei Mechanismen. Der **thermische** Teil erwärmt sich langsam und fängt Überlast ab: etwas zu viel Strom über Minuten. Der **magnetische** Teil schlägt sofort an, wenn der Strom ein Vielfaches des Nennwerts erreicht. Dieser Teil fängt den Kurzschluss ab.\n\nDer Buchstabe sagt, wo der magnetische Teil liegt:\n\n| Kennlinie | Schaltet sofort ab zwischen | Für |\n| --- | --- | --- |\n| B | 3 und 5 × Nennstrom | Normale Stromkreise ohne Einschaltspitze, lange Kabel |\n| C | 5 und 10 × | Steckdosen, Beleuchtung, kleine Motoren |\n| D | 10 und 20 × | Motoren, Transformatoren, Schweißgeräte |\n\nInnerhalb dieses Bereichs unterscheidet es sich von Exemplar zu Exemplar. Garantiert ist nur die Obergrenze. Dieser Strom heißt **Auslösestrom** (Ia): Bei einem B16 sind das 5 × 16 = 80 A, bei einem C16 160 A.\n\n[[breaker-trip-curve]]\n\n:::source 5.3.5.5.h\n\n## [maximale_lengte] Prüfung 2: Ist der Kurzschluss groß genug zum Abschalten?\n\nJetzt kommen Entfernung und Kennlinie zusammen. Am Kabelende muss der kleinste Kurzschlussstrom Ik min mindestens den Auslösestrom Ia erreichen: **Ik min ≥ Ia**. Gelingt das nicht, schaltet der Schalter nur thermisch ab, nach Sekunden oder Minuten, während sich das Kabel in der Wand erwärmt.\n\nSo bekommt jede Kombination aus Schalter und Kabel eine **maximale Länge**:\n\n| 16 A auf | B | C | D |\n| --- | --- | --- | --- |\n| 1,5 mm² | 64 m | 32 m | 16 m |\n| 2,5 mm² | 107 m | 53 m | 26 m |\n\nDie meisten Räume liegen weit darunter. Ein Gartenhaus, ein Stall, eine lange Werkstattwand oder die Zuleitung zu einem Unterverteiler erreicht diese Grenze durchaus. Jeder Schritt von B über C nach D halbiert die maximale Länge.\n\n[[short-circuit-check]]\n\nIst ein Stromkreis zu lang, haben Sie drei Lösungen: ein **kürzeres** Kabel, ein **dickeres** Kabel oder einen Schalter mit **niedrigerem Auslösestrom** (ein niedrigerer Nennstrom oder B statt C).\n\n:::source 4.4.2.1, 5.3.5.5.h\n\n## [aanraakveiligheid] Berührungsschutz: TT oder TN\n\nBerührt der Außenleiter das Metallgehäuse eines Geräts, steht es unter Spannung. Wie dieser Fehler abgeschaltet wird, hängt vom Erdungssystem ab.\n\n[[earth-fault-loop]]\n\nIn einer gewöhnlichen belgischen Wohnung (TT) übernimmt der Fehlerstromschutzschalter die Arbeit: Der Strom durch das Erdreich ist zu klein für einen Leitungsschutzschalter. In einem Gebäude mit eigenem Transformator (TN) fließt der Fehlerstrom über den Schutzleiter im Kabel zurück. Dann ist es ein echter Kurzschluss, und der Leitungsschutzschalter muss selbst abschalten: bei einem Endstromkreis in der Praxis innerhalb von 0,4 s und bei einer Zuleitung zu einem anderen Verteiler innerhalb von 5 s. Der Schalter muss also auch am Kabelende noch magnetisch abschalten.\n\n:::source 4.2.4.3, 4.2.4.4\n\n## [instelbare_automaat] Große Schalter: Einstellungen statt eines Buchstabens\n\nAb etwa 100 A verwenden Sie einen Leistungsschalter mit einstellbaren Schwellen statt einer Kennlinie:\n\n| Einstellung | Was sie tut |\n| --- | --- |\n| Ir | Die langsame, thermische Schwelle. Vergleichbar mit dem Nennstrom eines gewöhnlichen Leitungsschutzschalters. |\n| Isd + tsd | Eine mittlere Schwelle, die bewusst kurz wartet (tsd), damit ein Schalter weiter unten zuerst die Chance bekommt. |\n| Ii | Die unverzögerte Schwelle, wie der magnetische Teil eines gewöhnlichen Leitungsschutzschalters. |\n\nDer Auslösestrom ist dann die niedrigste Schwelle, die rechtzeitig wirkt. Ii zählt immer. Isd zählt nur, wenn die Wartezeit tsd in die erlaubte Zeit passt.\n\n## [smeltzekering] Schmelzsicherungen: gG oder aM\n\nEine Schmelzsicherung hat keinen Buchstaben, sondern eine Klasse. **gG** ist die gewöhnliche Sicherung, die Kabel schützt. Die Norm garantiert, bei welchem Strom sie innerhalb einer bestimmten Zeit geschmolzen ist: Eine gG 63 A schmilzt garantiert innerhalb von 5 s bei 320 A. **aM** ist eine Motorsicherung. Sie fängt nur Kurzschlüsse ab und überlässt die Überlast einem Motorschutz.\n\nFür eine Schmelzsicherung gilt dieselbe Prüfung wie für einen Leitungsschutzschalter: Der kleinste Kurzschlussstrom am Kabelende muss die Sicherung zum Schmelzen bringen.\n\n:::source 5.3.5.5.d, 5.3.5.5.h\n\n## [woorden] Begriffe\n\n| Symbol | Bedeutung |\n| --- | --- |\n| Ik | Kurzschlussstrom |\n| Ik max | Größter Kurzschlussstrom, am Verteiler |\n| Ik min | Kleinster Kurzschlussstrom, am entferntesten Punkt |\n| Icn | Schaltvermögen des Leitungsschutzschalters |\n| Ia | Auslösestrom: der Strom, der den Schalter garantiert schnell abschalten lässt |\n| In | Nennstrom des Leitungsschutzschalters oder der Sicherung |\n\n:::condui title=\"Nützlich mit Condui\"\nMit dem Modul Engineering berechnet Condui für jeden Stromkreis Ik max, Ik min und die maximale Länge und markiert die Stromkreise, die nicht genügen.\n:::\n\n## Quellen in AREI Buch 1\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5\n",
+        "sections": [
+          {
+            "id": "wat_is_kortsluiting",
+            "title": "Ein Kurzschluss ist eine Abkürzung für den Strom",
+            "level": 2,
+            "offset": 539,
+            "endOffset": 1384
+          },
+          {
+            "id": "afstand",
+            "title": "Je weiter weg, desto schwächer der Kurzschluss",
+            "level": 2,
+            "offset": 1384,
+            "endOffset": 2342
+          },
+          {
+            "id": "uitschakelvermogen",
+            "title": "Prüfung 1: Übersteht der Schalter den Kurzschluss?",
+            "level": 2,
+            "offset": 2342,
+            "endOffset": 3869
+          },
+          {
+            "id": "uitschakelcurve",
+            "title": "Wie ein Schalter entscheidet, wann er abschaltet",
+            "level": 2,
+            "offset": 3869,
+            "endOffset": 4814
+          },
+          {
+            "id": "maximale_lengte",
+            "title": "Prüfung 2: Ist der Kurzschluss groß genug zum Abschalten?",
+            "level": 2,
+            "offset": 4814,
+            "endOffset": 5868
+          },
+          {
+            "id": "aanraakveiligheid",
+            "title": "Berührungsschutz: TT oder TN",
+            "level": 2,
+            "offset": 5868,
+            "endOffset": 6691
+          },
+          {
+            "id": "instelbare_automaat",
+            "title": "Große Schalter: Einstellungen statt eines Buchstabens",
+            "level": 2,
+            "offset": 6691,
+            "endOffset": 7431
+          },
+          {
+            "id": "smeltzekering",
+            "title": "Schmelzsicherungen: gG oder aM",
+            "level": 2,
+            "offset": 7431,
+            "endOffset": 8072
+          },
+          {
+            "id": "woorden",
+            "title": "Begriffe",
+            "level": 2,
+            "offset": 8072,
+            "endOffset": 8738
+          }
+        ]
       }
     },
     "pl": {
@@ -1782,6 +2274,129 @@
             "endOffset": 5566
           }
         ]
+      },
+      "/terms/selectivity": {
+        "title": "Selektywność",
+        "summary": "Dlaczego przy uszkodzeniu ma wyłączyć tylko najbliższy wyłącznik lub bezpiecznik, jak to sprawdzisz na podstawie prądu znamionowego i charakterystyki oraz gdzie AREI tego wymaga. Z interaktywnym rysunkiem.",
+        "sourcePath": "apps/arei/src/content/arei-content/pl/terms-selectivity.md",
+        "contentHash": "cc4f2f1c57ca628ad4737a041429c0ee266a4e91d38121ea869725382166d8ef",
+        "markdown": "Instalacja jest selektywna, jeśli przy uszkodzeniu wyłącza tylko wyłącznik lub bezpiecznik najbliższy temu uszkodzeniu, a wszystko powyżej dalej działa. Zwarcie w oświetleniu ogrodu może wyłączyć obwód ogrodu, ale nie cały dom. AREI wymaga selektywności dla obwodów bezpieczeństwa i obwodów krytycznych. W mieszkaniu to dobra robota: kto kiedyś po ciemku szukał wyłącznika głównego, wie dlaczego.\n\nJak wyłącznik wyłącza oraz co oznaczają Ia i charakterystyka, przeczytasz najpierw w sekcji [Zwarcie](/pl/terms/short-circuit#uitschakelcurve).\n\n:::source 5.5.7.1, 5.5.7.2, 5.6.2.4\n\n## [overbelasting] Przy przeciążeniu: prądy znamionowe muszą się dość różnić\n\nPrzy przeciążeniu pracuje człon termiczny obu wyłączników. Wyłącznik wyłącza gwarantowanie dopiero przy 1,45 × swojego prądu znamionowego, a może wyłączyć już od 1,13 ×. Wyłącznik 32 A pod wyłącznikiem głównym 40 A wyłącza więc na pewno dopiero przy 46 A, a wyłącznik 40 A może wyłączyć już od 45 A. Kto pierwszy, to kwestia przypadku.\n\n| Stosunek nadrzędny ÷ podrzędny | Przy przeciążeniu |\n| --- | --- |\n| Mniej niż 1,28 (1,45 ÷ 1,13) | Brak selektywności: oba mogą wyłączyć |\n| 1,28 do 1,6 | Na styk: pasma prawie się stykają |\n| 1,6 lub więcej | Selektywny, praktyczna zasada producentów |\n\nPrzykłady: 25 A nad 16 A to 1,56, ledwo na styk. 40 A nad 20 A to 2, selektywnie. Dwa wyłączniki 20 A jeden za drugim nigdy nie są selektywne.\n\n## [kortsluiting] Przy zwarciu: pasma magnetyczne nie mogą się nakładać\n\nPrzy zwarciu pracuje człon magnetyczny i jest on w każdym wyłączniku równie szybki: kilka milisekund. Dwa wyłączniki są wtedy selektywne tylko dopóki prąd zwarciowy pozostaje poniżej pasma magnetycznego wyłącznika nadrzędnego. Ta granica nazywa się **granicą selektywności** (Is).\n\nDla C40 jako wyłącznika głównego to 5 × 40 = 200 A. Zwarcie 150 A za B16 wyłącza tylko B16. Zwarcie 1000 A blisko rozdzielnicy może wyłączyć oba.\n\n[[selectivity-curves]]\n\nDwa zwykłe wyłączniki są więc prawie zawsze tylko **częściowo selektywne**: przy małych zwarciach tak, przy dużych nie. Jeśli pasma nakładają się całkowicie, na przykład B25 nad C16 (75 A wobec 160 A), przy zwarciu nie ma selektywności. Pełna selektywność powyżej granicy selektywności jest możliwa tylko z tabelami selektywności producenta, bo wyłączniki ograniczające prąd działają w praktyce lepiej, niż obiecuje charakterystyka.\n\n## [smeltzekeringen] Bezpieczniki\n\nDwa bezpieczniki gG są w pełni selektywne, jeśli górny jest co najmniej 1,6 raza większy od dolnego i oba mają co najmniej 16 A. Bezpiecznik gG 63 A nad gG 32 A jest więc selektywny, a gG 32 A nad gG 25 A nie.\n\nDla bezpiecznika nad wyłącznikiem, albo odwrotnie, nie ma prostej reguły. Użyj do tego tabel producenta: podają, do jakiego prądu zwarciowego dana kombinacja jest selektywna.\n\n## [tijdselectiviteit] Czekanie na dolny wyłącznik\n\nDuże wyłączniki mocy mogą mieć krótką zwłokę (tsd). Górny wyłącznik czeka wtedy celowo 0,1 do 0,5 s, żeby dolny wyłączył pierwszy. Dzięki temu fabryka dalej pracuje, gdy jedna maszyna zrobi zwarcie.\n\nTo samo istnieje w wyłącznikach różnicowoprądowych: selektywny wyłącznik różnicowoprądowy (typ S) chwilę czeka, żeby wyłącznik 30 mA za nim wyłączył pierwszy. Musi też się zgadzać czułość: nigdy wyłącznik 30 mA nad wyłącznikiem 300 mA. Przeczytasz o tym w sekcji [Ochrona](/pl/issues/protection#main-rcd).\n\n:::source 5.3.5.3\n\n## [filiatie] Selektywność to nie filiacja\n\nPrzy filiacji górny wyłącznik pomaga dolnemu przerwać zwarcie, które jest za duże dla samego dolnego. Często wyłączają wtedy razem: to dokładnie przeciwieństwo selektywności. Filiacja dotyczy [zdolności wyłączania](/pl/terms/short-circuit#uitschakelvermogen), selektywność dotyczy tego, który wyłącznik wyłącza.\n\n:::source 4.4.1.3\n\n## [woning] W praktyce w mieszkaniu\n\nZabezpieczenie operatora sieci w szafce licznikowej to często 40 A. Płyta grzewcza 32 A albo ładowarka samochodowa 32 A pod nim nie jest selektywna przy przeciążeniu: przeciążona płyta może wyłączyć całe mieszkanie. To dozwolone, ale uciążliwe. Zwykłe obwody 16 i 20 A pod 40 A są selektywne przy przeciążeniu, a przy zwarciu do granicy magnetycznej wyłącznika głównego.\n\n:::condui title=\"Przydatne w Condui\"\nCondui porównuje każdy wyłącznik i bezpiecznik z najbliższym powyżej i zgłasza pary, które nie są selektywne przy przeciążeniu.\n:::\n\n## Źródła w Księdze 1 AREI\n\n:::source 4.4.1.3, 5.3.5.3, 5.5.7.1, 5.5.7.2, 5.6.2.4\n",
+        "sections": [
+          {
+            "id": "overbelasting",
+            "title": "Przy przeciążeniu: prądy znamionowe muszą się dość różnić",
+            "level": 2,
+            "offset": 580,
+            "endOffset": 1397
+          },
+          {
+            "id": "kortsluiting",
+            "title": "Przy zwarciu: pasma magnetyczne nie mogą się nakładać",
+            "level": 2,
+            "offset": 1397,
+            "endOffset": 2357
+          },
+          {
+            "id": "smeltzekeringen",
+            "title": "Bezpieczniki",
+            "level": 2,
+            "offset": 2357,
+            "endOffset": 2779
+          },
+          {
+            "id": "tijdselectiviteit",
+            "title": "Czekanie na dolny wyłącznik",
+            "level": 2,
+            "offset": 2779,
+            "endOffset": 3357
+          },
+          {
+            "id": "filiatie",
+            "title": "Selektywność to nie filiacja",
+            "level": 2,
+            "offset": 3357,
+            "endOffset": 3733
+          },
+          {
+            "id": "woning",
+            "title": "W praktyce w mieszkaniu",
+            "level": 2,
+            "offset": 3733,
+            "endOffset": 4394
+          }
+        ]
+      },
+      "/terms/short-circuit": {
+        "title": "Zwarcie",
+        "summary": "Czym jest zwarcie, dlaczego każdy wyłącznik musi przejść dwie kontrole i jak łączą się długość kabla, charakterystyka wyłączania i zdolność wyłączania. Z interaktywnymi rysunkami.",
+        "sourcePath": "apps/arei/src/content/arei-content/pl/terms-short-circuit.md",
+        "contentHash": "b90eec337c27ab78adab103a173925747d500c29a7c6a1050878a62a488fd6f1",
+        "markdown": "Przy zwarciu wyłącznik ma dwa zadania: musi wyłączyć i musi przetrwać to wyłączenie. AREI wymaga obu w punkcie 4.4.2.1. Pierwsze zadanie sprawdzasz na końcu kabla, gdzie prąd zwarciowy jest najmniejszy. Drugie sprawdzasz przy rozdzielnicy, gdzie jest największy. Jeśli zgadza się na obu końcach, zgadza się też dla każdego uszkodzenia pomiędzy nimi.\n\nCzym są wyłącznik i bezpiecznik oraz co oznaczają litery B, C i D, przeczytasz w sekcji [Urządzenia zabezpieczające](/pl/terms/protection-devices).\n\n## [wat_is_kortsluiting] Zwarcie to skrót dla prądu\n\nNormalnie prąd płynie przez urządzenie, które ogranicza go do kilku amperów. Przy zwarciu faza dotyka bezpośrednio przewodu neutralnego albo uziemienia. Wtedy prąd hamują już tylko kable i rośnie do setek lub tysięcy amperów. Lampa 60 W pobiera 0,3 A; zwarcie w tym samym obwodzie szybko osiąga 1000 A.\n\nZwarcie to coś innego niż przeciążenie. Przy przeciążeniu płynie nieco za dużo prądu, przez kilka minut: trzy grzejniki elektryczne na jednym obwodzie. Przy zwarciu płynie znacznie za dużo prądu i musi zniknąć w ułamku sekundy. Różnicę przeczytasz też w sekcji [Przeciążenie czy zwarcie](/pl/issues/overcurrent-protection#overload-short-circuit).\n\n:::source 4.4.1.1, 4.4.2.1\n\n## [afstand] Im dalej, tym słabsze zwarcie\n\nKabel to opór. Prąd płynie tam fazą i wraca przewodem neutralnym, więc pokonuje długość dwa razy. Dłuższy lub cieńszy kabel ma większy opór, a więc mniejszy prąd zwarciowy na końcu.\n\n[[short-circuit-distance]]\n\nAREI podaje na to uproszczony wzór na najmniejszy prąd zwarciowy w najdalszym punkcie obwodu:\n\n**Ik min = 0,8 · U · S ÷ (1,5 · ρ · 2 · L)**\n\n- **0,8**: napięcie spada podczas uszkodzenia.\n- **U**: 230 V między fazą a przewodem neutralnym.\n- **S**: przekrój kabla w mm².\n- **1,5**: ciepły kabel ma większy opór.\n- **ρ**: rezystywność, 0,0178 dla miedzi i 0,0286 dla aluminium.\n- **2 · L**: tam i z powrotem, L w metrach.\n\nPodwajasz długość, a prąd zwarciowy spada o połowę. Podwajasz przekrój, a prąd rośnie dwukrotnie.\n\n:::source 5.3.5.5.h\n\n## [uitschakelvermogen] Kontrola 1: czy wyłącznik przetrwa zwarcie?\n\nTuż przy rozdzielnicy prawie nic nie hamuje prądu poza samym przyłączem. To największy prąd zwarciowy, **Ik max**. Każdy wyłącznik ma nadrukowaną granicę: swoją **zdolność wyłączania** (Icn), na przykład 3000, 6000 lub 10000 A. Jeśli prąd zwarciowy jest większy, wyłącznik może się zespawać albo pęknąć zamiast się otworzyć.\n\nZasada: **zdolność wyłączania ≥ Ik max** w miejscu wyłącznika.\n\nW mieszkaniu AREI ustala konkretne wartości:\n\n| Gdzie | Zasada |\n| --- | --- |\n| Za głównym wyłącznikiem różnicowoprądowym, na wyjściu pierwszego rzędu wyłączników | Prąd zwarciowy wynosi najwyżej 3000 A |\n| Wyłączniki i bezpieczniki w mieszkaniu | Zdolność wyłączania co najmniej 3000 A |\n| Zabezpieczenie operatora sieci | Zdolność wyłączania co najmniej 6000 A |\n| Pierwsze wyłączniki za zabezpieczeniem operatora sieci | Klasa ograniczania energii 3 |\n\nDlatego w mieszkaniu wystarcza zwykły wyłącznik 3000 A. W budynku firmowym z własnym transformatorem prąd zwarciowy przy rozdzielnicy głównej może wynosić 20 kA lub więcej. Wtedy musisz go obliczyć i wybrać wyłącznik, który to wytrzyma.\n\nMniejsza zdolność wyłączania jest dozwolona, jeśli urządzenie wcześniej w obwodzie wystarczająco ogranicza prąd. Nazywa się to filiacją (zabezpieczeniem wspomagającym). Działa tylko z tabelami filiacji producenta, a taka kombinacja jest wtedy podana na schemacie.\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5.e\n\n## [uitschakelcurve] Jak wyłącznik decyduje, kiedy wyłączyć\n\nWyłącznik ma dwa mechanizmy. Człon **termiczny** nagrzewa się powoli i chroni przed przeciążeniem: nieco za duży prąd przez kilka minut. Człon **magnetyczny** zadziała natychmiast, gdy prąd jest wielokrotnością wartości znamionowej. Ten człon chroni przed zwarciem.\n\nLitera mówi, gdzie leży człon magnetyczny:\n\n| Charakterystyka | Wyłącza natychmiast między | Do |\n| --- | --- | --- |\n| B | 3 a 5 × prąd znamionowy | Zwykłe obwody bez prądu rozruchowego, długie kable |\n| C | 5 a 10 × | Gniazda, oświetlenie, małe silniki |\n| D | 10 a 20 × | Silniki, transformatory, spawarki |\n\nW tym paśmie różni się to między egzemplarzami. Gwarantowana jest tylko górna granica. Ten prąd to **prąd zadziałania** (Ia): dla B16 jest to 5 × 16 = 80 A, dla C16 160 A.\n\n[[breaker-trip-curve]]\n\n:::source 5.3.5.5.h\n\n## [maximale_lengte] Kontrola 2: czy zwarcie jest dość duże, by wyłączyć?\n\nTeraz spotykają się odległość i charakterystyka. Na końcu kabla najmniejszy prąd zwarciowy Ik min musi osiągnąć co najmniej prąd zadziałania Ia: **Ik min ≥ Ia**. Jeśli nie, wyłącznik wyłączy tylko termicznie, po sekundach lub minutach, a kabel w ścianie w tym czasie się nagrzewa.\n\nTak każda kombinacja wyłącznika i kabla dostaje **maksymalną długość**:\n\n| 16 A na | B | C | D |\n| --- | --- | --- | --- |\n| 1,5 mm² | 64 m | 32 m | 16 m |\n| 2,5 mm² | 107 m | 53 m | 26 m |\n\nWiększość pomieszczeń jest daleko poniżej tej granicy. Domek ogrodowy, stajnia, długa ściana warsztatu albo zasilanie rozdzielnicy podrzędnej tę granicę osiągają. Każdy krok od B do C i D zmniejsza maksymalną długość o połowę.\n\n[[short-circuit-check]]\n\nJeśli obwód jest za długi, masz trzy rozwiązania: **krótszy** kabel, **grubszy** kabel albo wyłącznik z **niższym prądem zadziałania** (niższy prąd znamionowy albo B zamiast C).\n\n:::source 4.4.2.1, 5.3.5.5.h\n\n## [aanraakveiligheid] Bezpieczeństwo przy dotyku: TT lub TN\n\nJeśli faza dotknie metalowej obudowy urządzenia, obudowa jest pod napięciem. To, jak takie uszkodzenie zostaje wyłączone, zależy od układu uziemienia.\n\n[[earth-fault-loop]]\n\nW zwykłym belgijskim mieszkaniu (TT) pracę wykonuje wyłącznik różnicowoprądowy: prąd przez grunt jest za mały dla wyłącznika nadprądowego. W budynku z własnym transformatorem (TN) prąd uszkodzeniowy wraca przewodem ochronnym w kablu. Wtedy to prawdziwe zwarcie i wyłącznik sam musi wyłączyć: w obwodzie odbiorczym w praktyce w ciągu 0,4 s, a w zasilaniu innej rozdzielnicy w ciągu 5 s. Wyłącznik musi więc jeszcze na końcu kabla wyłączyć magnetycznie.\n\n:::source 4.2.4.3, 4.2.4.4\n\n## [instelbare_automaat] Duże wyłączniki: nastawy zamiast litery\n\nOd około 100 A stosuje się wyłącznik mocy z nastawnymi progami zamiast charakterystyki:\n\n| Nastawa | Co robi |\n| --- | --- |\n| Ir | Wolny, termiczny próg. Porównywalny z prądem znamionowym zwykłego wyłącznika. |\n| Isd + tsd | Środkowy próg, który celowo chwilę czeka (tsd), żeby wyłącznik niżej miał pierwszeństwo. |\n| Ii | Próg natychmiastowy, jak człon magnetyczny zwykłego wyłącznika. |\n\nPrąd zadziałania to wtedy najniższy próg, który działa na czas. Ii liczy się zawsze. Isd liczy się tylko wtedy, gdy czas zwłoki tsd mieści się w dozwolonym czasie.\n\n## [smeltzekering] Bezpieczniki topikowe: gG lub aM\n\nBezpiecznik nie ma litery, tylko klasę. **gG** to zwykły bezpiecznik, który chroni kable. Norma gwarantuje, przy jakim prądzie przepali się w określonym czasie: bezpiecznik gG 63 A przepala się na pewno w ciągu 5 s przy 320 A. **aM** to bezpiecznik silnikowy. Chroni tylko przed zwarciami, a przeciążenie zostawia zabezpieczeniu silnika.\n\nDla bezpiecznika obowiązuje ta sama kontrola co dla wyłącznika: najmniejszy prąd zwarciowy na końcu kabla musi przepalić bezpiecznik.\n\n:::source 5.3.5.5.d, 5.3.5.5.h\n\n## [woorden] Oznaczenia\n\n| Symbol | Znaczenie |\n| --- | --- |\n| Ik | Prąd zwarciowy |\n| Ik max | Największy prąd zwarciowy, przy rozdzielnicy |\n| Ik min | Najmniejszy prąd zwarciowy, w najdalszym punkcie |\n| Icn | Zdolność wyłączania wyłącznika |\n| Ia | Prąd zadziałania: prąd, przy którym wyłącznik gwarantowanie wyłącza szybko |\n| In | Prąd znamionowy wyłącznika lub bezpiecznika |\n\n:::condui title=\"Przydatne w Condui\"\nModuł Engineering w Condui oblicza dla każdego obwodu Ik max, Ik min i maksymalną długość oraz zaznacza obwody, które nie spełniają wymagań.\n:::\n\n## Źródła w Księdze 1 AREI\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5\n",
+        "sections": [
+          {
+            "id": "wat_is_kortsluiting",
+            "title": "Zwarcie to skrót dla prądu",
+            "level": 2,
+            "offset": 500,
+            "endOffset": 1233
+          },
+          {
+            "id": "afstand",
+            "title": "Im dalej, tym słabsze zwarcie",
+            "level": 2,
+            "offset": 1233,
+            "endOffset": 2029
+          },
+          {
+            "id": "uitschakelvermogen",
+            "title": "Kontrola 1: czy wyłącznik przetrwa zwarcie?",
+            "level": 2,
+            "offset": 2029,
+            "endOffset": 3487
+          },
+          {
+            "id": "uitschakelcurve",
+            "title": "Jak wyłącznik decyduje, kiedy wyłączyć",
+            "level": 2,
+            "offset": 3487,
+            "endOffset": 4345
+          },
+          {
+            "id": "maximale_lengte",
+            "title": "Kontrola 2: czy zwarcie jest dość duże, by wyłączyć?",
+            "level": 2,
+            "offset": 4345,
+            "endOffset": 5355
+          },
+          {
+            "id": "aanraakveiligheid",
+            "title": "Bezpieczeństwo przy dotyku: TT lub TN",
+            "level": 2,
+            "offset": 5355,
+            "endOffset": 6072
+          },
+          {
+            "id": "instelbare_automaat",
+            "title": "Duże wyłączniki: nastawy zamiast litery",
+            "level": 2,
+            "offset": 6072,
+            "endOffset": 6694
+          },
+          {
+            "id": "smeltzekering",
+            "title": "Bezpieczniki topikowe: gG lub aM",
+            "level": 2,
+            "offset": 6694,
+            "endOffset": 7253
+          },
+          {
+            "id": "woorden",
+            "title": "Oznaczenia",
+            "level": 2,
+            "offset": 7253,
+            "endOffset": 7885
+          }
+        ]
       }
     },
     "ro": {
@@ -2139,6 +2754,129 @@
             "level": 2,
             "offset": 5233,
             "endOffset": 5744
+          }
+        ]
+      },
+      "/terms/selectivity": {
+        "title": "Selectivitate",
+        "summary": "De ce la un defect trebuie să declanșeze doar cel mai apropiat disjunctor sau cea mai apropiată siguranță, cum verifici asta cu curentul nominal și curba de declanșare și unde cere AREI acest lucru. Cu un desen interactiv.",
+        "sourcePath": "apps/arei/src/content/arei-content/ro/terms-selectivity.md",
+        "contentHash": "5bf32c23e143aa572454477cc5d52f9791b78a760c853adf0650c9f9cc4e9d03",
+        "markdown": "O instalație este selectivă dacă, la un defect, declanșează doar disjunctorul sau siguranța cea mai apropiată de defect, iar tot ce este deasupra continuă să funcționeze. Un scurtcircuit în iluminatul grădinii poate opri circuitul grădinii, nu toată casa. AREI cere selectivitate pentru circuitele de siguranță și pentru circuitele critice. Într-o locuință este meserie bună: cine a căutat vreodată în beznă întrerupătorul general știe de ce.\n\nCum declanșează un disjunctor și ce înseamnă Ia și curba afli mai întâi la [Scurtcircuit](/ro/terms/short-circuit#uitschakelcurve).\n\n:::source 5.5.7.1, 5.5.7.2, 5.6.2.4\n\n## [overbelasting] La suprasarcină: curenții nominali trebuie să difere destul\n\nLa suprasarcină lucrează partea termică a ambelor disjunctoare. Un disjunctor declanșează sigur abia la 1,45 × curentul său nominal și poate declanșa deja de la 1,13 ×. Un disjunctor de 32 A sub un disjunctor principal de 40 A declanșează deci sigur abia la 46 A, în timp ce cel de 40 A poate declanșa deja de la 45 A. Cine pleacă primul este o chestiune de noroc.\n\n| Raport amonte ÷ aval | La suprasarcină |\n| --- | --- |\n| Mai mic de 1,28 (1,45 ÷ 1,13) | Neselectiv: pot declanșa amândouă |\n| 1,28 până la 1,6 | La limită: benzile aproape se ating |\n| 1,6 sau mai mult | Selectiv, regula practică a producătorilor |\n\nExemple: 25 A peste 16 A înseamnă 1,56, tocmai la limită. 40 A peste 20 A înseamnă 2, selectiv. Două disjunctoare de 20 A unul după altul nu sunt niciodată selective.\n\n## [kortsluiting] La scurtcircuit: benzile magnetice nu au voie să se suprapună\n\nLa scurtcircuit lucrează partea magnetică, iar aceasta este la fel de rapidă la orice disjunctor: câteva milisecunde. Două disjunctoare sunt atunci selective doar cât timp curentul de scurtcircuit rămâne sub banda magnetică a disjunctorului din amonte. Această limită se numește **limita de selectivitate** (Is).\n\nPentru un C40 ca disjunctor principal este 5 × 40 = 200 A. Un scurtcircuit de 150 A în spatele unui B16 declanșează doar B16. Un scurtcircuit de 1000 A aproape de tablou le poate declanșa pe amândouă.\n\n[[selectivity-curves]]\n\nDouă disjunctoare obișnuite sunt deci aproape întotdeauna doar **parțial selective**: la scurtcircuite mici da, la cele mari nu. Dacă benzile se suprapun complet, de exemplu un B25 peste un C16 (75 A față de 160 A), la scurtcircuit nu există selectivitate. Selectivitate totală peste limita de selectivitate se obține doar cu tabelele de selectivitate ale producătorului, pentru că disjunctoarele limitatoare de curent se comportă în practică mai bine decât promite curba.\n\n## [smeltzekeringen] Siguranțe fuzibile\n\nDouă siguranțe gG sunt complet selective dacă cea de sus este de cel puțin 1,6 ori mai mare decât cea de jos și amândouă au cel puțin 16 A. O gG 63 A peste o gG 32 A este deci selectivă, o gG 32 A peste o gG 25 A nu este.\n\nO siguranță fuzibilă peste un disjunctor, sau invers, nu urmează o regulă simplă. Folosește pentru asta tabelele producătorului: ele arată până la ce curent de scurtcircuit o combinație este selectivă.\n\n## [tijdselectiviteit] Așteptarea disjunctorului de jos\n\nDisjunctoarele de putere mari pot primi o scurtă întârziere (tsd). Disjunctorul de sus așteaptă atunci intenționat 0,1 până la 0,5 s, ca cel de jos să declanșeze primul. Așa o fabrică continuă să funcționeze când o singură mașină face scurtcircuit.\n\nAcelași lucru există la diferențiale: un diferențial selectiv (tip S) așteaptă o clipă, ca un diferențial de 30 mA din spatele lui să declanșeze primul. Și sensibilitatea trebuie să se potrivească: niciodată un diferențial de 30 mA peste unul de 300 mA. Citești despre asta la [Protecție](/ro/issues/protection#main-rcd).\n\n:::source 5.3.5.3\n\n## [filiatie] Selectivitatea nu este filiație\n\nLa filiație, disjunctorul de sus îl ajută pe cel de jos să întrerupă un scurtcircuit prea mare pentru cel de jos singur. Ele declanșează adesea împreună: exact opusul selectivității. Filiația ține de [puterea de rupere](/ro/terms/short-circuit#uitschakelvermogen), selectivitatea ține de care disjunctor declanșează.\n\n:::source 4.4.1.3\n\n## [woning] În practică, într-o locuință\n\nProtecția operatorului de rețea din firida contorului este adesea de 40 A. O plită de 32 A sau o stație de încărcare de 32 A sub ea nu este selectivă la suprasarcină: o plită suprasolicitată poate opri toată locuința. Este permis, dar supărător. Circuitele obișnuite de 16 și 20 A sub 40 A sunt selective la suprasarcină, iar la scurtcircuit până la limita magnetică a disjunctorului principal.\n\n:::condui title=\"Util cu Condui\"\nCondui compară fiecare disjunctor și fiecare siguranță cu cea mai apropiată de deasupra și semnalează perechile care nu sunt selective la suprasarcină.\n:::\n\n## Surse din Cartea 1 a AREI\n\n:::source 4.4.1.3, 5.3.5.3, 5.5.7.1, 5.5.7.2, 5.6.2.4\n",
+        "sections": [
+          {
+            "id": "overbelasting",
+            "title": "La suprasarcină: curenții nominali trebuie să difere destul",
+            "level": 2,
+            "offset": 614,
+            "endOffset": 1481
+          },
+          {
+            "id": "kortsluiting",
+            "title": "La scurtcircuit: benzile magnetice nu au voie să se suprapună",
+            "level": 2,
+            "offset": 1481,
+            "endOffset": 2576
+          },
+          {
+            "id": "smeltzekeringen",
+            "title": "Siguranțe fuzibile",
+            "level": 2,
+            "offset": 2576,
+            "endOffset": 3043
+          },
+          {
+            "id": "tijdselectiviteit",
+            "title": "Așteptarea disjunctorului de jos",
+            "level": 2,
+            "offset": 3043,
+            "endOffset": 3692
+          },
+          {
+            "id": "filiatie",
+            "title": "Selectivitatea nu este filiație",
+            "level": 2,
+            "offset": 3692,
+            "endOffset": 4076
+          },
+          {
+            "id": "woning",
+            "title": "În practică, într-o locuință",
+            "level": 2,
+            "offset": 4076,
+            "endOffset": 4788
+          }
+        ]
+      },
+      "/terms/short-circuit": {
+        "title": "Scurtcircuit",
+        "summary": "Ce este un scurtcircuit, de ce fiecare disjunctor trebuie să treacă două verificări și cum se leagă între ele lungimea cablului, curba de declanșare și puterea de rupere. Cu desene interactive.",
+        "sourcePath": "apps/arei/src/content/arei-content/ro/terms-short-circuit.md",
+        "contentHash": "845afb474cf103890fb4e1e40a68361cd81a2a92b374726bd87443ec23fbd80d",
+        "markdown": "La un scurtcircuit, un disjunctor are două sarcini: trebuie să declanșeze și trebuie să supraviețuiască declanșării. AREI le cere pe amândouă în 4.4.2.1. Prima sarcină o verifici la capătul cablului, unde curentul de scurtcircuit este cel mai mic. A doua o verifici la tablou, unde este cel mai mare. Dacă este în regulă la ambele capete, este în regulă pentru orice defect dintre ele.\n\nCe sunt un disjunctor și o siguranță fuzibilă și ce înseamnă literele B, C și D afli la [Dispozitive de protecție](/ro/terms/protection-devices).\n\n## [wat_is_kortsluiting] Un scurtcircuit este o scurtătură pentru curent\n\nÎn mod normal, curentul trece prin aparat, iar acesta îl limitează la câțiva amperi. La un scurtcircuit, faza atinge direct nulul sau împământarea. Atunci doar cablurile mai opresc curentul, iar el urcă la sute sau mii de amperi. O lampă de 60 W consumă 0,3 A; un scurtcircuit pe același circuit ajunge repede la 1000 A.\n\nUn scurtcircuit este altceva decât o suprasarcină. La o suprasarcină trece puțin prea mult curent, minute în șir: trei radiatoare electrice pe un singur circuit. La un scurtcircuit trece mult prea mult curent, iar acesta trebuie să dispară într-o fracțiune de secundă. Diferența o găsești și la [Suprasarcină sau scurtcircuit](/ro/issues/overcurrent-protection#overload-short-circuit).\n\n:::source 4.4.1.1, 4.4.2.1\n\n## [afstand] Cu cât mai departe, cu atât scurtcircuitul este mai slab\n\nUn cablu este o rezistență. Curentul merge pe fază și se întoarce pe nul, deci parcurge lungimea de două ori. Un cablu mai lung sau mai subțire are mai multă rezistență, deci mai puțin curent de scurtcircuit la capăt.\n\n[[short-circuit-distance]]\n\nAREI dă pentru asta o formulă simplificată a celui mai mic curent de scurtcircuit, în punctul cel mai îndepărtat al circuitului:\n\n**Ik min = 0,8 · U · S ÷ (1,5 · ρ · 2 · L)**\n\n- **0,8**: tensiunea scade în timpul defectului.\n- **U**: 230 V între fază și nul.\n- **S**: secțiunea cablului în mm².\n- **1,5**: un cablu cald are mai multă rezistență.\n- **ρ**: rezistivitatea, 0,0178 pentru cupru și 0,0286 pentru aluminiu.\n- **2 · L**: dus și întors, L în metri.\n\nDacă dublezi lungimea, curentul de scurtcircuit se înjumătățește. Dacă dublezi secțiunea, se dublează.\n\n:::source 5.3.5.5.h\n\n## [uitschakelvermogen] Verificarea 1: supraviețuiește disjunctorul scurtcircuitului?\n\nChiar lângă tablou, aproape nimic nu oprește curentul, în afară de branșament. Acesta este cel mai mare curent de scurtcircuit, **Ik max**. Fiecare disjunctor are o limită imprimată: **puterea de rupere** (Icn), de exemplu 3000, 6000 sau 10000 A. Dacă curentul de scurtcircuit este mai mare, disjunctorul se poate suda sau poate exploda în loc să se deschidă.\n\nRegula: **putere de rupere ≥ Ik max** în locul disjunctorului.\n\nÎntr-o locuință, AREI fixează cifrele:\n\n| Unde | Regula |\n| --- | --- |\n| După diferențialul principal, la ieșirea primului rând de disjunctoare | Curentul de scurtcircuit este de cel mult 3000 A |\n| Disjunctoare și siguranțe fuzibile în locuință | Putere de rupere de cel puțin 3000 A |\n| Protecția operatorului de rețea | Putere de rupere de cel puțin 6000 A |\n| Primele disjunctoare după protecția operatorului de rețea | Clasa de limitare a energiei 3 |\n\nDe aceea, într-o locuință este suficient un disjunctor obișnuit de 3000 A. Într-o clădire de firmă cu transformator propriu, curentul de scurtcircuit la tabloul principal poate fi de 20 kA sau mai mult. Atunci trebuie să-l calculezi și să alegi un disjunctor care îl suportă.\n\nO putere de rupere mai mică este permisă dacă un aparat din amonte limitează curentul suficient. Aceasta se numește filiație. Merge doar cu tabelele de filiație ale producătorului, iar combinația apare apoi pe schemă.\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5.e\n\n## [uitschakelcurve] Cum hotărăște un disjunctor când declanșează\n\nUn disjunctor are două mecanisme. Partea **termică** se încălzește încet și prinde suprasarcina: curent puțin prea mare, minute în șir. Partea **magnetică** declanșează imediat când curentul este un multiplu al valorii nominale. Aceasta prinde scurtcircuitul.\n\nLitera arată unde se află partea magnetică:\n\n| Curba | Declanșează imediat între | Pentru |\n| --- | --- | --- |\n| B | 3 și 5 × curentul nominal | Circuite obișnuite fără vârf de pornire, cabluri lungi |\n| C | 5 și 10 × | Prize, iluminat, motoare mici |\n| D | 10 și 20 × | Motoare, transformatoare, aparate de sudură |\n\nÎn această bandă diferă de la un exemplar la altul. Doar limita superioară este garantată. Acest curent este **curentul de declanșare** (Ia): pentru un B16 este 5 × 16 = 80 A, pentru un C16 160 A.\n\n[[breaker-trip-curve]]\n\n:::source 5.3.5.5.h\n\n## [maximale_lengte] Verificarea 2: este scurtcircuitul destul de mare ca să declanșeze?\n\nAcum se întâlnesc distanța și curba. La capătul cablului, cel mai mic curent de scurtcircuit Ik min trebuie să atingă cel puțin curentul de declanșare Ia: **Ik min ≥ Ia**. Dacă nu reușește, disjunctorul declanșează doar termic, după secunde sau minute, în timp ce cablul se încălzește în perete.\n\nAstfel, fiecare combinație de disjunctor și cablu primește o **lungime maximă**:\n\n| 16 A pe | B | C | D |\n| --- | --- | --- | --- |\n| 1,5 mm² | 64 m | 32 m | 16 m |\n| 2,5 mm² | 107 m | 53 m | 26 m |\n\nCele mai multe camere sunt mult sub această limită. O casă de grădină, un grajd, un perete lung de atelier sau alimentarea unui tablou secundar ating însă limita. Fiecare pas de la B la C și la D înjumătățește lungimea maximă.\n\n[[short-circuit-check]]\n\nDacă un circuit este prea lung, ai trei soluții: un cablu **mai scurt**, un cablu **mai gros** sau un disjunctor cu **curent de declanșare mai mic** (un curent nominal mai mic sau B în loc de C).\n\n:::source 4.4.2.1, 5.3.5.5.h\n\n## [aanraakveiligheid] Siguranța la atingere: TT sau TN\n\nDacă faza atinge carcasa metalică a unui aparat, carcasa este sub tensiune. Cum este deconectat acest defect depinde de schema de legare la pământ.\n\n[[earth-fault-loop]]\n\nÎntr-o locuință belgiană obișnuită (TT), diferențialul face treaba: curentul prin sol este prea mic pentru un disjunctor. Într-o clădire cu transformator propriu (TN), curentul de defect se întoarce prin conductorul de protecție din cablu. Atunci este un scurtcircuit adevărat și disjunctorul trebuie să declanșeze el însuși: pentru un circuit terminal, în practică în 0,4 s, iar pentru o alimentare către alt tablou în 5 s. Disjunctorul trebuie deci să declanșeze magnetic și la capătul cablului.\n\n:::source 4.2.4.3, 4.2.4.4\n\n## [instelbare_automaat] Disjunctoare mari: reglaje în loc de o literă\n\nDe la aproximativ 100 A folosești un disjunctor de putere cu praguri reglabile în loc de o curbă:\n\n| Reglaj | Ce face |\n| --- | --- |\n| Ir | Pragul lent, termic. Comparabil cu curentul nominal al unui disjunctor obișnuit. |\n| Isd + tsd | Un prag intermediar care așteaptă intenționat o clipă (tsd), ca un disjunctor din aval să aibă prima șansă. |\n| Ii | Pragul instantaneu, ca partea magnetică a unui disjunctor obișnuit. |\n\nCurentul de declanșare este atunci cel mai mic prag care acționează la timp. Ii contează întotdeauna. Isd contează doar dacă timpul de așteptare tsd se încadrează în timpul permis.\n\n## [smeltzekering] Siguranțe fuzibile: gG sau aM\n\nO siguranță fuzibilă nu are literă, ci o clasă. **gG** este siguranța obișnuită care protejează cablurile. Norma garantează la ce curent s-a topit într-un timp dat: o gG 63 A se topește sigur în 5 s la 320 A. **aM** este o siguranță pentru motoare. Prinde doar scurtcircuitele și lasă suprasarcina pe seama unei protecții a motorului.\n\nPentru o siguranță fuzibilă se aplică aceeași verificare ca pentru un disjunctor: cel mai mic curent de scurtcircuit la capătul cablului trebuie să topească siguranța.\n\n:::source 5.3.5.5.d, 5.3.5.5.h\n\n## [woorden] Termeni\n\n| Simbol | Semnificație |\n| --- | --- |\n| Ik | Curent de scurtcircuit |\n| Ik max | Cel mai mare curent de scurtcircuit, la tablou |\n| Ik min | Cel mai mic curent de scurtcircuit, în punctul cel mai îndepărtat |\n| Icn | Puterea de rupere a disjunctorului |\n| Ia | Curent de declanșare: curentul care face disjunctorul să declanșeze rapid, garantat |\n| In | Curentul nominal al disjunctorului sau al siguranței |\n\n:::condui title=\"Util cu Condui\"\nCu modulul Engineering, Condui calculează pentru fiecare circuit Ik max, Ik min și lungimea maximă și marchează circuitele care nu corespund.\n:::\n\n## Surse din Cartea 1 a AREI\n\n:::source 4.4.1.3, 4.4.2.1, 5.3.5.5\n",
+        "sections": [
+          {
+            "id": "wat_is_kortsluiting",
+            "title": "Un scurtcircuit este o scurtătură pentru curent",
+            "level": 2,
+            "offset": 534,
+            "endOffset": 1345
+          },
+          {
+            "id": "afstand",
+            "title": "Cu cât mai departe, cu atât scurtcircuitul este mai slab",
+            "level": 2,
+            "offset": 1345,
+            "endOffset": 2247
+          },
+          {
+            "id": "uitschakelvermogen",
+            "title": "Verificarea 1: supraviețuiește disjunctorul scurtcircuitului?",
+            "level": 2,
+            "offset": 2247,
+            "endOffset": 3753
+          },
+          {
+            "id": "uitschakelcurve",
+            "title": "Cum hotărăște un disjunctor când declanșează",
+            "level": 2,
+            "offset": 3753,
+            "endOffset": 4643
+          },
+          {
+            "id": "maximale_lengte",
+            "title": "Verificarea 2: este scurtcircuitul destul de mare ca să declanșeze?",
+            "level": 2,
+            "offset": 4643,
+            "endOffset": 5710
+          },
+          {
+            "id": "aanraakveiligheid",
+            "title": "Siguranța la atingere: TT sau TN",
+            "level": 2,
+            "offset": 5710,
+            "endOffset": 6465
+          },
+          {
+            "id": "instelbare_automaat",
+            "title": "Disjunctoare mari: reglaje în loc de o literă",
+            "level": 2,
+            "offset": 6465,
+            "endOffset": 7145
+          },
+          {
+            "id": "smeltzekering",
+            "title": "Siguranțe fuzibile: gG sau aM",
+            "level": 2,
+            "offset": 7145,
+            "endOffset": 7732
+          },
+          {
+            "id": "woorden",
+            "title": "Termeni",
+            "level": 2,
+            "offset": 7732,
+            "endOffset": 8412
           }
         ]
       }

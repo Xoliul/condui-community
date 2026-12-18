@@ -1,6 +1,7 @@
 import { getTraversalChildren } from '@/lib/import/trik/parseNodes'
 import { parseBooleanJaNee, parseNumber } from '@/lib/import/trik/shared'
 import type { TrikRiserCable } from '@/lib/import/trik/shared'
+import { parseTrikCoreColours } from '@/lib/import/trik/trikCoreColours'
 
 export type TrikRiserPlan = {
   /** Leidingen that start a one-wire stem (0 = the trunk's own rows, 1.. = risers). */
@@ -36,6 +37,10 @@ function readCable(chain: readonly Element[], inherited: TrikRiserCable | undefi
     inTube: parseBooleanJaNee(attribute('InBuis')),
   }
   const merged: TrikRiserCable = { ...inherited }
+  // Colours belong to one cable and are never inherited by a riser below it.
+  delete merged.cores
+  const cores = chain.map(parseTrikCoreColours).find(Boolean)
+  if (cores) merged.cores = cores
   for (const [key, value] of Object.entries(own)) if (value !== undefined) (merged as Record<string, unknown>)[key] = value
   return Object.keys(merged).length > 0 ? merged : undefined
 }

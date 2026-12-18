@@ -21,10 +21,16 @@ import {
 import CustomDropdown from '@/components/common/CustomDropdown'
 import { WireRouteAndCableForm, type WireRouteFormState } from '../shared/propertiesShared'
 import { panelStringT } from '../shared/propertiesSharedUtils'
-import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure/builder'
+import { readElectricalStructureSnapshot } from '@/lib/electricalStructure/snapshot'
 import { isRailFeederAnchor } from '@/lib/wires/railWireRuns'
 import { buildWireBusIndex } from '@/lib/wires/wireBusIndex'
-import { circuitIdFromWireAnchor, resolveConductorMarks } from '@/lib/wires/conductorMarks'
+import { circuitIdFromWireAnchor, findCircuit, resolveConductorMarks } from '@/lib/wires/conductorMarks'
+import { resolveConductorPhases } from '@/lib/wires/conductorColourPhases'
+import { deriveSeedConductors } from '@/lib/projectV2/wireRunSeed'
+import type { CoreEdit } from '@/lib/wires/coreColourEdits'
+import { previewCoreColours } from '@/handlers/eendraad/previewCoreColours'
+import { CoreColourControl } from '../shared/coreColours/CoreColourControl'
+import type { CoreColourChange } from '../shared/coreColours/CoreColourList'
 
 
 export function CanonicalWireProperties({
@@ -71,7 +77,7 @@ export function CanonicalWireProperties({
   const liveWires = useMemo(
     () =>
       project
-        ? buildElectricalStructureSnapshot(project).relationships.flatMap((edge) =>
+        ? readElectricalStructureSnapshot(project).relationships.flatMap((edge) =>
             edge.properties?.wireAnchor === anchor
               ? [
                   {
@@ -123,21 +129,20 @@ export function CanonicalWireProperties({
     if (inheritRouteAndTube)
       Object.assign(state, fromWireRunRoute(inherited.route), { inTube: inherited.inTube })
   }
+  // Without a stored run the first edit also stores what the form shows, as it always has.
+  const seedChanges = (): WireRunChanges => ({
+    route: toWireRunRoute(state.wireRoute, state.inWall),
+    inTube: state.inTube,
+    lengthM: state.wireLengthM,
+    labels: {
+      hideWireLabel: state.hideWireLabel,
+      showFireClassLabel: state.showFireClassLabel,
+      showWireLengthLabel: state.showWireLengthLabel,
+      [marksKey]: state.showConductorMarks,
+    },
+  })
   const onChange = (value: Partial<WireRouteFormState>) => {
-    const changes: WireRunChanges =
-      isRailEdge || run
-        ? {}
-        : {
-            route: toWireRunRoute(state.wireRoute, state.inWall),
-            inTube: state.inTube,
-            lengthM: state.wireLengthM,
-            labels: {
-              hideWireLabel: state.hideWireLabel,
-              showFireClassLabel: state.showFireClassLabel,
-              showWireLengthLabel: state.showWireLengthLabel,
-              [marksKey]: state.showConductorMarks,
-            },
-          }
+    const changes: WireRunChanges = isRailEdge || run ? {} : seedChanges()
     if (value.cable) {
       changes.cable = value.cable
       // Section or core edits keep an inherited type; choosing a type makes it this wire's own.
@@ -157,6 +162,20 @@ export function CanonicalWireProperties({
       changes.labels = { ...changes.labels, [marksKey]: value.showConductorMarks }
     update(anchor, state.cable, changes)
   }
+  // One undo step per button: the colour toggle, preset, added or removed core and core edits travel together.
+  const onCoreColourChange = (value: CoreColourChange) => {
+    const base: WireRunChanges = isRailEdge || run ? {} : seedChanges()
+    const changes: WireRunChanges = { ...base }
+    if (value.cable) {
+      changes.cable = value.cable
+      if (followsDefault && value.cable.kind === state.cable.kind) changes.followsDefaultCable = true
+      else setChangedAnchor(anchor)
+    }
+    if (value.cores) changes.cores = value.cores as CoreEdit[]
+    if ('showConductorColours' in value)
+      changes.labels = { ...changes.labels, showConductorColours: value.showConductorColours }
+    update(anchor, state.cable, changes)
+  }
   // Same derivation the diagrams use, so the button previews exactly what will be drawn.
   const conductorMarks = isRailEdge
     ? undefined
@@ -167,6 +186,22 @@ export function CanonicalWireProperties({
         panels: getProjectElectricalPanels(project),
         installation: getProjectElectricalInstallation(project),
       })
+  const coreColourSource = {
+    cable: state.cable,
+    conductors: run?.conductors?.length ? run.conductors : deriveSeedConductors(state.cable),
+    conductorsOverridden: run?.conductorsOverridden,
+    phases: resolveConductorPhases({
+      domain,
+      circuitId: circuitIdFromWireAnchor(anchor),
+      panels: getProjectElectricalPanels(project),
+      installation: getProjectElectricalInstallation(project),
+    }),
+  }
+  const circuitId = circuitIdFromWireAnchor(anchor)
+  const coloursOn =
+    run?.labels?.showConductorColours ??
+    (circuitId ? findCircuit(getProjectElectricalPanels(project), circuitId)?.showConductorColours : undefined) ??
+    false
   const canBecomeDefault =
     changedAnchor === anchor &&
     state.cable.kind !== defaultKind &&
@@ -231,6 +266,16 @@ export function CanonicalWireProperties({
         </button>
       ) : null}
       conductorMarks={conductorMarks}
+      coreColours={
+        isRailEdge || state.cable.customKind?.toLowerCase() === 'busbar' ? undefined : (
+          <CoreColourControl
+            source={coreColourSource}
+            enabled={coloursOn}
+            onToggle={(shown) => previewCoreColours(anchor, shown, sharedGeometryAnchors)}
+            onChange={onCoreColourChange}
+          />
+        )
+      }
       lengthPlaceholder={lengthSuggestion.placeholder}
       lengthHint={lengthSuggestion.hint}
       t={panelStringT(t)}

@@ -33,8 +33,10 @@ export interface ExportOptions {
   includeInstallDates: boolean
   /** Dev only (`import.meta.env.DEV`): draw colored packing overlays on one-wire vector pages. Always false in production. */
   packingDebug?: boolean
-  /** Paper format of the one-wire pages. Other page types stay A4. Defaults to A4. */
-  eendraadPaperSize?: ExportPaperSize
+  /** Paper format of every page the export draws (uploaded PDFs keep their own size). Defaults to A4. */
+  paperSize?: ExportPaperSize
+  /** A3 only: print every one-wire board complete, together on one page when still readable. */
+  eendraadFitOnePage?: boolean
   /** Include the effective installer signature in PDF info blocks. */
   includeSignature: boolean
   /** Append attached documents marked for export (hosted Documents feature). */
@@ -69,7 +71,8 @@ export function normalizeExportOptions(
     splitLargePlans: options.splitLargePlans !== false,
     includeInstallDates: options.includeInstallDates ?? false,
     packingDebug: import.meta.env.DEV && options.packingDebug === true,
-    eendraadPaperSize: options.eendraadPaperSize === 'A3' ? 'A3' : 'A4',
+    paperSize: options.paperSize === 'A3' ? 'A3' : 'A4',
+    eendraadFitOnePage: options.paperSize === 'A3' && options.eendraadFitOnePage === true,
     includeSignature: options.includeSignature ?? true,
     includeDocuments: options.includeDocuments === true,
     theme: options.theme,
@@ -153,6 +156,13 @@ export interface EendraadNotePlacement {
   text: string
 }
 
+/** One board on a one-wire sheet that holds several, with where its drawing landed. */
+export interface EendraadSheetBoardScene {
+  diagramId: string
+  circuitIds: string[]
+  placement: ComposedPagePlacement
+}
+
 /** What a situation-plan page prints at: the plan's top-left corner and scale on the page, in mm. */
 export interface SitplanPagePlacement {
   orientation: 'landscape' | 'portrait'
@@ -172,6 +182,8 @@ export interface ExportPageChrome {
   infoBlockNativeWidth: number
   infoBlockNativeHeight: number
   hasReferenceLink: boolean
+  /** Paper the pages are drawn on; A4 when absent. */
+  paperSize?: ExportPaperSize
 }
 
 /**
@@ -190,8 +202,13 @@ export interface ExportScene {
   pageMarginMm?: number
   /** Plan units per metre of the floor a situation-plan page shows; absent when its scale is unknown (no scale ruler then). */
   planUnitsPerMeter?: number
-  /** Set for situation-plan pages: the orientation, margin, scale and offset decided by `choosePagePlacement`; the composer draws exactly this. */
+  /**
+   * Set for situation-plan pages: the orientation, margin, scale and offset decided by `choosePagePlacement`; the composer draws exactly this.
+   * A one-wire sheet is already laid out in page mm and sets it at scale 1.
+   */
   sitplanPlacement?: SitplanPagePlacement
+  /** Set for a one-wire sheet: the finished SVG of the page in mm, and the boards on it. `rootNode` is then empty. */
+  eendraadSheet?: { svg: string; boards: EendraadSheetBoardScene[] }
   /** Set for eendraad slice exports: fixed scale and main-bus Y for alignment. */
   eendraadSlice?: EendraadSliceExportMeta
   /**
@@ -243,6 +260,7 @@ export interface ExportDiagnostic {
     | 'PDF_COMPOSE_FAILED'
     | 'THEME_SWITCH_FAILED'
     | 'DOCUMENT_APPEND_FAILED'
+    | 'PLAN_IMAGE_MISSING'
   pageId?: string
   canvasKind?: 'eendraad' | 'panel' | 'sitplan'
   message: string

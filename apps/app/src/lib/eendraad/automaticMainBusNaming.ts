@@ -21,6 +21,7 @@ import {
   isVirtualPanel,
 } from '@/lib/supplyTaps/virtualPanel'
 import { relabelDomoticaChildRows } from '@/lib/eendraad/domoticaOutputOrdering'
+import { applyFedCircuitNamingToPanel } from '@/lib/eendraad/fedCircuitNaming'
 import { installationHideFeederLetters } from '@/lib/eendraad/eendraadNamingInstall'
 import { getMainBusOrder } from '@/lib/eendraad/mainBusOrder'
 import { renameCircuitCodeKeepingEndpoints } from '@/lib/eendraad/circuitEndpointLabels'
@@ -1043,6 +1044,8 @@ function applyAutomaticMainBusNamingToPanelUnpinned(
     if (!board) continue
     applyAutomaticEndpointBranchLabelsToPanel(board)
     relabelDomoticaOutputsOnPanel(board)
+    // Fed circuits take their output label, so they follow the module label set just above.
+    applyFedCircuitNamingToPanel(board)
   }
 }
 

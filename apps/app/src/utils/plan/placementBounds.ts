@@ -1,7 +1,8 @@
 import type { Point } from '@/types/ui'
+import { getSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
+import { MULTIPLIER_BADGE_HEIGHT } from '@/lib/canvas/symbolGeometry'
 import {
   SYMBOL_SIZE,
-  MULTI_SOCKET_OFFSET,
   PANEL_SYMBOL_WIDTH,
   PANEL_SYMBOL_HEIGHT,
   PLAN_PANEL_VISUAL_SCALE,
@@ -32,13 +33,13 @@ export function getPlacementWorldBounds(
   
   const halfWidth = symbolWidth / 2
   const halfHeight = symbolHeight / 2
-  const socketOffset = MULTI_SOCKET_OFFSET * (symbolSize / SYMBOL_SIZE)
-  const socketExtraWidth = Math.max(0, socketCount - 1) * socketOffset
+  const socketExtraWidth = getSocketExtraWidth(socketCount) * (symbolSize / SYMBOL_SIZE)
+  const badgeExtraHeight = socketCount > 4 ? MULTIPLIER_BADGE_HEIGHT * (symbolSize / SYMBOL_SIZE) : 0
 
   // Local-space corners (symbol centered at origin, sockets extend in +X)
   const localCorners = [
-    { x: -halfWidth, y: -halfHeight },
-    { x: halfWidth + socketExtraWidth, y: -halfHeight },
+    { x: -halfWidth, y: -halfHeight - badgeExtraHeight },
+    { x: halfWidth + socketExtraWidth, y: -halfHeight - badgeExtraHeight },
     { x: halfWidth + socketExtraWidth, y: halfHeight },
     { x: -halfWidth, y: halfHeight },
   ]

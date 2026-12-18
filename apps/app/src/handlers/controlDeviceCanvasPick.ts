@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { getConnectionDirection, getNextFreeChannel, canHaveControlLink, canLinkControlDevice, rebindControlLink } from '@/lib/controlLink/controlLink'
+import { isDaliCapable, isDaliConsumer } from '@/lib/controlLink/daliControl'
 import { findEndpointById } from '@/lib/eendraad/projectElectricalDomain'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { useProjectStore } from '@/stores/projectStore'
@@ -51,7 +52,8 @@ export function startControlDevicePick(endpointId: string) {
     const target = pickingFor
     cancelControlDevicePick()
     const consumer = target ? findDevice(target)?.endpoint : undefined
-    if (!target || !deviceId || !device || !consumer || !canLinkControlDevice(device.panels, consumer, deviceId)) return
+    if (!target || !deviceId || !device || !consumer || !canLinkControlDevice(device.panels, consumer, deviceId) ||
+      (isDaliConsumer(consumer) && !isDaliCapable(device.endpoint))) return
     const direction = getConnectionDirection(consumer, 'linked')
     const result = updateEndpointProperties(target, {
       controlLink: rebindControlLink(consumer, deviceId,

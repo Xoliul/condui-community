@@ -118,7 +118,7 @@ export async function prepareSitplanFloorGroup(
       entry.panelId ?? undefined,
     )
   })
-  return { ...createSitplanOverviewPage(scene, plan.sheets, labels), followUpPages }
+  return { ...createSitplanOverviewPage(scene, plan.sheets, labels, context.pageChrome?.paperSize), followUpPages }
 }
 
 /** One detail page of a split floor. */

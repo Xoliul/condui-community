@@ -90,6 +90,9 @@ export function getEndpointTypeFromSymbol(symbol: SymbolMetadata): EndpointType 
     return 'fixed_appliance'
   }
 
+  // Plan-only data outlets (UTP/coax/generic) are not electrical: never an endpoint.
+  if (id === 'data_outlet_utp' || id === 'data_outlet_coax' || id === 'data_outlet_generic') return null
+
   // DC busbars are selectable trunk/topology devices, never endpoint symbols.
   if (id === 'dc_bus') return null
 

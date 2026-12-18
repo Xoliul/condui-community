@@ -20,7 +20,8 @@ export function useLibraryRailHotkeys(
 
   useEffect(() => {
     const root = rootRef.current
-    if (!enabled || !root) return
+    const ownerWindow = root?.ownerDocument.defaultView
+    if (!enabled || !root || !ownerWindow) return
     let hovered = root.matches(':hover')
     const handleEnter = () => {
       hovered = true
@@ -37,11 +38,11 @@ export function useLibraryRailHotkeys(
     }
     root.addEventListener('pointerenter', handleEnter)
     root.addEventListener('pointerleave', handleLeave)
-    window.addEventListener('keydown', handleKeyDown)
+    ownerWindow.addEventListener('keydown', handleKeyDown)
     return () => {
       root.removeEventListener('pointerenter', handleEnter)
       root.removeEventListener('pointerleave', handleLeave)
-      window.removeEventListener('keydown', handleKeyDown)
+      ownerWindow.removeEventListener('keydown', handleKeyDown)
     }
   }, [enabled, rootRef])
 }

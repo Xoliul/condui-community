@@ -23,6 +23,8 @@ import {
 import { ELECTRICAL_STRUCTURE_INFERENCE_RULES as RULES } from './inferenceRules'
 import { indexPhysicalEnclosures } from '@/lib/panel/physicalEnclosureIndex'
 import { isDomoticaPanelFeedEndpoint } from '@/lib/eendraad/panelSupplyLink'
+import { isFedSubtreeProtection } from '@/lib/eendraad/fedChildCircuit'
+import { emitFedFeeds, fedFeedOf, type PendingFedFeed } from './fedFeeds'
 import { circuitHasRootStems, compareTrunkDevicesAlongFeed, createTrunkFeedResolver, getTrunkDevicePath, getTrunkDeviceStems } from '@/lib/eendraad/trunkDeviceStems'
 import type {
   ElectricalStructureDiagnostic,
@@ -244,6 +246,7 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
     targetId: string
     src: StructureSourceReference
   }> = []
+  const pendingFedFeeds: PendingFedFeed[] = [] // fed heads, resolved once every circuit is projected
   /** Endpoints operated by a domotica module through `controlLink` (resolved after all endpoints). */
   const pendingControlLinks: Array<{
     endpointNodeId: string
@@ -831,7 +834,9 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
       { label: protection.label, panelId }
     )
     edge('contains', panelNodeId, protectionNodeId, source('protection', protection.id, container))
-    if (!protection.supplyTap && (protection.busSectionId || // a tap is fed from its origin instead
+    pendingFedFeeds.push(...fedFeedOf(protection, protectionNodeId, source('protection', protection.id, container, 'feedFrom')))
+    // A fed head (and the breakers behind a fed RCD) hangs on its module output, never on the bus.
+    if (!protection.supplyTap && !isFedSubtreeProtection(panel, protection) && (protection.busSectionId || // a tap is fed from its origin instead
         !protection.circuits?.some((circuit) => nestedCircuitIds.has(circuit.id)))) {
       const src = source('protection', protection.id, container,
         protection.busSectionId ? 'busSectionId' : undefined)
@@ -848,33 +853,16 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
     }
     const circuits = protection.circuits ?? []
     circuits.forEach((circuit, index) =>
-      projectCircuit(
-        circuit,
-        panelNodeId,
-        panelId,
-        protectionNodeId,
-        `${container}.circuits[${index}]`,
-        getCircuitBusSectionId(panel, circuit, protection),
-        nestedCircuitIds
-      )
+      projectCircuit(circuit, panelNodeId, panelId, protectionNodeId, `${container}.circuits[${index}]`,
+        getCircuitBusSectionId(panel, circuit, protection), nestedCircuitIds)
     )
     if (protection.subPanelId && !(protection.circuits ?? []).some((circuit) =>
       circuit.endpoints.some((endpoint) => isDomoticaPanelFeedEndpoint(endpoint) &&
         endpoint.panelId === protection.subPanelId))) {
-      const target =
-        resolve('panel', protection.subPanelId) ??
-        missing(
-          'panel',
-          protection.subPanelId,
-          source('protection', protection.id, container, 'subPanelId')
-        )
-      edge(
-        target.startsWith('missing:') ? 'unresolved-reference' : 'panel-feed',
-        protectionNodeId,
-        target,
-        source('protection', protection.id, container, 'subPanelId'),
-        inferred(RULES.panelCircuitContainment)
-      )
+      const subPanelSource = source('protection', protection.id, container, 'subPanelId')
+      const target = resolve('panel', protection.subPanelId) ?? missing('panel', protection.subPanelId, subPanelSource)
+      edge(target.startsWith('missing:') ? 'unresolved-reference' : 'panel-feed', protectionNodeId, target,
+        subPanelSource, inferred(RULES.panelCircuitContainment))
     }
   }
   const pendingPanels: Array<{ panel: Panel; parent?: string; container: string }> = []
@@ -964,6 +952,7 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
         relatedNodeIds: matches,
       })
   }
+  emitFedFeeds(pendingFedFeeds, { resolve, missing, edge })
   for (const pending of pendingControls) {
     const target =
       resolve('endpoint', pending.targetId) ?? missing('endpoint', pending.targetId, pending.src)
