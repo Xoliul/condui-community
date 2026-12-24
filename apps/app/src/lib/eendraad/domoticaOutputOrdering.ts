@@ -10,6 +10,7 @@ import {
   resolveDomoticaRowLabel,
 } from '@/lib/eendraad/domoticaRowLabel'
 import { resolveSymbolPortsForWire } from '@/lib/symbols'
+import { isEnergyConversionEndpointSymbol } from '@/lib/eendraad/endpointInsertAfter'
 import { moveIntoDomoticaModuleBranch } from '@/lib/eendraad/domoticaBranchMembership'
 import type { ElectricalDomain } from '@/types/schema'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
@@ -77,26 +78,41 @@ function setGroupSlots(
   }
 }
 
+/**
+ * Puts `movingId` on `requestedIndex`. An occupied target moves down with the outputs after it, only as
+ * far as the first empty one; a symbol moving further down its own module moves them up into the gap
+ * behind it instead. The module grows only when there is no gap to take the shift.
+ * `slots` must no longer hold `movingId`; `sourceIndex` is where it was on this module.
+ */
 function insertMovingId(
   slots: string[],
   movingId: string,
   requestedIndex: number,
+  sourceIndex: number,
 ): string[] | null {
   const targetIndex = Math.max(0, Math.min(Math.trunc(requestedIndex), DOMOTICA_MAX_ENDPOINT_OUTPUTS - 1))
-  const expanded = padSlots(slots, Math.max(slots.length, targetIndex + 1))
-  const targetOccupant = expanded[targetIndex]
-
-  if (targetOccupant && targetOccupant !== movingId) {
-    const occupied = expanded.filter((id) => id && id !== movingId)
-    const targetOccupiedIndex = occupied.indexOf(targetOccupant)
-    if (targetOccupiedIndex === -1) return null
-    occupied.splice(targetOccupiedIndex, 0, movingId)
-    if (occupied.length > DOMOTICA_MAX_ENDPOINT_OUTPUTS) return null
-    return padSlots(occupied, Math.max(expanded.length, occupied.length))
+  const next = padSlots(slots, Math.max(slots.length, targetIndex + 1))
+  if (!next[targetIndex]) {
+    next[targetIndex] = movingId
+    return next
   }
 
-  const next = expanded.map((id) => (id === movingId ? '' : id))
-  next[targetIndex] = movingId
+  if (sourceIndex >= 0 && sourceIndex < targetIndex) {
+    const gap = next.lastIndexOf('', targetIndex - 1)
+    next.splice(gap, 1)
+    next.splice(targetIndex - 1, 0, movingId)
+    return next
+  }
+
+  const gap = next.indexOf('', targetIndex + 1)
+  if (gap >= 0) next.splice(gap, 1)
+  else if (next.length >= DOMOTICA_MAX_ENDPOINT_OUTPUTS) {
+    // Full behind the target: close the gaps in front of it instead.
+    const occupied = next.filter(Boolean)
+    occupied.splice(occupied.indexOf(next[targetIndex]!), 0, movingId)
+    return occupied.length > DOMOTICA_MAX_ENDPOINT_OUTPUTS ? null : padSlots(occupied, next.length)
+  }
+  next.splice(targetIndex, 0, movingId)
   return next
 }
 
@@ -309,7 +325,17 @@ export function updateDomoticaChainHeadAfterInsert(
   const inserted = circuit.endpoints.find((endpoint) => endpoint.id === insertedEndpointId)
   const ref = inserted?.domoticaChildProps
   if (!ref || !beforeEndpointId) return circuit.endpoints
+  const oldHead = circuit.endpoints.find((endpoint) => endpoint.id === beforeEndpointId)
+  const isHead = circuit.endpoints.some((endpoint) => endpoint.id === ref.parentEndpointId &&
+    endpoint.domoticaProps?.endpointChildEndpointIds?.[ref.outputIndex] === beforeEndpointId)
   return circuit.endpoints.map((endpoint) => {
+    // A typed row label is stored on the first symbol of the row, so it moves to the new first symbol.
+    if (isHead && oldHead?.domoticaRowLabel && endpoint.id === insertedEndpointId)
+      return { ...endpoint, domoticaRowLabel: oldHead.domoticaRowLabel }
+    if (isHead && oldHead?.domoticaRowLabel && endpoint.id === beforeEndpointId) {
+      const { domoticaRowLabel: _moved, ...rest } = endpoint
+      return rest
+    }
     if (endpoint.id !== ref.parentEndpointId) return endpoint
     const slots = endpoint.domoticaProps?.endpointChildEndpointIds
     if (slots?.[ref.outputIndex] !== beforeEndpointId) return endpoint
@@ -319,8 +345,21 @@ export function updateDomoticaChainHeadAfterInsert(
   })
 }
 
+/** Back to the output itself, for a drop that reached the last symbol's "after" zone over the output wire. */
+export function restoreDomoticaWireRowTarget(target: DropTarget): DropTarget {
+  if (!target.domoticaWireRow) return target
+  const { domoticaWireRow: row, domoticaChildDropIntent: _intent, branchId: _branchId, ...rest } = target
+  return {
+    ...rest,
+    endpointId: row.moduleId,
+    insertAfterEndpointId: row.moduleId,
+    domoticaOutput: { group: 'endpoint', index: row.index },
+  }
+}
+
 /** A converter on an occupied output belongs before that output's existing loads. */
-export function resolveDomoticaConversionDropTarget(circuit: Circuit, target: DropTarget): DropTarget {
+export function resolveDomoticaConversionDropTarget(circuit: Circuit, dropTarget: DropTarget): DropTarget {
+  const target = restoreDomoticaWireRowTarget(dropTarget)
   if (!target.domoticaOutput || !target.endpointId) return target
   const parent = circuit.endpoints.find((endpoint) => endpoint.id === target.endpointId)
   const childId = parent?.domoticaProps?.endpointChildEndpointIds?.[target.domoticaOutput.index]
@@ -413,7 +452,8 @@ export function insertDomoticaChildEndpoint(
   const currentTargetParent = updatedParents.get(targetParent.id) ?? targetParent
   const normalizedGroup = normalizeOutputGroup(targetGroup)
   const oldTargetSlots = getGroupSlots(currentTargetParent, normalizedGroup, targetIndex)
-  const inserted = insertMovingId(oldTargetSlots, childEndpointId, targetIndex)
+  const sourceIndex = getSlotsForParent(targetParent, normalizedGroup).indexOf(childEndpointId)
+  const inserted = insertMovingId(removeIdFromSlots(oldTargetSlots, childEndpointId), childEndpointId, targetIndex, sourceIndex)
   if (!inserted) return null
   const updatedTargetParent = setGroupSlots(currentTargetParent, normalizedGroup, inserted)
   updatedParents.set(updatedTargetParent.id, updatedTargetParent)
@@ -494,4 +534,128 @@ export function getNextDomoticaChildLabel(
     scanRows(parent.domoticaProps?.endpointChildEndpointIds, 'endpoint') ??
     `${base}.${rowLabelIndex}`
   )
+}
+
+/**
+ * Moves a symbol on an output, with `followerIds`, next to `anchorId` on another output (behind it, or
+ * in front with `before`). Returns null when that is not what the move is, or not possible as a chain.
+ */
+export function chainDomoticaChild(
+  circuit: Circuit,
+  childId: string,
+  anchorId: string,
+  followerIds: readonly string[] = [],
+  before = false,
+): Circuit | null {
+  const byId = new Map(circuit.endpoints.map((endpoint) => [endpoint.id, endpoint]))
+  const child = byId.get(childId)
+  const source = child?.domoticaChildProps
+  const target = byId.get(anchorId)?.domoticaChildProps
+  if (!child || !source || !target || child.symbol === 'domotica') return null
+  const isOn = (endpoint: Endpoint, ref: DomoticaChildRef) =>
+    endpoint.domoticaChildProps?.parentEndpointId === ref.parentEndpointId &&
+    endpoint.domoticaChildProps.outputGroup === ref.outputGroup &&
+    endpoint.domoticaChildProps.outputIndex === ref.outputIndex
+  const moved = new Set([childId])
+  for (const id of followerIds) {
+    const follower = byId.get(id)
+    if (follower && isOn(follower, source) &&
+        follower.domoticaChildProps?.fork?.afterEndpointId === source.fork?.afterEndpointId &&
+        follower.domoticaChildProps?.fork?.leg === source.fork?.leg) moved.add(id)
+  }
+  if (moved.has(anchorId) || isOn(child, target)) return null
+  // A board stays last on its output, and a leg must keep the symbol it starts after.
+  if (circuit.endpoints.some((endpoint) =>
+    (endpoint.symbol === 'panel_distribution' && (isOn(endpoint, source) || isOn(endpoint, target))) ||
+    (moved.has(endpoint.domoticaChildProps?.fork?.afterEndpointId ?? '') && !moved.has(endpoint.id))))
+    return null
+
+  const order = (circuit.branches ?? []).flatMap((branch) => branch.endpointIds)
+  const nextHead = order.find((id) => !moved.has(id) && byId.has(id) && isOn(byId.get(id)!, source))
+  const movesHead = byId.get(source.parentEndpointId)
+    ?.domoticaProps?.endpointChildEndpointIds?.[source.outputIndex] === childId
+  const rowLabel = movesHead ? child.domoticaRowLabel : undefined
+
+  const movedIds = order.filter((id) => moved.has(id))
+  const branches = circuit.branches?.map((branch) => {
+    const ids = branch.endpointIds.filter((id) => !moved.has(id))
+    const at = ids.indexOf(anchorId)
+    if (at >= 0) ids.splice(before ? at : at + 1, 0, ...movedIds)
+    return { ...branch, endpointIds: ids }
+  }).filter((branch) => branch.endpointIds.length || branch.keepEmpty)
+  const updated = circuit.endpoints.map((endpoint) => {
+    if (moved.has(endpoint.id)) {
+      const { domoticaRowLabel: _left, ...rest } = endpoint
+      return { ...rest, domoticaChildProps: { ...target } }
+    }
+    if (movesHead && endpoint.id === source.parentEndpointId) {
+      const slots = [...(endpoint.domoticaProps?.endpointChildEndpointIds ?? [])]
+      slots[source.outputIndex] = nextHead ?? ''
+      return { ...endpoint, domoticaProps: { ...endpoint.domoticaProps, endpointChildEndpointIds: slots } }
+    }
+    return rowLabel && endpoint.id === nextHead ? { ...endpoint, domoticaRowLabel: rowLabel } : endpoint
+  })
+  // Cable lookup reads an output's symbols in circuit order, so that order follows the branch.
+  const endpoints = updated.filter((endpoint) => !moved.has(endpoint.id))
+  endpoints.splice(
+    endpoints.findIndex((endpoint) => endpoint.id === anchorId) + (before ? 0 : 1),
+    0,
+    ...movedIds.flatMap((id) => updated.find((endpoint) => endpoint.id === id) ?? [])
+  )
+  let next = { ...circuit, endpoints, branches }
+  if (before)
+    next = { ...next, endpoints: updateDomoticaChainHeadAfterInsert(next, movedIds[0]!, anchorId) }
+  return { ...next, endpoints: relabelDomoticaChildRows(next) }
+}
+
+/**
+ * What a move over an output wire (`target.domoticaWireRow`) means for the dragged symbol:
+ * - already on that row: the drop behind its last symbol, which leaves it where it is;
+ * - a converter: in front of the row's first symbol, as when it is dropped from the library;
+ * - a symbol of another output that cannot travel as a chain (module, board, leg start), a fuse or
+ *   breaker: the output itself, so the output rules apply;
+ * - anything else: the drop behind the row's last symbol.
+ */
+export function resolveDomoticaWireRowMove(
+  circuit: Circuit,
+  target: DropTarget,
+  draggedId: string,
+  selectedIds: readonly string[],
+): DropTarget {
+  const row = target.domoticaWireRow!
+  const dragged = circuit.endpoints.find((endpoint) => endpoint.id === draggedId)
+  const source = dragged?.domoticaChildProps
+  if (selectedIds.includes(target.endpointId!) ||
+      (source?.parentEndpointId === row.moduleId && source.outputIndex === row.index))
+    return target
+  if (isEnergyConversionEndpointSymbol(dragged?.symbol))
+    return resolveDomoticaConversionDropTarget(circuit, target)
+  if (dragged?.symbol === 'mcb' || dragged?.symbol === 'fuse' ||
+      (source && !chainDomoticaChild(circuit, draggedId, target.endpointId!, selectedIds.filter((id) => id !== draggedId))))
+    return restoreDomoticaWireRowTarget(target)
+  return target
+}
+
+/**
+ * A converter moved onto the drop-after zone of a lamp on another output goes in front of the row's
+ * first lamp, as it does when dropped there from the library.
+ */
+export function resolveDomoticaConverterRowMove(circuit: Circuit, target: DropTarget, draggedId: string): DropTarget {
+  const byId = (id: string) => circuit.endpoints.find((endpoint) => endpoint.id === id)
+  const dragged = byId(draggedId)
+  const source = dragged?.domoticaChildProps
+  const row = byId(target.endpointId ?? '')?.domoticaChildProps
+  if (target.domoticaChildDropIntent !== 'insertAfter' || !source || !row ||
+      (source.parentEndpointId === row.parentEndpointId && source.outputIndex === row.outputIndex) ||
+      !isEnergyConversionEndpointSymbol(dragged.symbol)) return target
+  const ids = target.branchEndpoints ?? []
+  const lamp = ids.find((id) => {
+    const ref = byId(id)?.domoticaChildProps
+    return ref?.parentEndpointId === row.parentEndpointId && ref.outputIndex === row.outputIndex &&
+      byId(id)!.type === 'light_point'
+  })
+  if (!lamp) return target
+  const at = ids.indexOf(lamp)
+  return { ...target, endpointId: lamp, insertAfterEndpointId: at > 0 ? ids[at - 1] : null,
+    domoticaChildDropIntent: 'insertBefore' }
 }

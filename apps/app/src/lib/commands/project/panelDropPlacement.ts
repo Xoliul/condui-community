@@ -13,6 +13,11 @@ import {
   updateSupplyPanelSlotsInProject,
 } from '@/lib/panel/panelGridMutations'
 import { updateCircuitInProject } from '@/lib/eendraad/circuitMutations'
+import {
+  findRemountableCircuitModule,
+  moveCircuitModuleInProject,
+} from '@/lib/panel/circuitModuleMounting'
+import { isCircuitModuleBehindJunctionPanel } from '@/lib/panel/circuitModuleMountingRules'
 import { CommandError, type EntityRef } from './types'
 
 export const panelDropPlacementSchema = z.strictObject({
@@ -82,6 +87,12 @@ export function applyPanelDropPlacement(
       0,
       Math.min(cols - width, intent.col - (intent.centerColumn ? Math.floor(width / 2) : 0))
     )
+    // Behind a junction panel a module hangs there unless it is mounted on the board itself.
+    const occurrence = findRemountableCircuitModule(project, module)
+    if (occurrence && isCircuitModuleBehindJunctionPanel(occurrence)) {
+      moveCircuitModuleInProject(project, module, { kind: 'panel', panelId }, { row, col })
+      return changed
+    }
     const slots = (panel.gridView?.slots ?? []).filter(
       (slot) => panelGridModuleRefKey(slot.module) !== panelGridModuleRefKey(module)
     )

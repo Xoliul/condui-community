@@ -1,7 +1,9 @@
-import { applyNodeWireInset, getNodeConnectionAnchor } from './circuitWireDerivationSupport'
+import { applyNodeWireInset, findCircuitByIdInPanel, getCircuitWirePropertiesForDomain, getNodeConnectionAnchor } from './circuitWireDerivationSupport'
+import type { CircuitSectionRef } from '@/lib/wires/sectionWireOverrides'
 
 import { type LayoutNode } from './layoutTree'
-import type { WireSegment, Point2, TrunkDevice } from '@/types/schema'
+import type { WireSegment, Point2, TrunkDevice, Panel } from '@/types/schema'
+import { generateId } from '@/utils'
 import { deriveFedOutputJoinWires } from './deriveFedSubtreeWires'
 export { withFedSubtreeHeads } from './layoutTreeFedSubtrees'
 
@@ -162,21 +164,111 @@ export function mirrorWireSegmentHorizontally(segment: WireSegment, axisX: numbe
 }
 
 /** Dot where a supply tap leaves the grid lane: the tap's wire that starts on the lane. */
-export function markSupplyTapJunction(tapSegments: WireSegment[], laneY: number): void {
+export function markSupplyTapJunction(tapSegments: WireSegment[], laneY: number): WireSegment | undefined {
   const onLane = (point: Point2) => Math.abs(point.y - laneY) < 0.5
   const first = tapSegments.find(
     (wire) => wire.type !== 'mainBus' && onLane(wire.startPoint) !== onLane(wire.endPoint)
   )
   if (!first) return
   first.junctionPoint = { ...(onLane(first.startPoint) ? first.startPoint : first.endPoint) }
+  return first
+}
+
+/** Sideways pieces off the inverter leg: part of the tap's cable, whose captions its riser carries. */
+export const supplyTapBranchWires = new WeakSet<WireSegment>()
+
+/**
+ * The piece of a tap's feed cable from the inverter's vertical leg to the tap's column. The dot
+ * belongs on the leg; where the piece turns up into the column is only a corner.
+ */
+function branchSupplyTapOffLeg(riser: WireSegment, legX: number): WireSegment {
+  const corner = riser.junctionPoint!
+  delete riser.junctionPoint
+  const branch: WireSegment = {
+    ...riser,
+    id: generateId(),
+    startPoint: { x: legX, y: corner.y },
+    endPoint: { ...corner },
+    junctionPoint: { x: legX, y: corner.y },
+    hideWireLabel: true,
+    wireLabelOffsetAlongWire: undefined,
+  }
+  supplyTapBranchWires.add(branch)
+  return branch
+}
+
+/**
+ * The meter drawn on the tap's own branch off the inverter's leg. Only a meter on its own is put
+ * at the branch height; anything else in a column stands above it.
+ */
+function findSeatedLegMeter(head: LayoutNode): LayoutNode | undefined {
+  return head.children.find(
+    (child) => child.type === 'trunkDevice' && Math.abs(child.bounds.y - head.supplyTapLaneY!) < 0.5
+  )
+}
+
+/** The sideways cable is the circuit's run from its (hidden) owner to the meter. */
+function wireToSeatedMeter(
+  feed: WireSegment,
+  head: LayoutNode,
+  meter: LayoutNode,
+  panel: Panel
+): WireSegment {
+  const from = { x: head.supplyTapLegX!, y: meter.bounds.y }
+  const circuit = head.circuitIdForWires ? findCircuitByIdInPanel(panel, head.circuitIdForWires) : null
+  const section: CircuitSectionRef = {
+    fromElementType: 'protection',
+    fromElementId: head.domainId,
+    toElementType: 'endpoint',
+    toElementId: meter.domainId,
+    domain: 'AC',
+  }
+  const props = circuit ? getCircuitWirePropertiesForDomain(circuit, 'AC', section) : undefined
+  return {
+    ...feed,
+    ...(props
+      ? {
+          cable: props.cable,
+          inTube: props.inTube,
+          wireRoute: props.wireRoute,
+          inWall: props.inWall,
+          hideWireLabel: props.hideWireLabel,
+          fromElementType: section.fromElementType,
+          fromElementId: section.fromElementId,
+          toElementType: section.toElementType,
+          toElementId: section.toElementId,
+        }
+      : {}),
+    type: 'branch',
+    startPoint: from,
+    endPoint: applyNodeWireInset({ x: meter.bounds.x, y: meter.bounds.y }, from, meter),
+    junctionPoint: from,
+    seatedMeterFeed: true,
+  }
 }
 
 /**
  * After the wires of a main-bus child were derived (they start at `start` in `segments`): a supply tap gets its
  * junction dot, a subtree fed from a module output gets the wire that joins it to its output.
  */
-export function finishBusChildWires(child: LayoutNode, segments: WireSegment[], start: number): void {
-  if (child.supplyTapLaneY != null) markSupplyTapJunction(segments.slice(start), child.supplyTapLaneY)
+export function finishBusChildWires(
+  child: LayoutNode,
+  segments: WireSegment[],
+  start: number,
+  panel: Panel
+): void {
+  if (child.supplyTapLaneY != null) {
+    const meter = child.supplyTapLegX != null ? findSeatedLegMeter(child) : undefined
+    if (meter) {
+      const feed = segments[start]
+      if (feed) segments.splice(start, segments.length - start, wireToSeatedMeter(feed, child, meter, panel))
+      return
+    }
+    const riser = markSupplyTapJunction(segments.slice(start), child.supplyTapLaneY)
+    if (riser && child.supplyTapLegX != null) {
+      segments.push(branchSupplyTapOffLeg(riser, child.supplyTapLegX))
+    }
+  }
   else if (child.fedLaneY != null) segments.push(...deriveFedOutputJoinWires(child, segments))
 }
 

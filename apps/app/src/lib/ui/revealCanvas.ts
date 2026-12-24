@@ -1,3 +1,4 @@
+import { isSessionHiddenCanvasType } from '@/lib/viewport/sessionHiddenCanvasTypes'
 import { useUIStore } from '@/stores/uiStore'
 import type { CanvasType } from '@/types/ui'
 
@@ -6,6 +7,7 @@ import type { CanvasType } from '@/types/ui'
  * side-by-side split, otherwise the last viewport slot shows the requested canvas.
  */
 export function revealCanvas(canvas: CanvasType): void {
+  if (isSessionHiddenCanvasType(canvas)) return
   const ui = useUIStore.getState()
   const { panels } = ui.viewportLayout
   if (panels.some((panel) => panel.canvas === canvas)) return

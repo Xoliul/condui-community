@@ -1,6 +1,7 @@
 import {
   clonePlacementsForDuplicate,
   clonePlacementsOptionsForEndpoint,
+  duplicablePlacements,
 } from '@/lib/eendraad/duplicateSitplanHelpers'
 import { migrateEndpointLabelsAfterCircuitCodeChange } from '@/lib/eendraad/circuitEndpointLabels'
 import type { Branch, Circuit, Endpoint, TrunkDevice } from '@/types/schema'
@@ -18,7 +19,7 @@ function cloneEndpointContent(source: Endpoint, id: string, preserveDependencies
   clone.id = id
   clone.placements =
     source.placements?.length > 0
-      ? clonePlacementsForDuplicate(source.placements, clonePlacementsOptionsForEndpoint(source), newId)
+      ? clonePlacementsForDuplicate(duplicablePlacements(source), clonePlacementsOptionsForEndpoint(source), newId)
       : []
   if (!preserveDependencies) {
     clone.controlledEndpointIds = undefined

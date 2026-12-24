@@ -1,5 +1,6 @@
 import { getAllSupplyTrunkDevices, queryAllSupplyTrunkDevices } from '@/lib/feedTopology'
 import { resolveSupplyDeviceMounting } from '@/lib/panel/auxiliarySupplyEnclosures'
+import { isNeverPanelObject } from '@/lib/panel/panelGridSymbolEligibility'
 import { findPanelById } from '@/lib/panel/panelTree'
 import {
   getProjectElectricalPanels,
@@ -57,7 +58,7 @@ export function isSupplyDeviceVisibleInPanel(
 ): boolean {
   const device =
     knownDevice ?? getAllSupplyTrunkDevices(project).find((candidate) => candidate.id === deviceId)
-  if (!device || isSupplyTransformer(device)) return false
+  if (!device || isSupplyTransformer(device) || isNeverPanelObject(device)) return false
   const grid = getSupplyDeviceVisibilitySurface(project, deviceId)?.gridView
   const key = `trunkDevice:${deviceId}:supply`
   if (grid?.hiddenModuleKeys?.includes(key)) return false

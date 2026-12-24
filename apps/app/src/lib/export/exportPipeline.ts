@@ -75,6 +75,7 @@ import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { shouldRasterizePdf } from '@/lib/editionPdfRenderingPolicy'
 import { numberPdfPages } from './numberPdfPages'
+import { exportContextForOptions } from './personalDetails'
 /* @project-documents-strip-start */
 import { isCableRoutesEnabled } from '@/lib/cableRouting/availability'
 import { buildCableSchedule } from '@/lib/cableRouting/cableSchedule'
@@ -314,10 +315,11 @@ export interface ExportProgressCallbacks {
  */
 export async function exportToPDF(
   rawOptions: ExportOptions,
-  context: ExportContext,
+  rawContext: ExportContext,
   progressCallbacks?: ExportProgressCallbacks
 ): Promise<ExportResult> {
   const options = normalizeExportOptions(rawOptions)
+  const context = exportContextForOptions(rawContext, options)
   // Ensure theme is explicit (default to light)
   const exportTheme: ExportOptions['theme'] = options.theme || 'light'
   const isLimitedRasterExport = shouldRasterizePdf(options)
@@ -427,11 +429,15 @@ export async function exportToPDF(
 
       // Resolve effective installer profile and shared strings for per-page info block
       const project = context.project
-      const rawEffectiveProfile = normalizeInstallerProfile(
-        project.project.installerOverride ?? (await getInstallerProfile())
-      )
-      const brandedProfile =
-        isLimitedRasterExport && rawEffectiveProfile
+      // No profile at all when hiding: a blank one would still print a country.
+      const rawEffectiveProfile = options.hidePersonalDetails
+        ? null
+        : normalizeInstallerProfile(
+            project.project.installerOverride ?? (await getInstallerProfile())
+          )
+      const brandedProfile = !rawEffectiveProfile
+        ? null
+        : isLimitedRasterExport
           ? {
               ...rawEffectiveProfile,
               companyNumber: rawEffectiveProfile.companyNumber ?? '',

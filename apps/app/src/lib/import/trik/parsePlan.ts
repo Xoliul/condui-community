@@ -1,4 +1,4 @@
-import type { ProtectionDevice, ResidualCurrentType } from '@/types/schema'
+import type { Installation, Panel, ProtectionDevice, ResidualCurrentType } from '@/types/schema'
 import type {
   TrikFigure,
   TrikPlanNode,
@@ -12,6 +12,7 @@ import {
   TRIK_NOTA_DEFAULT_FONT_SIZE_PX,
   TRIK_ONE_WIRE_NOTA_FONT_SIZE_PX,
 } from '@/lib/import/trik/shared'
+import { parseTrikNetSystem, parseTrikStroomtype } from '@/lib/import/trik/trikSupplyVoltage'
 import { findTrikSupplySpineStart, nextTrikSupplySpineElement } from '@/lib/import/trik/supplySpine'
 import {
   classifyProtectionType,
@@ -137,6 +138,12 @@ export type TrikSupplyInfo = {
   trunkDevices: Array<TrikSupplyDeviceFields & { kind: 'protection' | 'energy_meter' }>
   protections: TrikSupplyDeviceFields[]
 } & TrikSupplyCableFields & {
+  /** The document's stated supply, when it has one Condui knows. */
+  nominalVoltage?: Installation['nominalVoltage']
+  /** The document's stated net system, when it is one Condui knows. */
+  earthingSystem?: Panel['earthingSystem']
+  /** Whether TRiK prints that net system on the diagram. */
+  showEarthingSystem: boolean
   /** Cables between two consecutive supply devices; `fromDeviceIndex` is the upstream device in `trunkDevices`. */
   deviceCables: Array<TrikSupplyCableFields & { fromDeviceIndex: number }>
 }
@@ -220,6 +227,9 @@ export function collectSupplyInfo(doc: Document): TrikSupplyInfo {
     trunkDevices,
     protections,
     deviceCables,
+    nominalVoltage: parseTrikStroomtype(doc.documentElement.getAttribute('Stroomtype')),
+    earthingSystem: parseTrikNetSystem(doc.documentElement.getAttribute('NetSystem')),
+    showEarthingSystem: doc.documentElement.getAttribute('PrintNetSystem') === 'true',
     ...readSupplyCable(supplyLeiding),
   }
 }

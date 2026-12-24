@@ -4,14 +4,17 @@
  * lane at their anchor. Canonical (pre-mirror) space is used throughout; the detached-frame
  * mirror flips the finished geometry.
  */
+import { isLoneMeterCircuit } from '@/lib/supplyTaps/loneMeter'
 import type { Circuit, Panel, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
 import { getEndpointLayoutOffsets } from './bottomUpBranchWidths'
+import { getParkedCoilsRise } from './clampParkedCoils'
 import { LAYOUT_CONSTANTS, SUPPLY_INFO_DEVICE_HORIZONTAL_REACH } from './bottomUpLayoutConstants'
 import { getProtectionAnchorOffset } from './bottomUpPanelTransforms'
 import { getSupplyInlineLabelLines } from './supplyInlineDeviceLabels'
 import { measureSymbolLabelTextWidth } from '@/lib/symbolLabelTextWidth'
 import { getSupplyTapsPanel, isNestedSupplyTapProtection } from '@/lib/supplyTaps/virtualPanel'
+import { getTrunkMeterCoilsTopY } from './trunkMeterCoilsTop'
 import type { BottomUpCircuitLayout } from './bottomUpLayout'
 import type { BranchLayout, TrunkLayout } from './wireSegments'
 
@@ -46,6 +49,8 @@ export interface SupplyTapMeasure extends SupplyTapGroup {
   right: number
   /** Height of the tap above its lane (mcb riser, devices, branches, labels). */
   height: number
+  /** Set when the tap is only a meter: off the inverter's leg it is drawn on the branch itself. */
+  loneMeter?: TrunkDevice
 }
 
 /** Final position of a placed tap, in canonical (pre-mirror) layout space. */
@@ -57,6 +62,10 @@ export interface SupplyTapPlacement {
   /** Where the tap leaves the grid lane. */
   x: number
   laneY: number
+  /** Set when the tap leaves the inverter's vertical leg sideways, at `laneY`: the leg's x. */
+  legX?: number
+  /** A meter on its own off the leg: drawn on the branch itself, at `laneY`. */
+  meterId?: string
   /** Topmost painted y of the tap (smaller = higher). */
   topY: number
 }
@@ -207,8 +216,8 @@ function getBranchTopY(branch: BranchLayout): number {
   )
   return Math.min(
     ...branch.endpoints.map(
-      (_endpoint, index) =>
-        branch.branchY + (offsets[index]?.y ?? 0) - LAYOUT_CONSTANTS.SYMBOL_SIZE - 4
+      (endpoint, index) =>
+        branch.branchY + (offsets[index]?.y ?? 0) - getParkedCoilsRise(endpoint) - LAYOUT_CONSTANTS.SYMBOL_SIZE - 4
     )
   )
 }
@@ -261,8 +270,14 @@ export function measureSupplyTapGroups(
       topY = Math.min(topY, mainBusY - LAYOUT_CONSTANTS.RCD_TRUNK_OFFSET - LAYOUT_CONSTANTS.SYMBOL_SIZE)
     }
     for (const branch of groupBranches) topY = Math.min(topY, getBranchTopY(branch))
+    for (const layout of layouts)
+      topY = Math.min(topY, getTrunkMeterCoilsTopY(layout, circuitLayouts, branches, trunks, mainBusY) ?? Infinity)
+    // A bare tap is drawn under a hidden owner (see addSupplyTapsToDiagramPanel).
+    const bare = layouts.length === 1 && layouts[0]!.protection?.directTrunkFeeder
+    const circuit = bare ? layouts[0]!.circuit : undefined
     return {
       ...group,
+      ...(circuit && isLoneMeterCircuit(circuit) ? { loneMeter: circuit.trunkDevices![0] as TrunkDevice } : {}),
       anchorX,
       left: Math.max(0, maxX - anchorX),
       right: Math.max(0, anchorX - minX),
@@ -471,6 +486,26 @@ export interface SupplyTapPaintBlock {
   y: number
   width: number
   height: number
+}
+
+/**
+ * Puts the meters that hang on their own off the inverter's leg on their branch wire. Returns the
+ * lane's topmost y when the lane is such a meter, else undefined.
+ */
+export function seatLoneLegMeters(
+  placements: readonly SupplyTapPlacement[],
+  circuitLayouts: readonly BottomUpCircuitLayout[],
+  elements: readonly { trunkDeviceId?: string; position: { x: number; y: number } }[]
+): number | undefined {
+  const circuitIds = new Set(circuitLayouts.map((layout) => layout.circuit.id))
+  let topY: number | undefined
+  for (const placement of placements) {
+    if (!placement.meterId || !placement.circuitIds.some((id) => circuitIds.has(id))) continue
+    const element = elements.find((candidate) => candidate.trunkDeviceId === placement.meterId)
+    if (element) element.position.y = placement.laneY
+    topY = Math.min(topY ?? placement.topY, placement.topY)
+  }
+  return topY
 }
 
 /** Space left between the painted tap and the lane wire it leaves, which it crosses by design. */

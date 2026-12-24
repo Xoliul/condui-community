@@ -42,6 +42,7 @@ import { getPanelFeedOrganization } from '@/lib/panel/panelFeedOrganization'
 import { canCreateSupplyTopologyFromDrop } from '@/lib/supplyTopologyFeature'
 import { findSameSymbolAddMoreLayoutTargets } from '@/lib/eendraad/sameSymbolAddMore'
 import { isPanelAttachmentDropTargetTerminal } from '@/lib/eendraad/panelAttachmentMove'
+import { withSupplyRailBoardHints } from '@/lib/panel/supplyRailBoardDrop'
 import { createTrunkFeedResolver } from '@/lib/eendraad/trunkDeviceStems'
 import {
   circuitAcceptsTrunkSwitch,
@@ -1684,10 +1685,9 @@ export function collectDropZoneHints(
   ]
   appendVentilationAfterHvacSourceHints(symbol, layoutTree, hints)
 
-  const completedHints: DropZoneHint[] =
-    symbol.id === 'source_changeover' ? appendDirectChangeoverAreaHints(layoutTree, hints) : hints
+  const completedHints: DropZoneHint[] = symbol.id === 'source_changeover' ? appendDirectChangeoverAreaHints(layoutTree, hints) : hints
   const movingPanelId = options?.movingPanelAttachmentId
-  if (symbol.id !== 'panel_distribution' || !movingPanelId) return completedHints
+  if (symbol.id !== 'panel_distribution' || !movingPanelId) return withSupplyRailBoardHints(project, symbol.id, layoutTree, completedHints)
 
   const panels = getProjectElectricalPanels(project)
   return completedHints.filter((hint) =>

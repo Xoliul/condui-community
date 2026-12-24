@@ -1,3 +1,8 @@
+import { canJoinExistingSupply, joinExistingSupplyIfNeeded } from '@/lib/supplyAssembly/panelHandoff'
+import {
+  hasSupplyFeedOrganization,
+  setSupplyFeedOrganizationInProject,
+} from '@/lib/panel/supplyFeedOrganization'
 import {
   isProjectDefaultCableAnchor,
   PROJECT_DEFAULT_CABLE_KINDS,
@@ -41,12 +46,9 @@ import {
 import { ensureJunctionPanelPlacementForLabelInProject } from '@/lib/plan/placementMutations'
 import { setAuxiliaryEnclosureShownOnPlan } from '@/lib/plan/auxiliaryEnclosurePlanPlacement'
 import {
-  setPanelFeedOrganizationInProject,
-  getPanelFeedOrganization,
   applyPanelBusFeedBoundaryInProject,
   panelCanConfigureBackupOutput,
 } from '@/lib/panel/panelFeedOrganization'
-import { getMainBusOrder } from '@/lib/eendraad/mainBusOrder'
 import {
   getChangeoverGridSourceAvailability,
   setChangeoverGridSourceInProject,
@@ -96,11 +98,10 @@ export function checkExtraElectricalAction(
     const panel = findPanelById(getProjectElectricalPanels(project), action.panelId)
     if (!panel || panel.isMain === false || !getProjectElectricalInstallation(project))
       return { ok: false, code: 'stale_target', message: 'Main panel no longer exists' }
-    if (action.mainBusInsertIndex > getMainBusOrder(panel).length)
-      return { ok: false, code: 'invalid_boundary', message: 'Bus feed boundary is outside the bus' }
     if (
       !panel.busSections?.length &&
-      !panelCanConfigureBackupOutput(project, panel.id)
+      !panelCanConfigureBackupOutput(project, panel.id) &&
+      !canJoinExistingSupply(project, panel.id)
     )
       return { ok: false, code: 'feed_unavailable', message: 'This panel has no split feed' }
     return { ok: true }
@@ -390,35 +391,40 @@ export function applyExtraElectricalAction(
     ]
   }
   if (action.kind === 'panelFeedOrganization') {
-    const panel = findPanelById(getProjectElectricalPanels(project), action.panelId)!
-    if (getPanelFeedOrganization(project, panel) === action.organization) return []
-    const before = JSON.stringify(
-      findPanelById(getProjectElectricalPanels(project), action.panelId)
-    )
-    const result = setPanelFeedOrganizationInProject(project, action.panelId, action.organization)
-    if (!result)
+    const { panelId, organization } = action
+    if (hasSupplyFeedOrganization(project, panelId, organization)) return []
+    if (organization !== 'single') joinExistingSupplyIfNeeded(project, panelId)
+    const changed = setSupplyFeedOrganizationInProject(project, panelId, organization)
+    if (!changed)
       throw new CommandError(
         'check_failed',
         'This panel cannot use the requested feed organization'
       )
-    if (
-      !result &&
-      JSON.stringify(findPanelById(getProjectElectricalPanels(project), action.panelId)) === before
-    )
-      return []
-    return [{ kind: 'panel', id: action.panelId }]
+    return [...new Set([panelId, ...changed])].map((id) => ({ kind: 'panel', id }))
   }
   if (action.kind === 'panelBusFeedBoundary') {
+    joinExistingSupplyIfNeeded(project, action.panelId)
+    // A backup feed can also split the board that owns the supply, so report every board it split.
+    const unsplit = getProjectElectricalPanels(project).filter((panel) => !panel.busSections?.length)
     if (
       !applyPanelBusFeedBoundaryInProject(
         project,
         action.panelId,
         action.feed,
-        action.mainBusInsertIndex
+        action.mainBusInsertIndex,
+        action.scope
       )
     )
       return []
-    return [{ kind: 'panel', id: action.panelId }]
+    const alsoSplit = unsplit.filter(
+      (panel) =>
+        panel.id !== action.panelId &&
+        findPanelById(getProjectElectricalPanels(project), panel.id)?.busSections?.length
+    )
+    return [action.panelId, ...alsoSplit.map((panel) => panel.id)].map((id) => ({
+      kind: 'panel' as const,
+      id,
+    }))
   }
   if (action.kind === 'busbarPhaseOrder') {
     const panel = findPanelById(getProjectElectricalPanels(project), action.panelId)!

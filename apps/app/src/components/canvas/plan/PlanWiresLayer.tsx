@@ -348,11 +348,12 @@ export function PlanWiresLayer({
       onRemoveWaypoint?.(selectedWaypoint.route, selectedWaypoint.waypointIndex)
       clear()
     }
-    // Any other press clears the pick; a click on a waypoint picks again right after.
-    window.addEventListener('pointerdown', clear, true)
+    // Any other press but a middle-button pan clears the pick; a waypoint click picks again.
+    const clearOnPress = (event: PointerEvent) => { if (event.button !== 1) clear() }
+    window.addEventListener('pointerdown', clearOnPress, true)
     window.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('pointerdown', clear, true)
+      window.removeEventListener('pointerdown', clearOnPress, true)
       window.removeEventListener('keydown', onKeyDown, true)
     }
   }, [active, isActiveViewport, onRemoveWaypoint, selectedWaypoint, window])

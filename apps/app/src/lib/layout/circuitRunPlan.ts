@@ -13,7 +13,7 @@ import {
 
 export { getBranchStem, circuitHasRootStems }
 import { hasOneWireForks } from '@/lib/eendraad/oneWireForkProject'
-import { getDomoticaExtraRows } from './domoticaExtraRows'
+import { getBranchExtraRows } from './branchExtraRows'
 import { hasOnlyRiserModelDevices } from '@/lib/eendraad/oneWireRiserDevices'
 import { getTrunkDevicePosition, getTrunkDeviceStem } from '@/lib/eendraad/trunkDeviceStems'
 
@@ -70,7 +70,7 @@ export function listRootSubtrees(circuit: Pick<Circuit, 'branches' | 'endpoints'
     if (!root) continue
     const endpoints = branch.endpointIds.flatMap((id) => byEndpoint.get(id) ?? [])
     // A domotica module counts one row per output, as it is drawn.
-    rows.set(root, (rows.get(root) ?? 0) + 1 + getDomoticaExtraRows(endpoints))
+    rows.set(root, (rows.get(root) ?? 0) + 1 + getBranchExtraRows(endpoints))
     if (endpoints.some((endpoint) => endpoint.symbol === 'domotica')) modules.add(root)
   }
   return branches.filter(isOneWireRootRow)

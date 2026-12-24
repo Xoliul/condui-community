@@ -53,6 +53,7 @@ import { getSupplyFeedDevicesForPanel } from '@/lib/feedTopology'
 import {
   domoticaChildRefForEndpoint,
   updateDomoticaChainHeadAfterInsert,
+  relabelDomoticaChildRows,
   resolveDomoticaConversionDropTarget,
   domoticaChildRefForBranchInsert,
   insertDomoticaChildEndpoint,
@@ -105,8 +106,7 @@ import { ProjectCommandRegistry } from '@/lib/commands/project/registry'
 import { applyCommandBatch } from '@/lib/commands/project/transaction'
 import { CommandError } from '@/lib/commands/project/types'
 import type { ElectricalEnclosureRef } from '@/types/supplyAssembly'
-import { previewsDirectTrunkFeederDropByCommand } from '@/lib/eendraad/directTrunkFeeder'
-import { placesConverterOutputDevice } from '@/lib/eendraad/converterOutputDevices'
+import { previewsDropByCommand } from '@/lib/eendraad/previewsDropByCommand'
 import {
   circuitIsTerminalPanelFeederSim,
   countPanelsSim,
@@ -249,11 +249,9 @@ function simulateEndpointDrop(
   }
 
   initializeBranchesIfNeeded(circuit)
-
   const endpointId = generateId()
   const endpointType = getEndpointTypeFromSymbol(symbol)
   const symbolKey = getSymbolKeyFromSymbol(symbol)
-
   const isDomoticaOutputDrop = !!target.domoticaOutput && !!target.endpointId
   const isDomoticaChildReplace = target.domoticaChildDropIntent === 'replace' && !!target.endpointId
 
@@ -514,7 +512,7 @@ function simulateEndpointDrop(
   }
 
   syncSequentialEndpointBranchLabelsToCircuit(circuit)
-
+  if (endpoint.domoticaChildProps) circuit.endpoints = relabelDomoticaChildRows(circuit)
   changeSet.affectedCircuitIds.push(circuitId)
   const owningPanel = findPanelForCircuit(project, circuitId)
   if (owningPanel && !changeSet.affectedPanelIds.includes(owningPanel.id)) {
@@ -1049,6 +1047,7 @@ export function mutateTrunkDeviceRelocation(
     destination.endpoints.splice(endpointIndex + (before ? 0 : 1), 0, endpoint)
     branch.endpointIds.splice(branchIndex + (before ? 0 : 1), 0, endpoint.id)
     if (before) destination.endpoints = updateDomoticaChainHeadAfterInsert(destination, endpoint.id, anchor.id)
+    destination.endpoints = relabelDomoticaChildRows(destination)
     return true
   }
   if (target.type !== 'circuit' || !target.circuitId || target.branchEndpoints?.length) return false
@@ -1356,8 +1355,8 @@ export function simulateDropOnProject(
     endpoint.domoticaChildProps.parentEndpointId === outputRef?.parentEndpointId &&
     endpoint.domoticaChildProps.outputIndex === outputRef.outputIndex &&
     endpoint.domoticaChildProps.outputGroup === outputRef.outputGroup)
-  if (isProjectV2(project) && (target.forkAfterEndpointId || target.forkBranchId || target.domoticaLegAfter || symbol.searchPreset || (outputRef && (symbol.id === 'panel_distribution' || rowFeedsBoard)) || previewsDirectTrunkFeederDropByCommand(project, symbol.id, target) || placesConverterOutputDevice(symbol.id, target))) {
-    // Forks, output-fed boards, directly wired meters and converter-output devices preview the real placement command.
+  if (isProjectV2(project) && (target.forkAfterEndpointId || target.forkBranchId || target.domoticaLegAfter || symbol.searchPreset || (outputRef && (symbol.id === 'panel_distribution' || rowFeedsBoard)) || previewsDropByCommand(project, symbol.id, target))) {
+    // Forks, output-fed boards, supply-rail boards, direct meters and converter-output devices preview the real command.
     outputPlacementRegistry ??= new ProjectCommandRegistry().register(electricalPlaceSymbol)
     try {
       const placed = applyCommandBatch(project, outputPlacementRegistry.parse([

@@ -7,6 +7,7 @@ import { useViewportWindowApi } from './ViewportWindowStore'
 import type { CanvasType } from '@/types/ui'
 import type { EditorCapabilities } from '@/lib/viewerMode'
 /* @project-documents-strip-start */
+import { loadWithRetry } from '@/lib/codeLoading/loadWithRetry'
 import { isProjectDocumentsEnabled } from '@/lib/documents/availability'
 /* @project-documents-strip-end */
 const StructuralCanvas =
@@ -16,7 +17,7 @@ const StructuralCanvas =
 const DocumentsCanvas =
   /* @project-documents-strip-start */
   isProjectDocumentsEnabled()
-    ? lazy(() => import('@/components/documents/DocumentsCanvas'))
+    ? lazy(() => loadWithRetry(() => import('@/components/documents/DocumentsCanvas')))
     : /* @project-documents-strip-end */
       null
 
@@ -51,7 +52,10 @@ function CanvasForType({
     case 'documents':
       return DocumentsCanvas ? (
         <Suspense fallback={null}>
-          <DocumentsCanvas canEditProject={capabilities?.canEditProject ?? true} />
+          <DocumentsCanvas
+            canEditProject={capabilities?.canEditProject ?? true}
+            canExportPdf={capabilities?.canExportPdf ?? true}
+          />
         </Suspense>
       ) : null
   }

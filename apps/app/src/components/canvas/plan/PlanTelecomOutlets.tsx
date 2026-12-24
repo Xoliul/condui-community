@@ -37,6 +37,7 @@ import {
 } from '@/constants/canvasConstants'
 import { useProjectStore, type ProjectState } from '@/stores/projectStore'
 import { useUIStore } from '@/stores/uiStore'
+import { usePlanDragPosition } from '@/stores/planDragVisualStore'
 import {
   commitTelecomOutletDrag,
   selectTelecomOutletFromPointer,
@@ -130,6 +131,8 @@ function PlanTelecomOutletSymbol({
     (a, b) => a === b
   )
   const [hovered, setHovered] = useState(false)
+  // Live position while the arrow keys nudge the outlet.
+  const pos = usePlanDragPosition(outlet.id) ?? outlet.pos
 
   const size = baseSymbolSizePx
   const copies = telecomOutletDrawnCopies(outlet.count)
@@ -177,8 +180,8 @@ function PlanTelecomOutletSymbol({
   return (
     <Group
       name={`telecom-outlet-${outlet.id}`}
-      x={outlet.pos.x}
-      y={outlet.pos.y}
+      x={pos.x}
+      y={pos.y}
       rotation={outlet.rotationDeg}
       draggable={interactive}
       listening={interactive}

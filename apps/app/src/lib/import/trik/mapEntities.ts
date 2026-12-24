@@ -42,7 +42,9 @@ import {
   trikOutputProtectionFields,
 } from '@/lib/import/trik/domoticaOutputs'
 import { generateId } from '@/utils/project'
-import { normalizeNominalVoltageSystem } from '@/constants/nominalVoltage'
+import { normalizeNominalVoltageSystem, supplyCableConductorsForSystem } from '@/constants/nominalVoltage'
+import { inferNominalVoltageFromSupplyConductors } from '@/lib/import/trik/trikSupplyVoltage'
+import { protectionTypeToSymbolKey } from '@/lib/protectionKind'
 import { PROJECT_DEFAULT_CABLE_KINDS } from '@/lib/wires/circuitWireDefaults'
 import {
   getAutomaticBusbarPhaseAssignment,
@@ -276,32 +278,25 @@ export function normalizeCircuitCodeFromFixedLetter(value: string | undefined): 
   return undefined
 }
 
-export function inferNominalVoltageFromSupplyConductors(
-  conductors: number | undefined,
-): Project['installation']['nominalVoltage'] | undefined {
-  if (conductors == null) return undefined
-  // TRiK does not encode voltage system explicitly; infer from supply wire conductors.
-  // Ambiguous 2-wire feed is imported as 2~ to match the selectable supply systems.
-  if (conductors <= 2) return { system: '2~', uLineToNeutral: 230, uLineToLine: 230 }
-  if (conductors === 3) return { system: '3~', uLineToNeutral: 230, uLineToLine: 400 }
-  if (conductors >= 4) return { system: '3N~', uLineToNeutral: 230, uLineToLine: 400 }
-  return undefined
-}
-
 export function applySupplyInfo(project: Project, supply: TrikSupplyInfo): void {
-  const inferredVoltage = inferNominalVoltageFromSupplyConductors(supply.cableConductors)
-  if (inferredVoltage) {
-    project.installation.nominalVoltage = inferredVoltage
-  }
+  const nominalVoltage = supply.nominalVoltage ?? inferNominalVoltageFromSupplyConductors(supply.cableConductors)
+  if (nominalVoltage) project.installation.nominalVoltage = nominalVoltage
 
+  const { installation } = project
+  const { mainSupply } = installation
+  if (supply.earthingSystem && supply.showEarthingSystem) installation.panelNetTypeLabelsEnabled = true
   if (supply.cableKind || supply.cableSectionMm2 || supply.cableConductors || supply.cableHasPe != null) {
-    project.installation.mainSupply.cable = {
+    mainSupply.cable = {
       ...trikCableKind(supply.cableKind),
-      conductors: supply.cableConductors ?? project.installation.mainSupply.cable.conductors,
-      sectionMm2: supply.cableSectionMm2 ?? project.installation.mainSupply.cable.sectionMm2,
-      hasPE: supply.cableHasPe ?? project.installation.mainSupply.cable.hasPE ?? true,
+      conductors: supply.cableConductors ?? mainSupply.cable.conductors,
+      sectionMm2: supply.cableSectionMm2 ?? mainSupply.cable.sectionMm2,
+      hasPE: supply.cableHasPe ?? mainSupply.cable.hasPE ?? true,
       notes: supply.cableNotes?.trim() || undefined,
     }
+  }
+  // A cable whose wires the file does not count still has to carry the supply the file states.
+  if (supply.nominalVoltage && !supply.cableConductors) {
+    mainSupply.cable = { ...mainSupply.cable, conductors: supplyCableConductorsForSystem(supply.nominalVoltage.system) }
   }
 
   if (supply.trunkDevices.length > 0) {
@@ -330,7 +325,7 @@ export function applySupplyInfo(project: Project, supply: TrikSupplyInfo): void 
       return {
         id: generateId(),
         type: 'protection',
-        symbol: device.protectionType === 'FUSE' ? 'fuse' : 'mcb',
+        symbol: protectionTypeToSymbolKey(device.protectionType ?? 'MCB') ?? 'mcb',
         label: explicitLabel ?? '',
         ...hideUnnamedLabel,
         protectionType: device.protectionType ?? 'MCB',
@@ -954,7 +949,7 @@ export function addTrikCircuits(
       return {
         id: generateId(),
         type: 'protection',
-        symbol: device.protectionType === 'FUSE' ? 'fuse' : 'mcb',
+        symbol: protectionTypeToSymbolKey(device.protectionType ?? 'MCB') ?? 'mcb',
         label: device.label?.trim() || `T${index + 1}`,
         protectionType: device.protectionType ?? 'MCB',
         ratingA: device.ratingA,
@@ -983,6 +978,7 @@ export function addTrikCircuits(
     }
     const isRotatingSwitch = trikCircuit.protectionType === 'ROTATING_SWITCH'
     const isSpd = trikCircuit.protectionType === 'SPD'
+    const isRcd = trikCircuit.protectionType === 'RCD'
     const protection: ProtectionDevice = {
       id: generateId(),
       type: trikCircuit.protectionType ?? 'MCB',
@@ -995,7 +991,7 @@ export function addTrikCircuits(
       breakingCapacityKa: trikCircuit.breakingCapacityKa,
       ...(isSpd ? { surgeProtectionKind: 'standard' as const } : {}),
       curve:
-        isSpd || isRotatingSwitch
+        isSpd || isRotatingSwitch || isRcd
           ? trikCircuit.curve === 'B' || trikCircuit.curve === 'C' || trikCircuit.curve === 'D'
             ? trikCircuit.curve
             : undefined
@@ -1123,17 +1119,14 @@ export function applyTrikPanelLocalSupplyDevices(
         trunkPosition: index,
       }
     }
-    const isRcd =
-      device.protectionType === 'RCD' ||
-      device.protectionType === 'RCBO' ||
-      (device.sensitivityMa != null && device.sensitivityMa > 0)
+    const isRcd = device.sensitivityMa != null && device.sensitivityMa > 0
     return {
       id: generateId(),
       type: 'protection',
-      symbol: device.protectionType === 'FUSE' ? 'fuse' : isRcd ? 'rcd' : 'mcb',
+      symbol: protectionTypeToSymbolKey(device.protectionType ?? (isRcd ? 'RCD' : 'MCB')) ?? 'mcb',
       label: explicitLabel ?? '',
       ...hideUnnamedLabel,
-      protectionType: device.protectionType ?? (isRcd ? 'RCBO' : 'MCB'),
+      protectionType: device.protectionType ?? (isRcd ? 'RCD' : 'MCB'),
       ratingA: device.ratingA,
       sensitivityMa: device.sensitivityMa,
       residualCurrentType: device.residualCurrentType,
@@ -1263,6 +1256,7 @@ function synthesizeFeederImport(
   const manualCodeLock = !!rawFixed && circuitCode === rawFixed
   if (circuitCode) usedCodes.add(circuitCode)
   const isRotatingSwitch = feeder.protectionType === 'ROTATING_SWITCH'
+  const isRcd = feeder.protectionType === 'RCD'
   const feederCable = trikStemCable(feeder, trikCableKind)
   const circuit: Circuit = {
     id: generateId(),
@@ -1285,7 +1279,7 @@ function synthesizeFeederImport(
     poles: feeder.poles,
     breakingCapacityKa: feeder.breakingCapacityKa,
     curve:
-      isRotatingSwitch
+      isRotatingSwitch || isRcd
         ? feeder.curve === 'B' || feeder.curve === 'C' || feeder.curve === 'D'
           ? feeder.curve
           : undefined

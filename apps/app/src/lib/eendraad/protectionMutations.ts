@@ -1,3 +1,4 @@
+import { joinEmptyBoardRail } from '@/lib/panel/panelBusSections'
 import type { ProtectionDevice } from '@/types/schema'
 import type { ProjectV2 } from '@/types/projectV2'
 import {
@@ -17,6 +18,7 @@ export function addProtectionToProject(
   if (!panel) return false
   if (!protection.circuits) protection.circuits = []
   ensureRcboSensitivityOnProtection(protection)
+  joinEmptyBoardRail(panel, protection)
   panel.protections.push(protection)
   maybeApplyAutomaticEendraadNamingForPanel(project, panelId)
   return true

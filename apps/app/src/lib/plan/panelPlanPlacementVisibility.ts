@@ -6,6 +6,7 @@ import {
   panelGridModuleIsAlwaysVisibleInPanel,
   panelGridModuleIsVisibleByDefault,
   panelGridModuleRefKey,
+  trunkDeviceCanAppearInPanelGrid,
 } from '@/lib/eendraad/projectElectricalDomain'
 import { findPanelById, walkPanels } from '@/lib/panel/panelTree'
 import { isVirtualPanel } from '@/lib/supplyTaps/virtualPanel'
@@ -27,7 +28,7 @@ import type { Panel, PanelGridModuleRef } from '@/types/schema'
 import { getAllSupplyTrunkDevices, queryPanelSupplyTrunkDevices } from '@/lib/feedTopology'
 import { findConverterBackupPanelFeed } from '@/lib/panel/converterBackupPanelFeed'
 import { isSupplyDeviceVisibleInPanel, setSupplyDevicePanelVisibility } from '@/lib/panel/supplyPanelVisibility'
-import { listRemountableCircuitModules } from '@/lib/panel/circuitModuleMountingRules'
+import { circuitModuleRef, listRemountableCircuitModules } from '@/lib/panel/circuitModuleMountingRules'
 
 type PanelPlanVisibilityProject = ProjectWithOptionalV2Electrical & ProjectWithOptionalV2Building
 
@@ -260,13 +261,12 @@ function normalizeUniquePanelModuleVisibility(
 }
 
 /**
- * Where an endpoint that can sit either in a board or in the building is mounted. `panel` means
+ * Where a module that can sit either in a board or in the building is mounted. `panel` means
  * it is shown as a module in a board (and its plan placements are hidden); `field` means it is
  * in no board (and its plan placements show). Derived from panel visibility, so the panel view,
- * the plan and cable routing always agree. Undefined for endpoints that cannot be a board module
- * or are always in their board (modular sockets).
+ * the plan and cable routing always agree.
  */
-export interface EndpointMounting {
+export interface ModuleMounting {
   location: 'panel' | 'field'
   /** The board it is in, or the board it would go into. */
   panelId: string
@@ -276,21 +276,44 @@ export interface EndpointMounting {
   enclosureName?: string
 }
 
+/** Undefined for endpoints that cannot be a board module or are always in their board (modular sockets). */
 export function getEndpointMounting(
   project: PanelPlanVisibilityProject,
   endpointId: string,
-): EndpointMounting | undefined {
+): ModuleMounting | undefined {
+  return getModuleMounting(project, 'endpoint', endpointId)
+}
+
+/**
+ * The same choice for a circuit trunk device (between the breaker and the loads). Undefined for
+ * protections, terminal strips, changeovers and supply or ground devices.
+ */
+export function getCircuitTrunkDeviceMounting(
+  project: PanelPlanVisibilityProject,
+  deviceId: string,
+): ModuleMounting | undefined {
+  return getModuleMounting(project, 'device', deviceId)
+}
+
+function getModuleMounting(
+  project: PanelPlanVisibilityProject,
+  form: 'endpoint' | 'device',
+  id: string,
+): ModuleMounting | undefined {
   const mounted = listRemountableCircuitModules(selectProjectElectricalPanels(project)).find(
-    (occurrence) => occurrence.form === 'endpoint' && occurrence.entity.id === endpointId
+    (occurrence) => occurrence.form === form && occurrence.entity.id === id
   )
+  if (
+    form === 'device' &&
+    !(mounted?.form === 'device' && trunkDeviceCanAppearInPanelGrid(mounted.entity))
+  )
+    return undefined
   if (mounted?.entity.panelMounting?.kind === 'auxiliary') {
     const enclosureId = mounted.entity.panelMounting.enclosureId
     const enclosure = selectProjectAuxiliaryElectricalEnclosures(project).find(
       (candidate) => candidate.id === enclosureId
     )
-    const ref: PanelGridModuleRef = {
-      kind: 'domotica', endpointId, circuitId: mounted.circuit.id,
-    }
+    const ref = circuitModuleRef(mounted)
     if (panelGridModuleIsAlwaysVisibleInPanel(ref, selectProjectElectricalPanels(project))) return undefined
     if (enclosure) {
       const moduleRefKey = panelGridModuleRefKey(ref)
@@ -304,7 +327,9 @@ export function getEndpointMounting(
       }
     }
   }
-  const occurrences = collectPanelModuleOccurrences(project).get(`endpoint:${endpointId}`)
+  const occurrences = collectPanelModuleOccurrences(project).get(
+    form === 'endpoint' ? `endpoint:${id}` : `trunk:${id}`
+  )
   const first = occurrences?.[0]
   if (!occurrences || !first) return undefined
   if (panelGridModuleIsAlwaysVisibleInPanel(first.ref, selectProjectElectricalPanels(project))) return undefined
@@ -312,11 +337,14 @@ export function getEndpointMounting(
   // A device in no board would go into the board that owns its circuit.
   const home =
     visible ??
-    occurrences.find(
-      (occurrence) =>
-        occurrence.ref.kind === 'domotica' &&
-        findPanelContainingCircuit(occurrence.panel, occurrence.ref.circuitId) === occurrence.panel,
-    ) ??
+    occurrences.find((occurrence) => {
+      const { ref } = occurrence
+      const circuitId = ref.kind === 'protection' ? undefined : ref.circuitId
+      return (
+        !!circuitId &&
+        findPanelContainingCircuit(occurrence.panel, circuitId) === occurrence.panel
+      )
+    }) ??
     first
   return {
     location: visible ? 'panel' : 'field',

@@ -3,6 +3,7 @@ import { runProjectCommand } from '@/stores/liveProjectCommandSession'
 import { useUIStore } from '@/stores/uiStore'
 import { calculatePxPerMeter } from '@/hooks/plan/usePlanScale'
 import { resolveSelectionToEndpointIds } from '@/lib/plan/selectionResolvers'
+import { queryTelecomOutlets } from '@/lib/projectV2/telecomOutlets'
 import type { Point2, Placement } from '@/types/schema'
 
 export const PLAN_NUDGE_TAP_CM = 1
@@ -102,7 +103,7 @@ export function planCmToCanvasUnits(cm: number, pxPerMeter: number | null): numb
   return cm
 }
 
-const NUDGE_SELECTION_TYPES = new Set(['placement', 'endpoint', 'panel'])
+const NUDGE_SELECTION_TYPES = new Set(['placement', 'endpoint', 'panel', 'telecomOutlet'])
 
 export function canPlanSymbolNudgeSelection(selection: {
   type: string | null
@@ -114,12 +115,15 @@ export function canPlanSymbolNudgeSelection(selection: {
 }
 
 export type PlanNudgePlacementRow = {
+  /** Placement id, or the outlet id when `isTelecomOutlet` is set. */
   placementId: string
   /** Position at nudge session start (store truth). */
   startPos: Point2
   locked: boolean
   junctionPanelLabel?: string
   isEarthing?: boolean
+  /** Plan-only data outlet: not a placement, moved through `telecomOutletMoves`. */
+  isTelecomOutlet?: boolean
 }
 
 export function resolvePlanNudgePlacements(
@@ -130,6 +134,19 @@ export function resolvePlanNudgePlacements(
   if (!activeFloorId) return result
 
   const store = useProjectStore.getState()
+  if (selection.type === 'telecomOutlet') {
+    if (!store.currentProject) return result
+    const selected = new Set(selection.ids)
+    return queryTelecomOutlets(store.currentProject, activeFloorId)
+      .filter((outlet) => selected.has(outlet.id))
+      .map((outlet) => ({
+        placementId: outlet.id,
+        startPos: { x: outlet.pos.x, y: outlet.pos.y },
+        locked: false,
+        isTelecomOutlet: true,
+      }))
+  }
+
   const floorPlacements = store.getPlacementsByFloor(activeFloorId)
 
   if (selection.type === 'placement') {
@@ -245,13 +262,19 @@ export function commitPlanSymbolNudge(params: CommitPlanSymbolNudgeParams): bool
   const movable = rows.filter((row) => !row.locked)
   if (movable.length === 0) return false
 
+  const nudgedPos = (row: PlanNudgePlacementRow) => ({
+    x: row.startPos.x + deltaCanvas.x,
+    y: row.startPos.y + deltaCanvas.y,
+  })
   const outcome = runProjectCommand(
     'plan.movePlacements',
     {
-      moves: movable.map((row) => ({
-        placementId: row.placementId,
-        pos: { x: row.startPos.x + deltaCanvas.x, y: row.startPos.y + deltaCanvas.y },
-      })),
+      moves: movable
+        .filter((row) => !row.isTelecomOutlet)
+        .map((row) => ({ placementId: row.placementId, pos: nudgedPos(row) })),
+      telecomOutletMoves: movable
+        .filter((row) => row.isTelecomOutlet)
+        .map((row) => ({ outletId: row.placementId, pos: nudgedPos(row) })),
     },
     { label: 'nudge plan symbols' }
   )

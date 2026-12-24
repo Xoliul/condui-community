@@ -90,6 +90,7 @@ import {
   getBusFeedMarkerPosition,
 } from '@/lib/layout/busFeedMarkerGeometry'
 import { orderWireSegmentsForRendering } from './wireRenderOrder'
+import { busSectionSurface, isBusSectionHighlighted } from '@/lib/wires/busSectionSelection'
 import {
   isPrimaryWireSelection,
   wireSegmentMatchesSelection,
@@ -314,7 +315,9 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
   }
   const setSelection = useSetSelection()
   const isWireSelected = useUIStore((s) => wireSegmentMatchesSelection(wireSegment, s.selection))
-  const selectedBusSection = useUIStore((state) => state.selection.busSectionMetadata)
+  const isBusSectionSelected = useUIStore((state) =>
+    isBusSectionHighlighted(wireSegment, state.selection.busSectionMetadata)
+  )
   const canvasZoom = useEffectiveCanvasZoom(ZOOM_100, 'eendraad')
   const isExporting = useUIStore((s) => s.isExporting)
   const colors = useThemeColors()
@@ -326,14 +329,7 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
   // Determine line properties based on wire type
   const isBusBar = wireSegment.type === 'mainBus'
   const selectsBusSection = wireSegmentSelectsBusSection(wireSegment)
-  const isSelected = isWireSelected || (selectsBusSection
-    ? Boolean(
-        isBusBar &&
-        wireSegment.busSectionId &&
-        selectedBusSection?.panelId === wireSegment.panelId &&
-        selectedBusSection.busSectionId === wireSegment.busSectionId
-      )
-    : false)
+  const isSelected = isWireSelected || isBusSectionSelected
   const isThick = wireSegment.type === 'trunk' || isBusBar
   const lineWidth = isThick ? 6 : 2
   // Supply and circuit runs both stop exactly at their derived endpoints. Busbars retain
@@ -454,6 +450,7 @@ export const WireSegmentComponent = memo(function WireSegmentComponent({
           busSectionMetadata: {
             panelId: wireSegment.panelId,
             busSectionId: wireSegment.busSectionId,
+            ...busSectionSurface(wireSegment.diagramId),
           },
         })
         return

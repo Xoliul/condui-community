@@ -22,6 +22,7 @@ import {
   replacePlanWireRoutesForProject,
   selectProjectPlanWireRoutes,
 } from '@/lib/projectV2/planWiring'
+import { removeFloorRecords } from '@/lib/projectV2/removeFloorRecords'
 import { resolvePlanPxPerMeter } from './planScale'
 
 export type PlanRescaleOptions = { scaleScope?: 'floor' | 'building' }
@@ -80,7 +81,16 @@ export function deleteFloorInProject(
 
   reassignTelecomOutletsFloor(project, floorId, replacementFloorId)
 
+  // The moved placements keep their hidden state, which each floor stores by placement id.
+  const hiddenIds = floors[floorIndex]?.hiddenSitplanElementIds ?? []
+  const replacement = floors.find((floor) => floor.id === replacementFloorId)
+  if (replacement && hiddenIds.length > 0)
+    replacement.hiddenSitplanElementIds = [
+      ...new Set([...(replacement.hiddenSitplanElementIds ?? []), ...hiddenIds]),
+    ]
+
   removeBuildingFloor(project, floorId)
+  removeFloorRecords(project, floorId, replacementFloorId)
 
   // A ruler tied to the deleted plan no longer has a valid coordinate frame. Keep its
   // numerical calibration and remove only the stale reference owner.

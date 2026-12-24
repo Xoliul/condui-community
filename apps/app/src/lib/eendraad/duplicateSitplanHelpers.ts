@@ -110,6 +110,14 @@ export function clonePlacementsForDuplicate(
 }
 
 /**
+ * Placements a copy of `source` may take over: a single-instance symbol gets one, even when the
+ * source already carries surplus ones, so duplicating never spreads that damage.
+ */
+export function duplicablePlacements(source: Endpoint): Placement[] {
+  return endpointSupportsMultiplier(source) ? source.placements : source.placements.slice(0, 1)
+}
+
+/**
  * Sitplan placements for a duplicated endpoint.
  * Multiplier symbols (lights, pushbuttons, …): copy all placements with a nudge.
  * Other sitplan symbols: copy the source placement (single) with a nudge when present;

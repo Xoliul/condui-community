@@ -13,6 +13,7 @@ import { restoreHiddenSituationPlanPlacementsToActiveView } from '@/lib/plan/res
 import { hasCustomPlacement } from '@/lib/plan/customPlacement'
 import {
   collectPanelHiddenModuleEntries,
+  filterHiddenModuleEntriesForSelection,
   getGlobalPanelHiddenDialogTargets,
 } from '@/lib/panel/panelHiddenModules'
 import { panelGridModuleRefKey } from '@/lib/panel/panelGridLayout'
@@ -181,20 +182,20 @@ function revealHiddenSelectedPlacement(): boolean {
   return true
 }
 
-/** When the selected panel module is hidden, opens Show hidden with that module selected. */
+/** When the selected panel module (domotica module, meter, relay...) is hidden, opens Show hidden with it selected. */
 function revealHiddenSelectedPanelModule(selection: Selection): boolean {
-  if (selection.type !== 'endpoint' || selection.ids.length === 0) return false
+  if (selection.ids.length === 0) return false
   const store = useProjectStore.getState()
   const project = store.currentProject
   if (!project) return false
 
-  const selectedEndpointIds = new Set(selection.ids)
-  const hiddenModules = collectPanelHiddenModuleEntries(
-    project,
-    getGlobalPanelHiddenDialogTargets(project),
-    store.getPanelHiddenModuleRefs
-  ).filter(
-    (entry) => entry.ref.kind === 'domotica' && selectedEndpointIds.has(entry.ref.endpointId)
+  const hiddenModules = filterHiddenModuleEntriesForSelection(
+    collectPanelHiddenModuleEntries(
+      project,
+      getGlobalPanelHiddenDialogTargets(project),
+      store.getPanelHiddenModuleRefs
+    ),
+    selection
   )
   if (hiddenModules.length === 0) return false
 

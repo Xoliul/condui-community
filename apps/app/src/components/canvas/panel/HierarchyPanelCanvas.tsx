@@ -632,6 +632,7 @@ export function HierarchyPanelCanvas({
     panelOptions,
     scene,
     setDragPreview,
+    focusedBoard: libraryInteraction,
   })
 
   const selectedRef = useMemo((): PanelGridModuleRef | null => {
@@ -957,10 +958,8 @@ export function HierarchyPanelCanvas({
         selectionFitMaxZoom={ZOOM_100}
         showGrid={false}
         gridSize={24}
-        onDragOver={
-          canPlaceSymbols ? (libraryInteraction?.onDragOver ?? handleHierarchyDragOver) : undefined
-        }
-        onDrop={canPlaceSymbols ? (libraryInteraction?.onDrop ?? handleHierarchyDrop) : undefined}
+        onDragOver={canPlaceSymbols ? handleHierarchyDragOver : undefined}
+        onDrop={canPlaceSymbols ? handleHierarchyDrop : undefined}
         onMultiFingerSwipe={onMultiFingerSwipe}
         
       >

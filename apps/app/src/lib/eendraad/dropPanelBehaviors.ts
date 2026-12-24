@@ -20,6 +20,10 @@ import { computeEndpointInsertAfter } from '@/lib/eendraad/endpointInsertAfter'
 import { DEFAULT_SECONDARY_PANEL_GRID_COLUMNS, DEFAULT_SECONDARY_PANEL_GRID_ROWS } from '@/lib/panel/panelGridDefaults'
 import { clamp } from '@/lib/geometry'
 import { DOMOTICA_MAX_ENDPOINT_OUTPUTS } from '@/lib/domoticaLayout'
+import { applyPanelBusFeedBoundary, applyPanelBusFeedBoundaryInProject } from '@/lib/panel/panelFeedOrganization'
+import { resolveBusSectionFeed } from '@/lib/panel/busSectionFeed'
+import { findPanelById } from '@/lib/panel/panelTree'
+import { isSupplyRailBoardDrop } from '@/lib/panel/supplyRailBoardDrop'
 import { findAssemblyForDirectConverter, retargetDirectConverterBackupPanel } from '@/lib/supplyAssembly/editorIntegration'
 import {
   type DropBehavior,
@@ -100,6 +104,27 @@ export const panelBehavior: DropBehavior = {
       const newRootPanel = createPanel(true)
       callbacks.addPanel(newRootPanel)
       callbacks.setSelection({ type: 'panel', ids: [newRootPanel.id] })
+      return
+    }
+
+    // A rail of a supply, in either drawing: a new main board on that supply, fed by that rail.
+    if (isSupplyRailBoardDrop(project, _symbol.id, target)) {
+      const owner = findPanelForTarget(project, target)
+      if (!owner) return
+      const board = createPanel(true)
+      const rail = owner.busSections?.find((section) => section.id === target.busSectionId)
+      // An unsplit supply's one rail names no section; behind a changeover it is the switched one.
+      const sole = rail ? null : resolveBusSectionFeed(project, owner.id)
+      callbacks.addPanel(board, undefined, { supplyOwnerPanelId: owner.id })
+      if (rail) {
+        const feed = rail.role === 'backup' ? 'backup' : 'grid'
+        applyPanelBusFeedBoundaryInProject(project, board.id, feed, 0, 'board')
+      } else if (sole) {
+        // Only a board that joining split gets a default section; the owner stays unsplit.
+        const added = findPanelById(projectPanels(project), board.id)
+        if (added) applyPanelBusFeedBoundary(added, sole.switched ? 'backup' : sole.kind, 0, 'board')
+      }
+      callbacks.setSelection({ type: 'panel', ids: [board.id] })
       return
     }
 

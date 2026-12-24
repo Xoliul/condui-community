@@ -34,9 +34,66 @@ export interface SupplyTapLane {
   left: number
   right: number
   slots: SupplyTapSlot[]
+  /** A square beside the inverter's vertical leg: where the wire it branches from stands. */
+  legX?: number
+}
+
+/** Clear space between the leg wire's own drop zone and the branch square. */
+const LEG_ZONE_GAP = 14
+/** Between the bare leg's square and the zone over the grid wire below it. */
+const BARE_LEG_GAP = 4
+
+/**
+ * A square beside the inverter's vertical leg, above each protection on it: a drop there branches
+ * a tap off the leg between that protection and the inverter. A drop on the wire stays in series.
+ */
+export function getSupplyTapLegLanes(input: {
+  diagramId: string
+  ownerPanelId: string
+  /** The leg protections as drawn, in the frame's scene coordinates. */
+  devices: readonly { id: string; x: number; y: number }[]
+  /** An inverter leg with no device on it: its x and the grid wire it runs down to. */
+  bare?: { x: number; gridY: number }
+  /** Side of the leg the taps stand on: toward the grid supply. */
+  side: 1 | -1
+}): SupplyTapLane[] {
+  // The bare leg's square sits just above the one over the grid wire.
+  const spots = input.devices.map(({ id, x, y }) => ({
+    key: id,
+    x,
+    y: y - TAP_ZONE_START,
+    anchor: { leg: 'converter-input', afterTrunkDeviceId: id } as SupplyTapAnchor,
+  }))
+  if (input.bare)
+    spots.push({
+      key: 'leg',
+      x: input.bare.x,
+      y: input.bare.gridY - TAP_ZONE_HEIGHT - BARE_LEG_GAP,
+      anchor: { leg: 'converter-input', onLeg: true },
+    })
+  return spots.map(({ key, x, y, anchor }) => {
+    const near = x + input.side * LEG_ZONE_GAP
+    const far = near + input.side * TAP_ZONE_HEIGHT
+    const left = Math.min(near, far)
+    return {
+      diagramId: input.diagramId,
+      ownerPanelId: input.ownerPanelId,
+      y,
+      left,
+      right: left + TAP_ZONE_HEIGHT,
+      legX: x,
+      slots: [{
+        id: `${input.diagramId}/supply-tap/converter-input/${key}`,
+        anchor,
+        x: left + TAP_ZONE_HEIGHT / 2,
+      }],
+    }
+  })
 }
 
 /** The tap a cursor above a lane starts: drawn at the cursor, dropped at the nearest slot. */
+const legPreviewY = (lane: SupplyTapLane) => lane.y - TAP_ZONE_START - TAP_ZONE_HEIGHT / 2
+
 export function getSupplyTapLaneIntent(lane: SupplyTapLane, x: number): BranchDropIntent | null {
   const wireX = Math.min(lane.right, Math.max(lane.left, x))
   let slot: SupplyTapSlot | null = null
@@ -53,9 +110,14 @@ export function getSupplyTapLaneIntent(lane: SupplyTapLane, x: number): BranchDr
     id: slot.id,
     kind: 'branch',
     target,
-    point: { x: wireX, y: lane.y - SUPPLY_TAP_HANDLE_RISE },
-    wirePoint: { x: wireX, y: lane.y },
-    lockPoint: { x: slot.x, y: lane.y },
+    // Beside the inverter leg the tap goes out sideways, at the height of its square; elsewhere it
+    // rises from the wire.
+    point:
+      lane.legX == null
+        ? { x: wireX, y: lane.y - SUPPLY_TAP_HANDLE_RISE }
+        : { x: (lane.left + lane.right) / 2, y: legPreviewY(lane) },
+    wirePoint: lane.legX == null ? { x: wireX, y: lane.y } : { x: lane.legX, y: legPreviewY(lane) },
+    lockPoint: lane.legX == null ? { x: slot.x, y: lane.y } : { x: lane.legX, y: legPreviewY(lane) },
     direction: 1,
     radiusPx: 0,
   }

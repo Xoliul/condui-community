@@ -2,6 +2,7 @@ import { useViewportWindowStore } from './ViewportWindowStore'
 /* eslint react-refresh/only-export-components: off -- Preset definitions are exported with their selector. */
 import { useTranslation } from 'react-i18next'
 import { isLayoutPresetAvailable } from '@/stores/uiStore'
+import { getAvailableCanvasTypes } from '@/lib/viewport/availableCanvasTypes'
 import type { LayoutPreset } from '@/types/ui'
 
 interface PresetDef {
@@ -106,6 +107,8 @@ export function LayoutSelector({
           : preset === 'single' || preset === 'sideBySide'
       )
     : LAYOUT_PRESET_DEFS.filter(({ preset }) => isLayoutPresetAvailable(preset))
+
+  if (getAvailableCanvasTypes().length < 2) return null
 
   return (
     <div className="flex items-center gap-0.5">

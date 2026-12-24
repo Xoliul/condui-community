@@ -280,7 +280,11 @@ export const extraElectricalActionSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('panelFeedOrganization'),
       panelId: z.string().min(1),
-      organization: z.enum(['single', 'split-backup', 'split-switchable']),
+      organization: z
+        .enum(['single', 'split-backup', 'split-switchable'])
+        .describe(
+          'Applies to every main board on the same supply. A split puts boards that were not split yet on the grid.'
+        ),
     })
     .strict(),
   z
@@ -289,6 +293,8 @@ export const extraElectricalActionSchema = z.discriminatedUnion('kind', [
       panelId: z.string().min(1),
       feed: z.enum(['grid', 'backup']),
       mainBusInsertIndex: z.number().int().nonnegative(),
+      /** Absent: from that item to the end, or the last same-feed run when past the last item. */
+      scope: z.enum(['boundary', 'run', 'board']).optional(),
     })
     .strict(),
   z

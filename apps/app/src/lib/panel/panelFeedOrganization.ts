@@ -1,6 +1,5 @@
 import { emitDomainEvent } from '@/lib/domainEvents'
 import { ensureInstallationFeedTopology } from '@/lib/feedTopology'
-import { getMainBusOrder } from '@/lib/eendraad/mainBusOrder'
 import {
   getProjectElectricalInstallation,
   getProjectElectricalPanels,
@@ -9,6 +8,7 @@ import {
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
 import { findPanelById } from '@/lib/panel/panelTree'
+import { mergeDroppedFeeds } from './mergeDroppedFeeds'
 import type { Panel, PanelBusSection, TrunkDevice } from '@/types/schema'
 import type { OffGridSupplyAssembly } from '@/types/supplyAssembly'
 import { deriveHandoffPhaseSupplyPaths } from '@/lib/supplyAssembly/phasePaths'
@@ -31,11 +31,19 @@ import {
 import { getDefaultSupplyConverterAcPhaseAssignment } from '@/lib/supplyAssembly/supplyConverterPhases'
 import { generateId } from '@/utils/id'
 import {
-  getCircuitBusSectionId,
   getPrimaryPanelBusSectionId,
-  getProtectionBusSectionId,
   hasExplicitPanelBusSections,
+  isBackupLineBusItem,
 } from './panelBusSections'
+import {
+  getPanelBusFeedItems,
+  getPanelBusFeedRange,
+  getPanelBusItemSectionId,
+  getPanelBusItemMembers,
+  type PanelBusFeedScope,
+} from './panelBusFeedDrop'
+import { resolveAssemblyPanelInput } from '@/lib/supplyAssembly/electricalTopology'
+import { keepChangeoverNormalHandoffsOnNormalRail } from './panelBusSectionSupply'
 
 export type PanelFeedOrganization = 'single' | 'split-switchable' | 'split-backup'
 export type PanelBusFeedKind = 'grid' | 'backup'
@@ -287,6 +295,7 @@ export function reconcileInvalidPanelFeedOrganizationsInProject(
       }
     }
     changed = repairedPanelHandoff || changed
+    changed = keepChangeoverNormalHandoffsOnNormalRail(editProjectSupplyAssemblies(project), panel) || changed
     changed = reconcileDirectInverterPanelFeed(project, panel.id) || changed
     changed = reconcileDirectBackupRailFeed(project, panel.id) || changed
     if (
@@ -337,11 +346,37 @@ function ensureFeedSections(panel: Panel): {
   return { grid, backup }
 }
 
-function assignAllTopLevelItems(panel: Panel, busSectionId: string): void {
-  for (const protection of panel.protections) protection.busSectionId = busSectionId
-  for (const circuit of panel.circuits) {
-    if (circuit.code !== 'PANEL') circuit.busSectionId = busSectionId
+/** Breakers on the inverter's backup line always go with `backupLineSectionId`. */
+function assignAllTopLevelItems(
+  panel: Panel,
+  busSectionId: string,
+  backupLineSectionId: string,
+): void {
+  const sectionFor = (type: 'circuit' | 'protection', id: string) =>
+    isBackupLineBusItem(panel, { type, id }) ? backupLineSectionId : busSectionId
+  for (const protection of panel.protections) {
+    protection.busSectionId = sectionFor('protection', protection.id)
   }
+  for (const circuit of panel.circuits) {
+    if (circuit.code !== 'PANEL') circuit.busSectionId = sectionFor('circuit', circuit.id)
+  }
+}
+
+/** Keep items on their rail when a split stored with other section ids gets the canonical ones. */
+function remapBusSectionIds(
+  panel: Panel,
+  previous: readonly PanelBusSection[],
+  grid: PanelBusSection,
+  backup: PanelBusSection,
+): void {
+  const nextId = (id: string) => {
+    const section = previous.find((candidate) => candidate.id === id)
+    return section ? (section.role === 'backup' ? backup.id : grid.id) : id
+  }
+  for (const item of [...panel.protections, ...panel.circuits]) {
+    if (item.busSectionId) item.busSectionId = nextId(item.busSectionId)
+  }
+  if (panel.defaultBusSectionId) panel.defaultBusSectionId = nextId(panel.defaultBusSectionId)
 }
 
 function retargetPanelAssemblyHandoffs(
@@ -453,30 +488,20 @@ function applyPanelFeedOrganization(
 
   if (organization === 'single') {
     if (panelRequiresSplitFeed(project, panelId)) return false
-    const hadSplitBus = hasExplicitPanelBusSections(panel) && panel.busSections!.length > 1
     const primaryId = getPrimaryPanelBusSectionId(panel)
     for (const protection of panel.protections) delete protection.busSectionId
     for (const circuit of panel.circuits) delete circuit.busSectionId
     delete panel.busSections
     delete panel.primaryBusSectionId
+    delete panel.defaultBusSectionId
     const topology = ensureInstallationFeedTopology(installation, panels)
     const panelFeeds = topology.rootFeeds.filter((feed) => feed.panelId === panelId)
     const keep = panelFeeds.find((feed) => feed.busSectionId === primaryId) ?? panelFeeds[0]
-    if (hadSplitBus) {
-      // Section-specific receiving chains are painted only on split-bus stubs.
-      // Dropping the split must not leave their devices hidden in the surviving feed.
-      for (const feed of panelFeeds) {
-        feed.trunkDevices = feed.trunkDevices?.filter((device) => !device.supplyPanelInput)
-        feed.trunkDevices?.forEach((device, index) => { device.trunkPosition = index })
-        feed.segmentCables = feed.segmentCables?.filter((segment) =>
-          segment.segmentIndex <= (feed.trunkDevices?.length ?? 0)
-        )
-      }
-    }
     if (keep) delete keep.busSectionId
     topology.rootFeeds = topology.rootFeeds.filter(
       (feed) => feed.panelId !== panelId || feed === keep
     )
+    if (keep) mergeDroppedFeeds(project, keep, panelFeeds.filter((feed) => feed !== keep))
     retargetPanelAssemblyHandoffs(project, assemblies, panelId, undefined)
     disableDirectInverterPanelBackup(assemblies, panelId)
     reconcileDirectInverterPanelFeed(project, panelId)
@@ -496,6 +521,8 @@ function applyPanelFeedOrganization(
     return false
   }
 
+  // Re-applying an existing split must leave every item on the rail the user put it on.
+  const previousSections = (panel.busSections?.length ?? 0) > 1 ? [...panel.busSections!] : undefined
   const { grid, backup } = ensureFeedSections(panel)
   const panelAssembly = findPanelSupplyAssembly(project, panelId)
   const backupHandoff = panelAssembly?.loadHandoffs.find(
@@ -508,12 +535,20 @@ function applyPanelFeedOrganization(
       conductor === 'L1' || conductor === 'L2' || conductor === 'L3'
   )
   if (backupLinePhases?.length) backup.phaseOrder = [...new Set(backupLinePhases)]
-  assignAllTopLevelItems(panel, backup.id)
+  if (previousSections) {
+    remapBusSectionIds(panel, previousSections, grid, backup)
+  } else if (organization === 'split-switchable') {
+    assignAllTopLevelItems(panel, backup.id, backup.id)
+  } else {
+    assignAllTopLevelItems(panel, grid.id, backup.id)
+    panel.defaultBusSectionId = grid.id
+  }
   const topology = ensureInstallationFeedTopology(installation, panels)
   const panelFeeds = topology.rootFeeds.filter((feed) => feed.panelId === panelId)
   const gridFeed = panelFeeds[0]
   if (gridFeed) gridFeed.busSectionId = grid.id
   retargetPanelAssemblyHandoffs(project, assemblies, panelId, backup.id)
+  keepChangeoverNormalHandoffsOnNormalRail(assemblies, panel)
   reconcileDirectInverterPanelFeed(project, panelId, { requireBackupFeed: true })
   reconcileDirectBackupRailFeed(project, panelId)
   syncPanelBackupBusPhaseOrderInProject(project, panelId)
@@ -525,43 +560,60 @@ export function getPanelBusFeedKind(panel: Panel, busSectionId: string): PanelBu
   return section?.role === 'backup' ? 'backup' : 'grid'
 }
 
-/** Assign the dropped bus feed from the insertion boundary through the next boundary/end. */
+/** Switch the items `getPanelBusFeedRange` names to the dropped feed. */
 export function applyPanelBusFeedBoundary(
   panel: Panel,
   kind: PanelBusFeedKind,
-  mainBusInsertIndex: number
+  mainBusInsertIndex: number,
+  scope?: PanelBusFeedScope
 ): boolean {
   if (!hasExplicitPanelBusSections(panel)) return false
   const sectionId = kind === 'backup' ? backupBusSectionId(panel.id) : gridBusSectionId(panel.id)
   if (!panel.busSections!.some((section) => section.id === sectionId)) return false
-  const order = getMainBusOrder(panel)
-  const start = Math.max(0, Math.min(order.length, mainBusInsertIndex))
-  if (start >= order.length) return false
+  const { start, end } = getPanelBusFeedRange(panel, mainBusInsertIndex, scope)
+  const items = getPanelBusFeedItems(panel)
   let changed = false
-  for (const item of order.slice(start)) {
-    if (item.type === 'protection') {
-      const protection = panel.protections.find((candidate) => candidate.id === item.id)
-      if (protection && getProtectionBusSectionId(panel, protection) !== sectionId) {
-        protection.busSectionId = sectionId
-        changed = true
-      }
-    } else {
-      const circuit = panel.circuits.find((candidate) => candidate.id === item.id)
-      if (circuit && getCircuitBusSectionId(panel, circuit) !== sectionId) {
-        circuit.busSectionId = sectionId
-        changed = true
-      }
-    }
+  for (const item of items.slice(start, end)) {
+    if (getPanelBusItemSectionId(panel, item) === sectionId) continue
+    for (const member of getPanelBusItemMembers(panel, item)) member.busSectionId = sectionId
+    changed = true
+  }
+  // A drop that leaves the whole board on one feed also decides where an emptied board starts.
+  if (
+    panel.defaultBusSectionId !== sectionId &&
+    items.every((item) => getPanelBusItemSectionId(panel, item) === sectionId)
+  ) {
+    panel.defaultBusSectionId = sectionId
+    changed = true
   }
   return changed
 }
 
-/** Enable the topology-compatible split mode on first use, then assign the boundary. */
+/** A backup feed on another board needs the supply's owner to show the backup rail too. */
+function splitSupplyOwnerPanel(project: ProjectWithOptionalV2Electrical, panelId: string): boolean {
+  const assembly = findPanelSupplyAssembly(project, panelId)
+  const ownerId = assembly
+    ? resolveAssemblyPanelInput(project, assembly.incomingAttachment)?.panelId
+    : undefined
+  const owner =
+    ownerId && ownerId !== panelId
+      ? findPanelById(getProjectElectricalPanels(project), ownerId)
+      : undefined
+  // Behind a changeover the owner's circuits are already switched; splitting is the user's call.
+  if (!owner || owner.isMain === false || hasExplicitPanelBusSections(owner) ||
+      panelHasModularChangeover(project, owner.id)) {
+    return false
+  }
+  return setPanelFeedOrganizationInProject(project, owner.id, 'split-backup')
+}
+
+/** Enable the topology-compatible split mode on first use, then assign the dropped feed. */
 export function applyPanelBusFeedBoundaryInProject(
   project: ProjectWithOptionalV2Electrical,
   panelId: string,
   kind: PanelBusFeedKind,
   mainBusInsertIndex: number,
+  scope?: PanelBusFeedScope,
 ): boolean {
   const panel = findPanelById(getProjectElectricalPanels(project), panelId)
   if (!panel) return false
@@ -575,14 +627,11 @@ export function applyPanelBusFeedBoundaryInProject(
       panelHasModularChangeover(project, panelId) ? 'split-switchable' : 'split-backup',
     )
     if (!changed) return false
-    assignAllTopLevelItems(
-      panel,
-      droppedKindToOppositeSectionId(panel.id, kind),
-    )
+    const grid = gridBusSectionId(panel.id)
+    const backup = backupBusSectionId(panel.id)
+    assignAllTopLevelItems(panel, kind === 'backup' ? grid : backup, backup)
   }
-  return applyPanelBusFeedBoundary(panel, kind, mainBusInsertIndex) || changed
-}
-
-function droppedKindToOppositeSectionId(panelId: string, kind: PanelBusFeedKind): string {
-  return kind === 'backup' ? gridBusSectionId(panelId) : backupBusSectionId(panelId)
+  changed = applyPanelBusFeedBoundary(panel, kind, mainBusInsertIndex, scope) || changed
+  if (kind === 'backup') changed = splitSupplyOwnerPanel(project, panelId) || changed
+  return changed
 }

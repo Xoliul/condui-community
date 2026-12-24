@@ -5,20 +5,22 @@ import {
   type BottomUpLayoutResult,
   type BottomUpPanelLayout,
 } from '@/lib/layout/bottomUpLayout'
-import { getSupplyTapLaneZone, type SupplyTapLane, type SupplyTapSlot } from '@/lib/layout/supplyTapDropTargets'
+import { getSupplyTapLaneZone, getSupplyTapLegLanes, type SupplyTapLane, type SupplyTapSlot } from '@/lib/layout/supplyTapDropTargets'
 import { getCachedLayoutTree } from '@/lib/layout/eendraadDerivedLayout'
 import { getHitZoneBounds, type HitBounds } from '@/lib/layout/findDropTarget'
 import type { LayoutNode } from '@/lib/layout/layoutTree'
 import type { ProjectV2 } from '@/types/projectV2'
 import type { SupplyTapAnchor } from '@/types/supplySources'
-import { createSupplyTapInProject, findSupplyTapOwner } from './createSupplyTap'
+import { createSupplyTapInProject, findSupplyTapOwner, hasConverterInputLeg } from './createSupplyTap'
+import { isConverterGridLegPlacement } from '@/lib/supplyAssembly/changeoverGridSource'
 import { getGridSideTapDevices, type SupplyTapLeg } from './legs'
 import { getSupplyTapUpstreamDevices } from './upstreamTrunkDevices'
 import { getEffectiveSupplyTapOrders } from './tapOrder'
 import { getSupplyTapsPanel } from './virtualPanel'
 
 const sameTapAnchor = (left: SupplyTapAnchor, right: SupplyTapAnchor) =>
-  left.leg === right.leg && left.afterTrunkDeviceId === right.afterTrunkDeviceId
+  left.leg === right.leg && left.afterTrunkDeviceId === right.afterTrunkDeviceId &&
+  !left.onLeg === !right.onLeg
 
 const LEGS: readonly SupplyTapLeg[] = [
   'grid-run',
@@ -212,6 +214,25 @@ function* buildSupplyTapDropLanes(
     let boxes: HitBounds[] | null = null
     const hitBoxes = () => (boxes ??= frameHitBoxes(layout, diagramId))
     const rows = new Map<number, SupplyTapSlot[]>()
+    const legDevices = (frame.supplyDevices ?? []).filter(
+      ({ device }) =>
+        device.supplyPath === 'converter-grid' &&
+        isConverterGridLegPlacement(device.converterGridPlacement)
+    )
+    const inverter = (frame.supplyDevices ?? []).find(
+      ({ device }) => hasConverterInputLeg([device])
+    )
+    for (const lane of getSupplyTapLegLanes({
+      diagramId,
+      ownerPanelId,
+      devices: legDevices.map(({ device, x, y }) => ({ id: device.id, x, y })),
+      // A leg without devices takes its tap between the inverter and the grid wire.
+      bare: !legDevices.length && inverter ? { x: inverter.x, gridY: frame.supply.y } : undefined,
+      side: frame.supply.x < (inverter?.x ?? legDevices[0]?.x ?? 0) ? -1 : 1,
+    })) {
+      const clear = clearOfHitBoxes(lane, hitBoxes())
+      if (clear) lanes.push(clear)
+    }
     for (const leg of LEGS) {
       const anchors: SupplyTapAnchor[] = [
         { leg },

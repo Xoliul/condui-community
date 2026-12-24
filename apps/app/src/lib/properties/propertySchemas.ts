@@ -7,6 +7,7 @@ import { CONTROL_SYSTEMS } from '@/types/schema'
 import { MAX_PANEL_PREFIX_LENGTH } from '@/lib/eendraad/labelScheme'
 import { addressCountrySchema } from './addressCountry'
 import { CORE_SCHEMES } from '@/types/coreScheme'
+import { DOMOTICA_MAIN_SYMBOLS } from '@/lib/eendraad/domoticaMainDevice'
 
 const nullable = <T extends z.ZodType>(schema: T) => schema.nullable()
 const str = nullable(z.string())
@@ -200,7 +201,11 @@ export const domoticaProps = patchObject({
       ])
     )
   ),
-  mainDeviceType: enumOrNull(['none', 'switch', 'socket']),
+  mainDeviceType: enumOrNull(['none', 'switch', 'socket', 'symbol']),
+  // Typed as the persisted SymbolKey so editor patches stay assignable; the values stay limited.
+  mainSymbol: (enumOrNull(DOMOTICA_MAIN_SYMBOLS) as z.ZodType<SymbolKey | null, SymbolKey | null>).describe(
+    'Drawing inside the module for mainDeviceType symbol.'
+  ),
   mainSwitchSymbol: str,
   mainSwitchProps: switchProps.nullable(),
   mainSocketSymbol: str,

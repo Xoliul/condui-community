@@ -2,12 +2,11 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import type { DomoticaControlKey, TrunkDevice } from '@/types/schema'
 import {
   DOMOTICA_CONTROL_OVERLAY_PATHS,
-  getSwitchDisplaySvgPath,
-  getSymbolById,
   RELAY_OVERLAY_PATHS,
   SOCKET_OVERLAY_PATHS,
   TRANSFORMER_OVERLAY_PATHS,
 } from '@/lib/symbols'
+import { getDomoticaMainDeviceSvgPath } from '@/lib/eendraad/domoticaMainDevice'
 import { CONVERTER_ARTWORK_PATHS } from '@/lib/converterArtwork'
 import { loadProcessedSymbol } from '@/lib/symbolImage'
 
@@ -39,14 +38,7 @@ export function useTrunkDeviceArtwork({ device, renderedSymbolPath, isDirectiona
   const isTransformer = device.symbol === 'transformer'
   const domoticaProps = device.domoticaProps
   const domoticaMainType = domoticaProps?.mainDeviceType
-  const domoticaMainSwitchSymbol = domoticaProps?.mainSwitchSymbol
-  const domoticaMainSocketSymbol = domoticaProps?.mainSocketSymbol
-  const domoticaMainSwitchProps = domoticaProps?.mainSwitchProps
-  const mainPath = domoticaMainType === 'switch' && domoticaMainSwitchSymbol
-    ? getSwitchDisplaySvgPath(domoticaMainSwitchSymbol, domoticaMainSwitchProps)
-    : domoticaMainType === 'socket' && domoticaMainSocketSymbol
-      ? getSymbolById(domoticaMainSocketSymbol)?.svgPath ?? null
-      : null
+  const mainPath = getDomoticaMainDeviceSvgPath(domoticaProps)
   const domoticaMainSocketOverlayPath = domoticaMainType === 'socket'
     ? domoticaProps?.mainSocketProps?.switchOverlayLock
       ? SOCKET_OVERLAY_PATHS.switchOverlayLock
@@ -65,10 +57,9 @@ export function useTrunkDeviceArtwork({ device, renderedSymbolPath, isDirectiona
   const [domoticaControlImages, setDomoticaControlImages] = useArtworkValue<Partial<Record<DomoticaControlKey, HTMLImageElement | null>>>(
     [isDomoticaDevice, themeMode], {}, !isDomoticaDevice
   )
-  const [domoticaMainImage, setDomoticaMainImage] = useArtworkValue<HTMLImageElement | null>([
-    domoticaMainSocketSymbol, domoticaMainSwitchProps, domoticaMainSwitchSymbol,
-    domoticaMainType, isDomoticaDevice, themeMode,
-  ], null, !isDomoticaDevice || !mainPath)
+  const [domoticaMainImage, setDomoticaMainImage] = useArtworkValue<HTMLImageElement | null>(
+    [mainPath, isDomoticaDevice, themeMode], null, !isDomoticaDevice || !mainPath
+  )
   const [domoticaMainSocketOverlayImage, setDomoticaMainSocketOverlayImage] = useArtworkValue<HTMLImageElement | null>(
     [domoticaMainSocketOverlayPath, isDomoticaDevice, themeMode], null, !isDomoticaDevice || !domoticaMainSocketOverlayPath
   )
@@ -99,17 +90,9 @@ export function useTrunkDeviceArtwork({ device, renderedSymbolPath, isDirectiona
   }, [isDomoticaDevice, themeMode, setDomoticaControlImages])
 
   useEffect(() => {
-    if (!isDomoticaDevice) return
-    let path: string | null = null
-    if (domoticaMainType === 'switch' && domoticaMainSwitchSymbol) {
-      path = getSwitchDisplaySvgPath(domoticaMainSwitchSymbol, domoticaMainSwitchProps)
-    } else if (domoticaMainType === 'socket' && domoticaMainSocketSymbol) {
-      path = getSymbolById(domoticaMainSocketSymbol)?.svgPath ?? null
-    }
-    if (!path) return
-    loadProcessedSymbol(path, themeMode === 'dark').then(setDomoticaMainImage).catch(() => setDomoticaMainImage(null))
-  }, [domoticaMainSocketSymbol, domoticaMainSwitchProps, domoticaMainSwitchSymbol,
-    domoticaMainType, isDomoticaDevice, themeMode, setDomoticaMainImage])
+    if (!isDomoticaDevice || !mainPath) return
+    loadProcessedSymbol(mainPath, themeMode === 'dark').then(setDomoticaMainImage).catch(() => setDomoticaMainImage(null))
+  }, [mainPath, isDomoticaDevice, themeMode, setDomoticaMainImage])
 
   useEffect(() => {
     if (!isDomoticaDevice || !domoticaMainSocketOverlayPath) return

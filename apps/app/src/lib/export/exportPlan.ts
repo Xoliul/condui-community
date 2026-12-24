@@ -8,12 +8,8 @@ import {
 import { orderPanelsByNumber, panelNumberRankById } from '@/lib/panel/panelNumberOrder'
 import { isBoardPanel } from '@/lib/supplyTaps/virtualPanel'
 import type { Panel } from '@/types/schema'
-import {
-  getAuxiliaryEnclosureSupplyDeviceIds,
-  resolveSupplyDeviceMounting,
-} from '@/lib/panel/auxiliarySupplyEnclosures'
-import { getAllSupplyTrunkDevices } from '@/lib/feedTopology'
-import { isSharedSupplyFrameVisible } from '@/lib/panel/sharedSupplyFrame'
+import { getVisibleAuxiliaryEnclosureModules } from '@/lib/panel/panelScene'
+import { getSharedSupplyFrameDevices, isSharedSupplyFrameVisible, SHARED_SUPPLY_FRAME_ID } from '@/lib/panel/sharedSupplyFrame'
 import type { PanelSceneExportMode } from './sceneProviders/panelSceneProvider'
 
 export interface PanelExportTarget {
@@ -71,11 +67,9 @@ export function buildPanelExportTargets(
     (enclosure) => enclosure.hidden !== true
   )
   const nonEmptyAuxiliaryEnclosures = auxiliaryEnclosures.filter(
-    (enclosure) => getAuxiliaryEnclosureSupplyDeviceIds(project, enclosure.id).length > 0
+    (enclosure) => getVisibleAuxiliaryEnclosureModules(project, enclosure).length > 0
   )
-  const hasSharedSupplySurfaceContent = getAllSupplyTrunkDevices(project).some(
-    (device) => resolveSupplyDeviceMounting(project, device.id)?.kind === 'grid'
-  )
+  const hasSharedSupplySurfaceContent = getSharedSupplyFrameDevices(project).length > 0
   const hasMultipleMainPanels = countMainPanels(panelRoots) > 1
   const targets: PanelExportTarget[] = []
 
@@ -84,19 +78,20 @@ export function buildPanelExportTargets(
   if (hierarchySurfaceCount > 3) {
     targets.push({ id: 'panel-overview', mode: { kind: 'overview' }, orientation: 'landscape' })
   }
-  if (hasMultipleMainPanels && isSharedSupplyFrameVisible(project)) {
+  if (hasSharedSupplySurfaceContent || (hasMultipleMainPanels && isSharedSupplyFrameVisible(project))) {
     targets.push({
       id: 'panel-shared-supply',
-      mode: { kind: 'hierarchy-surface', surfaceId: 'shared-supply' },
+      mode: { kind: 'hierarchy-surface', surfaceId: SHARED_SUPPLY_FRAME_ID },
       orientation: 'portrait',
     })
   }
   for (const panel of panels) {
     targets.push({
       id: `panel-${panel.id}`,
-      mode: hasMultipleMainPanels
-        ? { kind: 'hierarchy-surface', surfaceId: panel.id }
-        : { kind: 'panel', panelId: panel.id },
+      // Always crop to this board's own surface. The focused 'panel' view also
+      // contains the shared supply and associated enclosures, which would
+      // shrink the board to share its page with them.
+      mode: { kind: 'hierarchy-surface', surfaceId: panel.id },
       orientation: 'portrait',
     })
   }

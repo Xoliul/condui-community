@@ -240,7 +240,8 @@ export const electricalPlaceSymbol = defineProjectCommand({
           : panel &&
             ((protection && target.type === 'mainBus') ||
               (target.type === 'circuit' &&
-                (input.symbolId === 'energy_meter' || isModularSocketLibraryId(input.symbolId))) ||
+                (['energy_meter', 'transformer', 'relay', 'domotica'].includes(input.symbolId) ||
+                  isModularSocketLibraryId(input.symbolId))) ||
               (target.type === 'mainBus' &&
                 isModularSocketLibraryId(input.symbolId) &&
                 input.panelGrid.ensureCircuitForProtectionId != null))

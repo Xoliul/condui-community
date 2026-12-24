@@ -1,3 +1,4 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { APP_SERVER_API_PATHS, fetchAppServerApi } from '@/lib/appServerApi'
 import { fitCanvasSize } from '@/utils/canvasSizeLimit'
 import { inlineSvgEmbeddedImages } from '@/utils/planImageProcessing'
@@ -175,10 +176,15 @@ interface PdfPageProxyLike {
   getTextContent(): Promise<PdfTextContentLike>
 }
 
+/** Lists attachments without their content; read that by its key with `getAttachmentContent`. */
+export type PdfAttachments = Awaited<ReturnType<PDFDocumentProxy['getAttachments']>>
+
 interface PdfDocumentProxyLike {
   numPages: number
   getPage(pageNumber: number): Promise<PdfPageProxyLike>
-  getAttachments(): Promise<Record<string, unknown> | null>
+  // The library's own types, so an API change in a pdf.js upgrade fails the type check.
+  getAttachments: PDFDocumentProxy['getAttachments']
+  getAttachmentContent: PDFDocumentProxy['getAttachmentContent']
   destroy(): Promise<void> | void
 }
 

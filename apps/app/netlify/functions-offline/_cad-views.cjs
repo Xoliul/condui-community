@@ -36,6 +36,11 @@ const CAD_FILL_CLASS = 'cad-fill'
 const CAD_FILL_STYLE = `<style>.${CAD_FILL_CLASS}{fill:none!important}</style>`
 const FILLED_KINDS = new Set(['Text', 'Attribute', 'MText', 'Solid', 'Hatch', 'Insert', 'Dimension'])
 
+// A few bytes of INSERT can ask for millions of copies. Real drawings stay far below these.
+const CAD_LIMITS = { insertInstances: 10_000, entities: 500_000, blockDepth: 32 }
+
+class CadLimitError extends Error {}
+
 // Subclasses come before their base classes (an attribute is also a text entity).
 const ENTITY_KINDS = [
   ['AttributeDefinition', 'AttributeDefinition'],
@@ -331,7 +336,8 @@ function parseMText(raw, baseHeight) {
 // ---------- renderer
 
 class CadSvgRenderer {
-  constructor(cad, doc, excludedLayers, initiallyHiddenLayers) {
+  constructor(cad, doc, excludedLayers, initiallyHiddenLayers, budget) {
+    this.budget = budget
     this.cad = cad
     this.doc = doc
     this.excludedLayers = excludedLayers
@@ -341,6 +347,14 @@ class CadSvgRenderer {
     this.defs = []
     this.unsupported = new Map()
     this.layerRecords = new Map([...(doc.layers ?? [])].map((layer) => [upper(layer.name), layer]))
+  }
+
+  /** Counts output across all views of one conversion. */
+  spend(count) {
+    this.budget.entities += count
+    if (this.budget.entities > this.budget.limits.entities) {
+      throw new CadLimitError(`CAD drawing is too complex: more than ${this.budget.limits.entities} objects to render.`)
+    }
   }
 
   kind(object) {
@@ -383,6 +397,9 @@ class CadSvgRenderer {
     const name = record.name
     if (this.blockDefs.has(name)) return this.blockDefs.get(name)
     if (this.blocksInProgress.has(name)) return null
+    if (this.blocksInProgress.size >= this.budget.limits.blockDepth) {
+      throw new CadLimitError(`CAD drawing is too complex: blocks are nested more than ${this.budget.limits.blockDepth} deep.`)
+    }
     this.blocksInProgress.add(name)
     const rendered = this.renderEntities(record.entities ?? [], false)
     this.blocksInProgress.delete(name)
@@ -488,6 +505,12 @@ class CadSvgRenderer {
       const rotation = Number(entity.rotation) || 0
       const columns = Math.max(1, Number(entity.columnCount) || 1)
       const rows = Math.max(1, Number(entity.rowCount) || 1)
+      if (rows * columns > this.budget.limits.insertInstances) {
+        throw new CadLimitError(
+          `CAD drawing is too complex: a block array has more than ${this.budget.limits.insertInstances} copies.`,
+        )
+      }
+      this.spend(Math.ceil(rows) * Math.ceil(columns))
       for (let r = 0; r < rows; r += 1) {
         for (let c = 0; c < columns; c += 1) {
           const offset = apply(rotate(rotation), {
@@ -646,11 +669,14 @@ class CadSvgRenderer {
       if (entity.isInvisible) continue
       const layer = this.layerName(entity)
       if (this.excludedLayers.has(upper(layer))) continue
+      this.spend(1)
       const kind = this.kind(entity)
       let result = null
       try {
         result = this.geometry(entity, kind)
-      } catch {
+      } catch (error) {
+        // A damaged entity is skipped; a drawing over the limits fails as a whole.
+        if (error instanceof CadLimitError) throw error
         this.note(entity)
         result = null
       }
@@ -735,8 +761,8 @@ function deriveViewLabel(rendered, window) {
   return names.length > 0 ? names.join(' + ') : null
 }
 
-function renderModelView(cad, doc, excludedLayers, hiddenLayers, window) {
-  const renderer = new CadSvgRenderer(cad, doc, excludedLayers, hiddenLayers)
+function renderModelView(cad, doc, excludedLayers, hiddenLayers, window, budget) {
+  const renderer = new CadSvgRenderer(cad, doc, excludedLayers, hiddenLayers, budget)
   const rendered = renderer
     .renderEntities(doc.modelSpace?.entities ?? [], true)
     .filter((item) => !window || !item.bbox.valid || item.bbox.overlaps(window))
@@ -796,7 +822,8 @@ function collectLayoutViewports(cad, doc) {
  * viewport on the layouts, or a single model-space view when the drawing has
  * no usable layout viewports. `unsupported` counts skipped entities by type.
  */
-function buildCadViews(cad, doc) {
+function buildCadViews(cad, doc, limits = CAD_LIMITS) {
+  const budget = { limits: { ...CAD_LIMITS, ...limits }, entities: 0 }
   const unsupported = new Map()
   const merge = (counts) => {
     for (const [name, count] of counts) unsupported.set(name, (unsupported.get(name) ?? 0) + count)
@@ -814,7 +841,7 @@ function buildCadViews(cad, doc) {
     if (!window) continue
     const excludedLayers = new Set(excluded)
     for (const layer of viewport.frozenLayers ?? []) excludedLayers.add(upper(layer?.name))
-    const { view, unsupported: skipped } = renderModelView(cad, doc, excludedLayers, hidden, window)
+    const { view, unsupported: skipped } = renderModelView(cad, doc, excludedLayers, hidden, window, budget)
     // Every viewport renders the same model space; count skipped entities once.
     if (!countedModelSpace) merge(skipped)
     countedModelSpace = true
@@ -828,7 +855,7 @@ function buildCadViews(cad, doc) {
   }
 
   if (views.length === 0) {
-    const { view, unsupported: skipped } = renderModelView(cad, doc, excluded, hidden, null)
+    const { view, unsupported: skipped } = renderModelView(cad, doc, excluded, hidden, null, budget)
     merge(skipped)
     if (view) views.push({ ...view, id: 'model', label: null })
   }

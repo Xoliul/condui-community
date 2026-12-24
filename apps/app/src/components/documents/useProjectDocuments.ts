@@ -47,15 +47,16 @@ export function useListedProjectDocuments(): ProjectDocument[] {
     () => (project ? projectHasControlDevices(getProjectElectricalPanels(project)) : false),
     [project]
   )
+  const showsCableSchedule = isCableRoutesEnabled()
   const cableScheduleName = t('cableSchedule.title', 'Cable schedule')
   const controlAddressesName = t('controlAddresses.title', 'Domotics addresses')
   return useMemo(
     () => [
-      ...(isCableRoutesEnabled() ? [cableScheduleDocument(cableScheduleName, assets)] : []),
+      ...(showsCableSchedule ? [cableScheduleDocument(cableScheduleName, assets)] : []),
       ...(hasControlDevices ? [controlAddressesDocument(controlAddressesName, assets)] : []),
       ...junctionDocuments,
       ...storedDocuments,
     ],
-    [assets, cableScheduleName, controlAddressesName, hasControlDevices, junctionDocuments, storedDocuments]
+    [assets, cableScheduleName, controlAddressesName, hasControlDevices, junctionDocuments, showsCableSchedule, storedDocuments]
   )
 }

@@ -66,9 +66,21 @@ export function validateElectricalImport(input: unknown): ElectricalImportValida
         message: 'Expanded branch count must not exceed 250.',
       })
     }
+    // Branch refs only need to be unique within their circuit: nothing looks them up across the
+    // document, and recognition results may number the branches of every circuit from "b1".
+    const branchRefs = new Set<string>()
     circuit.branches.forEach((branch, branchIndex) => {
       const branchPath = `${circuitPath}.branches.${branchIndex}`
-      if (branch.ref) addRef(branch.ref, `${branchPath}.ref`)
+      if (branch.ref) {
+        if (branchRefs.has(branch.ref)) {
+          diagnostics.push({
+            severity: 'error',
+            path: `${branchPath}.ref`,
+            message: `Duplicate ref "${branch.ref}".`,
+          })
+        }
+        branchRefs.add(branch.ref)
+      }
       branch.endpoints.forEach((endpoint, endpointIndex) => {
         if (endpoint.ref) addRef(endpoint.ref, `${branchPath}.endpoints.${endpointIndex}.ref`)
         validateEndpointModifiers(endpoint, `${branchPath}.endpoints.${endpointIndex}`, diagnostics)

@@ -157,6 +157,7 @@ export const DocumentCard = memo(function DocumentCard({
   selected,
   showSize = false,
   movable = false,
+  exportable = true,
   onOpen,
   onDragStart,
   onDragEnd,
@@ -168,6 +169,8 @@ export const DocumentCard = memo(function DocumentCard({
   showSize?: boolean
   /** Can be dragged onto another category. */
   movable?: boolean
+  /** The reader may export a PDF, so the export toggle does something. */
+  exportable?: boolean
   onOpen: (id: string) => void
   onDragStart?: (id: string) => void
   onDragEnd?: () => void
@@ -263,7 +266,7 @@ export const DocumentCard = memo(function DocumentCard({
           )}
         </div>
       </button>
-      {canExportProjectDocument(document) && (
+      {exportable && canExportProjectDocument(document) && (
         <ExportToggle document={document} className="absolute bottom-1 right-1.5" compact />
       )}
     </div>

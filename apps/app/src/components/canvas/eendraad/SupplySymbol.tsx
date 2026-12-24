@@ -28,9 +28,11 @@ interface SupplySymbolProps {
   x: number
   y: number
   panelId?: string
+  /** Set when the symbol is drawn in the supply frame. */
+  supplySurface?: 'supply' | undefined
 }
 
-export function SupplySymbol({ x, y, panelId }: SupplySymbolProps) {
+export function SupplySymbol({ x, y, panelId, supplySurface }: SupplySymbolProps) {
   const theme = useSettingsStore((state) => state.theme)
   const fontFamily = useCanvasFontFamily()
   const installation = useOneWireProjectSelector((s) =>
@@ -79,9 +81,10 @@ export function SupplySymbol({ x, y, panelId }: SupplySymbolProps) {
           type: 'supply',
           ids: [...selection.ids, 'supply'],
           supplyPanelId: panelId,
+          supplySurface,
         })
       } else if (selection.type !== 'supply') {
-        setSelection({ type: 'supply', ids: ['supply'], supplyPanelId: panelId })
+        setSelection({ type: 'supply', ids: ['supply'], supplyPanelId: panelId, supplySurface })
       }
     } else if (e.evt.altKey || e.evt.ctrlKey || e.evt.metaKey) {
       // Alt/Ctrl + Click: Remove from selection
@@ -91,9 +94,9 @@ export function SupplySymbol({ x, y, panelId }: SupplySymbolProps) {
       }
     } else {
       // Normal click: Replace selection
-      setSelection({ type: 'supply', ids: ['supply'], supplyPanelId: panelId })
+      setSelection({ type: 'supply', ids: ['supply'], supplyPanelId: panelId, supplySurface })
     }
-  }, [panelId, setSelection])
+  }, [panelId, setSelection, supplySurface])
 
   // Same placement as TrunkDeviceSymbol (vertical): offsetY = SYMBOL_SIZE/4 so symbol sits on wire
   const offsetY = SYMBOL_SIZE / 2

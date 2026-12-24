@@ -541,17 +541,6 @@ export function parseTrikBreakerSwitchPoles(element: Element): 1 | 2 | 3 | 4 | u
   return undefined
 }
 
-export function classifyProtectionType(breaker: Element): ProtectionDevice['type'] {
-  if (breaker.tagName === 'Overspanningsbeveiliging') return 'SPD'
-  if (isTrikDraaischakelaarType(breaker)) return 'ROTATING_SWITCH'
-  if (breaker.tagName === 'Smeltveiligheid') return 'FUSE'
-  const hasResidual = parseNumber(breaker.getAttribute('VerliesStroomsterkte')) != null
-  const hasOvercurrent = parseNumber(breaker.getAttribute('NominaleStroomsterkte')) != null
-  if (hasResidual && hasOvercurrent) return 'RCBO'
-  if (hasResidual) return 'RCD'
-  return 'MCB'
-}
-
 export function isTrikProtectionElement(element: Element): boolean {
   return (
     element.tagName === 'AutomatischeSchakelaar' ||

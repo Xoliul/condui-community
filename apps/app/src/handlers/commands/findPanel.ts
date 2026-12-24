@@ -18,12 +18,13 @@ import {
   type FindPanelAndEndpointResult,
 } from '@/lib/panel/findPanels'
 import type { CommandContext } from '@/lib/commands/ui/types'
+import { isSessionHiddenCanvasType } from '@/lib/viewport/sessionHiddenCanvasTypes'
 import type { CanvasType } from '@/types/ui'
 
 export function focusFoundPanel(panelId: string, canvas: CanvasType, ctx: CommandContext): boolean {
   const project = useProjectStore.getState().currentProject
   const result = project && findPanels(project, '').find((panel) => panel.id === panelId)
-  if (!result) return false
+  if (!result || isSessionHiddenCanvasType(canvas)) return false
   const windowUI = ctx.viewport?.ui ?? useUIStore
   const state = windowUI.getState()
   const preferredIndex = ctx.pointerPanelIndex ?? ctx.targetPanelIndex ?? 0
@@ -91,9 +92,9 @@ export function focusFoundEndpoint(
       .map((placement) => [placement.id, placement])
   )
   const placements = [...placementsById.values()]
-  const canvas = requestedCanvas === 'panel'
+  const canvas = requestedCanvas === 'panel' && !isSessionHiddenCanvasType('panel')
     ? 'panel'
-    : requestedCanvas === 'plan' && placements.length > 0
+    : requestedCanvas === 'plan' && placements.length > 0 && !isSessionHiddenCanvasType('plan')
       ? 'plan'
       : 'eendraad'
 

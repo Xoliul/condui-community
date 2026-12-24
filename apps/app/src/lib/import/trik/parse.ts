@@ -351,14 +351,15 @@ export function parseTrikBreakerSwitchPoles(element: Element): 1 | 2 | 3 | 4 | u
   return undefined
 }
 
+/**
+ * TRiK gives a plain RCD a rated current too, so only a trip curve tells an RCBO apart.
+ */
 export function classifyProtectionType(breaker: Element): ProtectionDevice['type'] {
   if (breaker.tagName === 'Overspanningsbeveiliging') return 'SPD'
   if (isTrikDraaischakelaarType(breaker)) return 'ROTATING_SWITCH'
   if (breaker.tagName === 'Smeltveiligheid') return 'FUSE'
   const hasResidual = parseNumber(breaker.getAttribute('VerliesStroomsterkte')) != null
-  const hasOvercurrent = parseNumber(breaker.getAttribute('NominaleStroomsterkte')) != null
-  if (hasResidual && hasOvercurrent) return 'RCBO'
-  if (hasResidual) return 'RCD'
+  if (hasResidual) return breaker.getAttribute('Uitschakelcurve')?.trim() ? 'RCBO' : 'RCD'
   return 'MCB'
 }
 

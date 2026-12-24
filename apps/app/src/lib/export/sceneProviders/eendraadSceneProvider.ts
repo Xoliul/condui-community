@@ -188,22 +188,11 @@ export async function prepareEendraadScene(
       if (installDates) clonedGroup.add(installDates)
     }
 
-    // Remove the info block from the clone; it will be added per-page in PDF composition
-    const INFO_BLOCK_EXPORT_NAME = 'export-info-block'
-    const findAndRemoveInfoBlock = (node: Konva.Node): boolean => {
-      if (node.getType() === 'Group' && node.name() === INFO_BLOCK_EXPORT_NAME) {
-        node.destroy()
-        return true
-      }
-      const children = (node as Konva.Container).getChildren?.()
-      if (children?.length) {
-        for (let i = children.length - 1; i >= 0; i--) {
-          if (findAndRemoveInfoBlock(children[i]!)) return true
-        }
-      }
-      return false
-    }
-    findAndRemoveInfoBlock(clonedGroup)
+    // Remove every info block from the clone; one is added per page in PDF composition. A block
+    // left behind would print the live project's details, also when they must be hidden.
+    const infoBlocks: Konva.Node[] = []
+    collectNodesByName(clonedGroup, 'export-info-block', infoBlocks)
+    infoBlocks.forEach((n) => n.destroy())
 
     // Remove frame elements (border, title, hover/selection) so they are not in the PDF; panel title is added per-page.
     const EXPORT_STRIP_FRAME_NAME = 'export-strip-frame'

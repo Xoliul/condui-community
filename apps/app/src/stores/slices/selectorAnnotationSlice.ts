@@ -1,3 +1,4 @@
+import { isNeverPanelObject } from '@/lib/panel/panelGridSymbolEligibility'
 import { updateAnnotationPropertiesInProject } from '@/lib/properties/generalPropertyMutations'
 import { getProjectStoreApi } from './projectStoreHistory'
 import type { ProjectSliceCreator } from './projectStoreTypes'
@@ -249,6 +250,7 @@ export const createSelectorAnnotationSlice: ProjectSliceCreator = (set, get) => 
       return getAllSupplyTrunkDevices(currentProject)
         .filter(
           (device) =>
+            !isNeverPanelObject(device) &&
             getSupplyDeviceVisibilitySurface(currentProject, device.id)?.id === panelId &&
             !isSupplyDeviceVisibleInPanel(currentProject, device.id)
         )
@@ -271,6 +273,7 @@ export const createSelectorAnnotationSlice: ProjectSliceCreator = (set, get) => 
     const defaultRefs = getDefaultPanelGridModuleRefs(panel, installation, panels)
     const keys = new Set(defaultRefs.map(panelGridModuleRefKey))
     for (const device of getAllSupplyTrunkDevices(currentProject)) {
+      if (isNeverPanelObject(device)) continue
       const surface = getSupplyDeviceVisibilitySurface(currentProject, device.id)
       if (surface?.id !== panel.id && surface?.ownerPanelId !== panel.id) continue
       const ref: PanelGridModuleRef = { kind: 'trunkDevice', id: device.id, scope: 'supply' }

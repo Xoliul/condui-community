@@ -5,8 +5,6 @@ import { LayoutSelector } from './LayoutSelector'
 import { getAvailableCanvasTypes } from '@/lib/viewport/availableCanvasTypes'
 import { CanvasSwitcherMenu } from './CanvasSwitcherMenu'
 
-const CANVAS_TYPES: CanvasType[] = getAvailableCanvasTypes()
-
 interface CanvasSwitcherProps {
   panelIndex: number
   currentCanvas: CanvasType
@@ -23,10 +21,14 @@ export function CanvasSwitcher({
   const { t } = useTranslation()
   const setPanelCanvas = useViewportWindowStore((s) => s.setPanelCanvas)
 
+  const canvasTypes = getAvailableCanvasTypes()
+  // A shared link with one canvas has nothing to switch or split.
+  if (canvasTypes.length < 2) return null
+
   return (
     <CanvasSwitcherMenu
       currentCanvas={currentCanvas}
-      canvasTypes={CANVAS_TYPES}
+      canvasTypes={canvasTypes}
       onSelect={(type) => setPanelCanvas(panelIndex, type)}
       compact={compact}
       footer={(closeMenu) => (

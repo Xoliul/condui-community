@@ -88,6 +88,10 @@ export function useEendraadDragPreview(
     ) => SameSymbolAddMoreLayoutTarget | null
     isBlockedDropPosition?: (position: Point) => boolean
     clearBranchDrop?: () => void
+    /** Where a grid or backup feed symbol lands on a board, see `resolvePanelBusFeedDrop`. */
+    resolveBusFeedDrop?: (target: DropTarget, position: Point) => DropTarget | null
+    /** The supply rail a new main board lands on, see `resolveSupplyRailBoardDrop`. */
+    resolveSupplyRailBoardDrop?: (symbolId: string, target: DropTarget, position: Point) => DropTarget | null
     /** Whether a target lies on a supply drawing, see `isSupplyDrawingDiagram`. */
     drawsSupply?: (target: DropTarget) => boolean
     resolveBranchDrop?: (position: Point, symbol: SymbolMetadata) => {
@@ -222,14 +226,27 @@ export function useEendraadDragPreview(
             }
       )
 
+      const railBoard = options?.movingPanelAttachmentIdRef?.current
+        ? null
+        : options?.resolveSupplyRailBoardDrop?.(symbol.id, rawDropTarget, position)
+      if (railBoard) {
+        setDragPreview({ position, symbolData: symbol, dropTarget: railBoard })
+        return
+      }
+
+      // Asked on every pointer move, so only for the symbols that care.
+      const onSupplyDrawing = Boolean(symbol.busFeedKind && options?.drawsSupply?.(rawDropTarget))
+      if (symbol.busFeedKind && !onSupplyDrawing) {
+        const feedTarget = options?.resolveBusFeedDrop?.(rawDropTarget, position)
+        setDragPreview(feedTarget && canCreateSupplyTopologyFromDrop(symbol, feedTarget.type)
+          ? { position, symbolData: symbol, dropTarget: feedTarget }
+          : null)
+        return
+      }
+
       // Normalize generic panel-frame hits (type:null with panelId) for protection
       // devices so they behave exactly like drops on the main bus of that panel.
-      let dropTarget: DropTarget = normalizeBusFeedSupplyDrop(
-        rawDropTarget,
-        symbol,
-        // Asked on every pointer move, so only for the symbols that care.
-        Boolean(symbol.busFeedKind && options?.drawsSupply?.(rawDropTarget))
-      )
+      let dropTarget: DropTarget = normalizeBusFeedSupplyDrop(rawDropTarget, symbol, onSupplyDrawing)
       if (
         rawDropTarget.type === null &&
         rawDropTarget.panelId &&
@@ -260,19 +277,11 @@ export function useEendraadDragPreview(
         dropTarget = normalizeProtectionPlacementDropTarget(symbol, dropTarget)
       }
 
+      // A feed symbol on a supply drawing, already normalized to its board's bus.
       if (symbol.busFeedKind) {
-        if (dropTarget.type === 'protection' || dropTarget.type === 'circuit') {
-          dropTarget = { ...dropTarget, type: 'mainBus' }
-        }
-        if (
-          dropTarget.type === 'mainBus' ||
-          dropTarget.type === 'protection' ||
-          dropTarget.type === 'circuit'
-        ) {
-          setDragPreview({ position, symbolData: symbol, dropTarget })
-        } else {
-          setDragPreview(null)
-        }
+        setDragPreview(dropTarget.type === 'mainBus'
+          ? { position, symbolData: symbol, dropTarget }
+          : null)
         return
       }
 

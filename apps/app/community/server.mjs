@@ -126,7 +126,14 @@ function serveFile(response, filePath) {
 }
 
 const server = createServer(async (request, response) => {
-  const url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`)
+  let url
+  try {
+    url = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`)
+  } catch {
+    // Request targets such as `//` are not valid URLs; an uncaught error would stop the server.
+    sendJson(response, 400, { error: 'Invalid request URL' })
+    return
+  }
   if (url.pathname === '/healthz') {
     sendJson(response, 200, { ok: true, edition: 'community' })
     return

@@ -36,7 +36,6 @@ const toAppSubdomain = (hostname: string): string => {
 
   if (
     host === 'condui.be' ||
-    host === 'conduit.be' ||
     host === 'eendra.be' ||
     host === 'eendraa.be' ||
     host === 'eendra.ad'
@@ -63,7 +62,6 @@ const toCompanionSubdomain = (hostname: string, site: CompanionSite): string => 
   if (labels[0] === 'app' || labels[0] === 'docs' || labels[0] === 'arei') {
     return [site, ...labels.slice(1)].join('.')
   }
-  if (normalized === 'conduit.be') return `${site}.condui.be`
   if (labels.length >= 2) return `${site}.${normalized}`
   return normalized
 }

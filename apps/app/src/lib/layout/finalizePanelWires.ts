@@ -1,3 +1,4 @@
+import { supplyTapBranchWires } from './supplyWireGeometry'
 /** Final circuit wire overrides, phase inheritance, enclosure markers and supply section identities. */
 
 import {
@@ -174,7 +175,8 @@ export function finalizePanelWires(input: FinalizePanelWiresInput): WireSegment[
         ? effectivePhaseState.assignment
         : (wireProps.phaseAssignment ?? effectivePhaseState.assignment))
     segment.showPhaseLabel =
-      outputPhaseState?.showPhaseLabel ?? circuit.showPhaseLabel ?? inheritedPhaseState.showPhaseLabel
+      !supplyTapBranchWires.has(segment) &&
+      (outputPhaseState?.showPhaseLabel ?? circuit.showPhaseLabel ?? inheritedPhaseState.showPhaseLabel)
   }
 
   // A panel-distribution endpoint is an electrical boundary, so a narrowed

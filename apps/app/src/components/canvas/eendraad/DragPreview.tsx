@@ -13,12 +13,14 @@ import type { WireSegment } from '@/types/schema'
 import type { DropTarget } from '@/lib/layout/findDropTarget'
 import { isActualEndpoint, isFixedApplianceSymbol } from '@/utils/symbolMapping'
 import { getDomoticaDropContextForCircuit, type DomoticaDropContext } from '@/lib/layout/domoticaDrop'
-import { getMainBusOrder } from '@/lib/eendraad/mainBusOrder'
 import {
-  getCircuitBusSectionId,
-  getProtectionBusSectionId,
   hasExplicitPanelBusSections,
 } from '@/lib/panel/panelBusSections'
+import {
+  getPanelBusFeedItems,
+  getPanelBusFeedRange,
+  getPanelBusItemSectionId,
+} from '@/lib/panel/panelBusFeedDrop'
 import { getPanelBusFeedKind } from '@/lib/panel/panelFeedOrganization'
 import {
   calculatePanelBusFeedPreview,
@@ -887,26 +889,14 @@ export function DragPreview({
               const busStartX = panelLayout.mainBus.x
               const busEndX = busStartX + panelLayout.mainBus.width
               const stubLength = 28
-              const order = getMainBusOrder(panelLayout.panel)
-              const items = order.flatMap((item) => {
+              const items = getPanelBusFeedItems(panelLayout.panel).flatMap((item) => {
                 const element = panelLayout.elements.find((candidate) =>
                   item.type === 'protection'
                     ? candidate.protectionId === item.id
                     : candidate.circuitId === item.id,
                 )
                 if (!element) return []
-                const busSectionId =
-                  item.type === 'protection'
-                    ? getProtectionBusSectionId(
-                        panelLayout.panel,
-                        panelLayout.panel.protections.find(
-                          (protection) => protection.id === item.id,
-                        ) ?? {},
-                      )
-                    : getCircuitBusSectionId(
-                        panelLayout.panel,
-                        panelLayout.panel.circuits.find((circuit) => circuit.id === item.id) ?? {},
-                      )
+                const busSectionId = getPanelBusItemSectionId(panelLayout.panel, item)
                 return [{
                   x: element.position.x,
                   kind: hasExplicitPanelBusSections(panelLayout.panel)
@@ -914,23 +904,19 @@ export function DragPreview({
                     : 'grid' as const,
                 }]
               })
-              const referencedId = dropTarget.protectionId ?? dropTarget.circuitId
-              const referencedIndex = referencedId
-                ? order.findIndex((item) => item.id === referencedId)
-                : -1
-              const insertIndex =
-                typeof dropTarget.mainBusInsertIndex === 'number'
-                  ? dropTarget.mainBusInsertIndex
-                  : referencedIndex >= 0
-                    ? referencedIndex
-                    : 0
+              const range = getPanelBusFeedRange(
+                panelLayout.panel,
+                dropTarget.mainBusInsertIndex ?? 0,
+                dropTarget.busFeedScope,
+              )
               const feedPreview = calculatePanelBusFeedPreview(
                 items,
-                insertIndex,
+                range.start,
                 symbolData.busFeedKind,
                 busStartX,
                 busEndX,
                 !hasExplicitPanelBusSections(panelLayout.panel),
+                range.end,
               )
               const introducedRun = feedPreview.introducedKind
                 ? feedPreview.resultRuns.find(
@@ -945,7 +931,8 @@ export function DragPreview({
               const highlightedRuns = feedPreview.resultRuns.flatMap((run) => {
                 if (feedPreview.action === 'merge') return [run]
                 const startX = Math.max(run.startX, feedPreview.affectedStartX)
-                return run.endX > startX ? [{ ...run, startX }] : []
+                const endX = Math.min(run.endX, feedPreview.affectedEndX)
+                return endX > startX ? [{ ...run, startX, endX }] : []
               })
               return (
                 <>

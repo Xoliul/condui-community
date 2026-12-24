@@ -7,6 +7,7 @@ import {
   type FindPanelAndEndpointResult,
 } from '@/lib/panel/findPanels'
 import { getPanelModuleInventory } from '@/lib/panel/panelModuleInventory'
+import { isSessionHiddenCanvasType } from '@/lib/viewport/sessionHiddenCanvasTypes'
 import type { CanvasType } from '@/types/ui'
 
 export function FindPanelDialog({
@@ -138,7 +139,7 @@ export function FindPanelDialog({
                     : []),
                   ['plan', CANVAS_ICONS.plan, 'findPanel.planView'] as const,
                 ]
-            ).map(([target, Icon, label]) => (
+            ).filter(([target]) => !isSessionHiddenCanvasType(target)).map(([target, Icon, label]) => (
               <button
                 key={target}
                 type="button"

@@ -34,6 +34,7 @@ import {
 import { getSupplyDeviceMultiplier } from '@/lib/supplyAssembly/inverterMultipliers'
 
 import { hasExplicitPanelBusSections } from '@/lib/panel/panelBusSections'
+import { drawsSingleSplitRail } from './emptySplitBoardView'
 
 import { getSupplyConverterDcConnectionIndex } from '@/lib/supplyAssembly/converterDcConnections'
 
@@ -144,7 +145,9 @@ export function measurePanelSupplyMetadata(input: MeasurePanelSupplyMetadataInpu
   )
   const hasMultipleExplicitPanelBusSections = (panel.busSections?.length ?? 0) > 1
   const usesInlineEmptySplitRails =
-    !options.feedOutput && hasMultipleExplicitPanelBusSections && !panelHasMainBusProtection(panel)
+    !options.feedOutput &&
+    (hasMultipleExplicitPanelBusSections || drawsSingleSplitRail(panel)) &&
+    !panelHasMainBusProtection(panel)
   const usesCompactPanelMainBus =
     !options.feedOutput &&
     options.frameRole === 'panel' &&

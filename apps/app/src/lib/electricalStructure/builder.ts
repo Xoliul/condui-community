@@ -12,6 +12,7 @@ import type { SupplyAttachmentRef, SupplyNode } from '@/types/supplyAssembly'
 import { validateOffGridSupplyAssembly } from '@/lib/supplyAssembly/validation'
 import { stampTransitionWires } from './transitionWireRuns'
 import { collectSupplyTapFeeds } from './supplyTapFeeds'
+import { createElectricalElementLinkCheck, isLinkedElectricalDevice } from './elementLinks'
 import { getJunctionPanelTerminal } from '@/lib/junctionPanel/grid'
 import {
   assemblyOwnsPanelInput,
@@ -1676,14 +1677,18 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
       { label: item.kind, panelId: item.panelId }
     )
 
-  const knownDeviceIds = new Set(
-    nodes
-      .filter(({ kind }) => kind === 'endpoint' || kind === 'trunk-device')
-      .map(({ source }) => source.entityId)
-  )
+  const idsOfKind = (...kinds: string[]) =>
+    new Set(nodes.filter(({ kind }) => kinds.includes(kind)).map(({ source }) => source.entityId))
+  const linkedIds = {
+    deviceIds: idsOfKind('endpoint', 'trunk-device'),
+    panelIds: idsOfKind('panel'),
+    placementIds: new Set(
+      nodes.flatMap(({ source }) => (source.entityKind === 'placement' ? [source.entityId] : []))
+    ),
+  }
   for (const [index, device] of (project.disciplines.electrical?.devices ?? []).entries()) {
     sourceRecordCount += 1
-    if (!knownDeviceIds.has(device.legacyEndpointId))
+    if (!isLinkedElectricalDevice(device.legacyEndpointId, linkedIds))
       node(
         'unsupported-record',
         'electrical-device-v2',
@@ -1693,14 +1698,19 @@ export function buildElectricalStructureSnapshot(project: ProjectV2): Electrical
         { label: device.type, panelId: device.panelId, circuitId: device.circuitId }
       )
   }
-  for (const [index, element] of project.elements.entries())
+  const isLinkedElement = createElectricalElementLinkCheck(project, linkedIds)
+  for (const [index, element] of project.elements.entries()) {
     if (
-      element.kind.startsWith('electrical.') &&
-      !['electrical.panel', 'electrical.circuit', 'electrical.endpoint'].includes(element.kind)
+      !element.kind.startsWith('electrical.') ||
+      ['electrical.panel', 'electrical.circuit', 'electrical.endpoint'].includes(element.kind)
     )
+      continue
+    if (isLinkedElement(element)) sourceRecordCount += 1
+    else
       node('unsupported-record', 'element', element.id, `elements[${index}]`, element, {
         label: element.name,
       })
+  }
 
   // A sub-panel's incoming devices are canonically stored on its local PANEL circuit.
   // Splice those devices into every proven panel feed so the normalized topology follows

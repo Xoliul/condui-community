@@ -29,6 +29,31 @@ export function getPrimaryPanelBusSectionId(panel: Panel): string {
   return getLegacyMainBusSectionId(panel)
 }
 
+/** The stored rail of an empty board, when it still names one of its sections. */
+export function getDefaultPanelBusSectionId(panel: Panel): string | undefined {
+  return panel.busSections?.find((section) => section.id === panel.defaultBusSectionId)?.id
+}
+
+/** The first circuit of an empty split board joins the rail that board was last switched to. */
+export function joinEmptyBoardRail(panel: Panel, protection: ProtectionDevice): void {
+  const defaultSectionId = getDefaultPanelBusSectionId(panel)
+  if (!defaultSectionId || protection.busSectionId) return
+  if (protection.circuits?.some((circuit) => circuit.supplySource?.kind === 'converter-backup')) return
+  if (getMainBusOrder(panel).some((item) => !isBackupLineBusItem(panel, item))) return
+  protection.busSectionId = defaultSectionId
+}
+
+/** A protection on the inverter's backup line: listed in the bus order, but not on the rail. */
+export function isBackupLineBusItem(
+  panel: Panel,
+  item: { type: 'circuit' | 'protection'; id: string },
+): boolean {
+  const circuits = item.type === 'protection'
+    ? panel.protections.find((protection) => protection.id === item.id)?.circuits ?? []
+    : panel.circuits.filter((circuit) => circuit.id === item.id)
+  return circuits.some((circuit) => circuit.supplySource?.kind === 'converter-backup')
+}
+
 /** Read explicit sections or project the legacy main bus without mutating the panel. */
 export function getPanelBusSections(panel: Panel): PanelBusSection[] {
   if (hasExplicitPanelBusSections(panel)) return panel.busSections!
@@ -80,6 +105,11 @@ export function getMainBusInsertionSectionId(
 ): string | undefined {
   if (!hasExplicitPanelBusSections(panel)) return undefined
   const order = getMainBusOrder(panel).filter((item) => !excludedItemIds.has(item.id))
+  const defaultSectionId = getDefaultPanelBusSectionId(panel)
+  // Backup-line breakers are not on the rail, so they do not decide where the first circuit goes.
+  if (defaultSectionId && order.every((item) => isBackupLineBusItem(panel, item))) {
+    return defaultSectionId
+  }
   if (order.length === 0) return getPrimaryPanelBusSectionId(panel)
   const index = Math.max(0, Math.min(insertIndex ?? order.length, order.length))
   const adjacent = index > 0 ? order[index - 1] : order[0]

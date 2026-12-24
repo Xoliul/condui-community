@@ -1,5 +1,8 @@
 import { useEendraadSelectionBounds } from './eendraad/useEendraadSelectionBounds'
 import { normalizeBusFeedSupplyDrop } from '@/lib/layout/supplyFrameRole'
+import { resolvePanelBusFeedDrop } from '@/lib/panel/panelBusFeedDrop'
+import { resolveSupplyRailBoardDrop } from '@/lib/panel/supplyRailBoardDrop'
+import { useRevealSupplyRailBoard } from './eendraad/useRevealSupplyRailBoard'
 import { isSupplyDrawingDiagram } from '@/lib/layout/supplyFrameDetachment'
 import { useEendraadViewportNavigation } from './eendraad/useEendraadViewportNavigation'
 import { useEendraadElementDrag } from './eendraad/useEendraadElementDrag'
@@ -22,6 +25,7 @@ import {
 import { createUiDropBehaviorHooks } from '@/handlers/eendraad/uiDropBehaviorHooks'
 import { placeElectricalSymbol } from '@/handlers/eendraad/placeElectricalSymbol'
 import { normalizeElectricalDropTarget } from '@/lib/eendraad/electricalSymbolDrop'
+import { restoreDomoticaWireRowTarget } from '@/lib/eendraad/domoticaOutputOrdering'
 import {
   memo,
   useCallback,
@@ -87,6 +91,7 @@ import { ConverterResizeViewportContext } from './eendraad/ConverterResizeViewpo
 import { MetadataCalloutDragContext } from './eendraad/MetadataCalloutDragContext'
 
 import { panelHasModularChangeover } from '@/lib/panel/panelFeedOrganization'
+import { busSectionSurface } from '@/lib/wires/busSectionSelection'
 import { canCreateSupplyTopologyFromDrop } from '@/lib/supplyTopologyFeature'
 
 import {
@@ -158,7 +163,6 @@ import {
   resolveAutomaticNamingOptsFromInstallation,
 } from '@/lib/eendraad/automaticMainBusNaming'
 import { installationHideFeederLetters } from '@/lib/eendraad/eendraadNamingInstall'
-import { getMainBusOrder } from '@/lib/eendraad/mainBusOrder'
 import type { EditorCapabilities } from '@/lib/viewerMode'
 
 
@@ -451,6 +455,8 @@ function EendraadCanvasInner({
     wireSegments,
   })
 
+  const revealSupplyRailBoard = useRevealSupplyRailBoard(layout, eendraadViewRef, viewportPixelSize, setEendraadView)
+
   /** Match handleDrop / endpoint drag: resolve vertical trunk wire domain from segments under the cursor. */
   const augmentCircuitVerticalWireDomain = useCallback(
     (rawTarget: DropTarget, position: Point): DropTarget => {
@@ -492,7 +498,8 @@ function EendraadCanvasInner({
         ignoreCircuitTrunkDeviceSymbolHits: true,
       })
       const augmented = augmentCircuitVerticalWireDomain(rawTarget, position)
-      return ensureCircuitTrunkWireSegmentOnDropTarget(layoutTree, position, augmented)
+      // Trunk devices go in front of an output's load, never behind its last symbol.
+      return restoreDomoticaWireRowTarget(ensureCircuitTrunkWireSegmentOnDropTarget(layoutTree, position, augmented))
     },
     [augmentCircuitVerticalWireDomain, layoutTree]
   )
@@ -600,6 +607,10 @@ function EendraadCanvasInner({
     {
       resolveBranchDrop,
       clearBranchDrop,
+      resolveBusFeedDrop: (target, position) =>
+        resolvePanelBusFeedDrop(currentProject, layoutTree, target, position)?.target ?? null,
+      resolveSupplyRailBoardDrop: (symbolId, target, position) =>
+        resolveSupplyRailBoardDrop(currentProject, layoutTree, symbolId, target, position),
       drawsSupply: (target) =>
         !!currentProject &&
         isSupplyDrawingDiagram(currentProject, target.panelId, target.diagramId),
@@ -1102,9 +1113,10 @@ function EendraadCanvasInner({
       const onSupplyDrawing =
         !!symbol.busFeedKind &&
         isSupplyDrawingDiagram(currentProject, rawTarget.panelId, rawTarget.diagramId)
-      let dropTarget = normalizeBusFeedSupplyDrop(rawTarget, symbol, onSupplyDrawing)
+      let dropTarget = resolveSupplyRailBoardDrop(currentProject, layoutTree, symbol.id, rawTarget, position) ??
+        normalizeBusFeedSupplyDrop(rawTarget, symbol, onSupplyDrawing)
       if (
-        rawTarget.type === 'circuit' &&
+        dropTarget.type === 'circuit' &&
         rawTarget.circuitId &&
         rawTarget.panelId &&
         // For explicit trunk segment hit zones, domain is resolved from segment index
@@ -1166,42 +1178,34 @@ function EendraadCanvasInner({
             setSelection({
               type: 'busSection',
               ids: [busSectionId],
-              busSectionMetadata: { panelId: panel.id, busSectionId },
+              busSectionMetadata: { panelId: panel.id, busSectionId, ...busSectionSurface(dropTarget.diagramId) },
             })
           }
           return
         }
-        const order = getMainBusOrder(panel)
-        const referencedId = dropTarget.protectionId ?? dropTarget.circuitId
-        const referencedIndex = referencedId
-          ? order.findIndex((item) => item.id === referencedId)
-          : -1
-        const insertIndex =
-          dropTarget.type === 'mainBus' && typeof dropTarget.mainBusInsertIndex === 'number'
-            ? dropTarget.mainBusInsertIndex
-            : referencedIndex >= 0
-              ? referencedIndex
-              : undefined
-        if (insertIndex == null) return
-        const didPlaceFeedBoundary = !!(runProjectCommand('properties.edit', {
+        const feedDrop = resolvePanelBusFeedDrop(currentProject, layoutTree, rawTarget, position)
+        if (!feedDrop) return
+        const placedFeed = runProjectCommand('properties.edit', {
           edits: [],
           actions: [
             {
               kind: 'panelBusFeedBoundary',
               panelId: panel.id,
               feed: symbol.busFeedKind,
-              mainBusInsertIndex: insertIndex,
+              mainBusInsertIndex: feedDrop.target.mainBusInsertIndex,
+              scope: feedDrop.target.busFeedScope,
             },
           ],
-        }))?.changed
-        if (didPlaceFeedBoundary) {
-          const busSectionId =
-            symbol.busFeedKind === 'backup' ? `bus-backup-${panel.id}` : `bus-grid-${panel.id}`
-          setSelection({
-            type: 'busSection',
-            ids: [busSectionId],
-            busSectionMetadata: { panelId: panel.id, busSectionId },
-          })
+        })
+        if (!placedFeed) return
+        const busSectionId =
+          symbol.busFeedKind === 'backup' ? `bus-backup-${panel.id}` : `bus-grid-${panel.id}`
+        setSelection({
+          type: 'busSection',
+          ids: [busSectionId],
+          busSectionMetadata: { panelId: panel.id, busSectionId },
+        })
+        if (placedFeed.changed) {
           trackSymbolPlace({
             canvas: 'eendraad',
             symbol,
@@ -1235,6 +1239,7 @@ function EendraadCanvasInner({
         return
       }
       if (placed.status === 'placed' && placed.changed) {
+        revealSupplyRailBoard(currentProject, symbol.id, dropTarget, placed.created)
         trackSymbolPlace({
           canvas: 'eendraad',
           symbol,
@@ -1252,6 +1257,7 @@ function EendraadCanvasInner({
       wireSegments,
       getPanelById,
       resolveBranchDrop,
+      revealSupplyRailBoard,
       window.document,
     ]
   )

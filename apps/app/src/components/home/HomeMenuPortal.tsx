@@ -116,6 +116,8 @@ export function HomeMenuPortal({
         ref={menuRef}
         role="menu"
         tabIndex={-1}
+        // Key events bubble through the portal to the row or card that opened the menu.
+        data-no-open
         className={`fixed z-[201] ${className}`}
         style={
           position

@@ -14,6 +14,7 @@ import {
   reconcileDirectConverterGridProtections,
   reconcileSupplyAssemblyBranchProtections,
 } from '@/lib/supplyAssembly/editorIntegration'
+import { isConverterGridLegPlacement } from '@/lib/supplyAssembly/changeoverGridSource'
 import {
   createDefaultAcCircuitCable,
   DEFAULT_AC_CIRCUIT_WIRE_LABEL_FLAGS,
@@ -22,9 +23,16 @@ import type { ProjectV2 } from '@/types/projectV2'
 import type { Circuit, Panel, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
 import { cloneValue } from '@/utils/cloneValue'
+import { isLoneMeterCircuit } from './loneMeter'
 import type { SupplyTapRef, SupplyTapResult } from './createSupplyTap'
 import { retargetSupplyTapAnchors } from './healSupplyTaps'
-import { getGridSideTapDevices, getSupplyTapLegOfDevice, type SupplyTapLeg } from './legs'
+import {
+  getGridSideTapDevices,
+  getSupplyTapLegOfDevice,
+  getSupplyTapStretch,
+  isSupplyTapStretchStoredReversed,
+  type SupplyTapLeg,
+} from './legs'
 import { removeEmptySupplyTapsPanels } from './pruneSupplyTaps'
 import { getOrCreateSupplyTapsPanel, getSupplyTapsPanel } from './virtualPanel'
 
@@ -152,11 +160,7 @@ export function findConvertibleSupplyTap(project: ProjectV2, itemId: string): Ta
     if (circuit) {
       return circuit.supplyTap &&
         circuit.supplyTap.leg !== 'converter-backup' &&
-        circuit.trunkDevices?.length === 1 &&
-        circuit.trunkDevices[0]!.symbol === 'energy_meter' &&
-        circuit.endpoints.length === 0 &&
-        !circuit.branches?.length &&
-        !circuit.subCircuitIds?.length
+        isLoneMeterCircuit(circuit)
         ? { owner, board, kind: 'circuit', item: circuit, anchor: circuit.supplyTap, devices }
         : null
     }
@@ -203,9 +207,13 @@ export function convertSupplyDeviceToTapInProject(
   if (!found)
     return { ok: false, code: 'not_convertible', message: 'This device cannot become a tap' }
   const { owner, devices, device, leg } = found
-  const legDevices = getGridSideTapDevices(devices, leg)
-  const previous = legDevices[legDevices.findIndex((entry) => entry.id === deviceId) - 1]
-  const anchor: SupplyTapAnchor = { leg, ...(previous ? { afterTrunkDeviceId: previous.id } : {}) }
+  const stretch = getSupplyTapStretch(getGridSideTapDevices(devices, leg), deviceId)
+  const previous = stretch[stretch.findIndex((entry) => entry.id === deviceId) - 1]
+  const anchor: SupplyTapAnchor = { leg }
+  if (previous) anchor.afterTrunkDeviceId = previous.id
+  // First on the inverter's leg: the tap stays there instead of moving to the grid wire.
+  else if (leg === 'converter-input' && isConverterGridLegPlacement(device.converterGridPlacement))
+    anchor.onLeg = true
   const existing = getSupplyTapsPanel(owner)
   // Taps that left the wire after this device were downstream of it, so the new tap goes first.
   const downstreamIds = new Set(
@@ -298,15 +306,34 @@ export function convertSupplyTapToInlineInProject(
     : -1
   if (anchor.afterTrunkDeviceId && anchorIndex < 0)
     return { ok: false, code: 'anchor_not_found', message: 'The tap anchor no longer exists' }
-  const firstOnLeg = legDevices[0] ? devices.indexOf(legDevices[0]) : -1
-  const insertIndex = anchor.afterTrunkDeviceId
-    ? anchorIndex + 1
-    : firstOnLeg >= 0
-      ? firstOnLeg
-      : anchor.leg === 'grid-run'
+  // Without an anchor the device goes to the grid end of the leg. With a changeover the converter
+  // leg's tap point is on the grid wire after the T, so an in-line device there comes first.
+  const inline = legDevices.filter(
+    (entry) => !isConverterGridLegPlacement(entry.converterGridPlacement)
+  )
+  const gridWire =
+    anchor.leg === 'converter-input' &&
+    devices.some((entry) => entry.symbol === 'source_changeover') &&
+    inline.length
+  const riser = legDevices.filter((entry) =>
+    isConverterGridLegPlacement(entry.converterGridPlacement)
+  )
+  const first = (anchor.onLeg ? riser : gridWire ? inline : legDevices)[0]
+  const neighbour =
+    anchorIndex >= 0
+      ? devices[anchorIndex]
+      : first && getSupplyTapStretch(legDevices, first.id)[0]
+  const neighbourIndex = neighbour ? devices.indexOf(neighbour) : -1
+  // On a stretch stored against the supply order, the load side of a device is in front of it.
+  const reversed = !!neighbour && isSupplyTapStretchStoredReversed(neighbour)
+  const insertIndex =
+    neighbourIndex < 0
+      ? anchor.leg === 'grid-run'
         ? 0
         : devices.length
-  const neighbour = anchorIndex >= 0 ? devices[anchorIndex] : legDevices[0]
+      : (anchorIndex >= 0) !== reversed
+        ? neighbourIndex + 1
+        : neighbourIndex
   // Taps stored after this one at the same anchor left the wire downstream of it.
   const list: Array<{ id: string; supplyTap?: SupplyTapAnchor }> =
     kind === 'protection' ? board.protections : board.circuits
@@ -315,7 +342,8 @@ export function convertSupplyTapToInlineInProject(
     .filter(
       (entry) =>
         entry.supplyTap?.leg === anchor.leg &&
-        entry.supplyTap.afterTrunkDeviceId === anchor.afterTrunkDeviceId
+        entry.supplyTap.afterTrunkDeviceId === anchor.afterTrunkDeviceId &&
+        !entry.supplyTap.onLeg === !anchor.onLeg
     )
 
   let device: TrunkDevice
@@ -348,11 +376,17 @@ export function convertSupplyTapToInlineInProject(
       device.changeoverGridPlacement = neighbour.changeoverGridPlacement
   } else if (anchor.leg === 'converter-input') {
     device.supplyPath = 'converter-grid'
-    device.converterGridPlacement = neighbour?.converterGridPlacement ?? 'input-leg'
+    const placement = neighbour ? neighbour.converterGridPlacement : 'input-leg'
+    if (placement) device.converterGridPlacement = placement
+    else delete device.converterGridPlacement
   }
   devices.splice(insertIndex, 0, device)
   renumber(devices)
-  for (const entry of downstream) if (entry.supplyTap) entry.supplyTap.afterTrunkDeviceId = device.id
+  for (const entry of downstream) {
+    if (!entry.supplyTap) continue
+    entry.supplyTap.afterTrunkDeviceId = device.id
+    delete entry.supplyTap.onLeg
+  }
   removeEmptySupplyTapsPanels(project)
   reconcileSupplyAfterEdit(project, owner.id, device.supplyPath)
   return {

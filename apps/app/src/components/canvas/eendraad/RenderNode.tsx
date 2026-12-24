@@ -1,4 +1,5 @@
 import { isBackupChainDevice, isSupplyTapDevice } from '@/lib/layout/trunkDeviceNodes'
+import { selectionSurfaceOf } from '@/lib/wires/busSectionSelection'
 import { getDrawnSupplyTapCircuitIds } from '@/lib/layout/supplyTapLayout'
 import { Fragment, memo, useContext, useState } from 'react'
 import { DiagramDetailContext } from './DiagramDetailContext'
@@ -320,6 +321,7 @@ const RenderNode = memo(function RenderNodeImpl({
           x={node.bounds.x}
           y={node.bounds.y}
           panelId={panelLayout?.panel.id}
+          supplySurface={selectionSurfaceOf(panelLayout?.diagramId)}
         />
       )
 
@@ -823,6 +825,7 @@ const RenderNode = memo(function RenderNodeImpl({
                 type: 'supply',
                 ids: ['supply'],
                 supplyPanelId: panelLayout?.panel.id,
+                supplySurface: selectionSurfaceOf(panelLayout?.diagramId),
               })
             }
           : undefined

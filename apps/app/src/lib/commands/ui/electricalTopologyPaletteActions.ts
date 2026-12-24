@@ -11,6 +11,8 @@ import {
   panelRequiresSplitFeed,
   type PanelFeedOrganization,
 } from '@/lib/panel/panelFeedOrganization'
+import { isPanelSupplyFrameDetached } from '@/lib/layout/supplyFrameDetachment'
+import { resolveBusSectionFeed } from '@/lib/panel/busSectionFeed'
 import { propertiesEdit } from '@/lib/commands/project/commands/propertiesEdit'
 import type { ProjectPaletteAction } from './projectPaletteActions'
 import type { ExtraElectricalAction } from '@/lib/properties/electricalPropertySchemas'
@@ -44,7 +46,7 @@ function panelChoices(project: ProjectV2, selection: Selection, activePanelId: s
   const selected =
     selection.type === 'panel' && selection.ids.length === 1
       ? selection.ids[0]
-      : selection.supplyPanelId ?? activePanelId
+      : selection.supplyPanelId ?? selection.busSectionMetadata?.panelId ?? activePanelId
   const panels = [...walkPanels(getProjectElectricalPanels(project))]
   const panel = selected ? findPanelById(panels, selected) : undefined
   return panel ? [panel] : []
@@ -199,7 +201,12 @@ export function getElectricalTopologyPaletteActions(
     })
   }
 
+  const supplySelected =
+    selection.supplySurface === 'supply' || selection.busSectionMetadata?.surface === 'supply'
   for (const panel of selectedPanels) {
+    // A supply drawn apart is split or joined on its own rails, not from a board it feeds.
+    const supplyOwnerId = resolveBusSectionFeed(project, panel.id)?.ownerPanelId
+    const choosesSupply = supplySelected || !isPanelSupplyFrameDetached(project, supplyOwnerId)
     const current = getPanelFeedOrganization(project, panel)
     const hasBackup = panelHasBackupOutput(project, panel.id)
     const hasChangeover = panelHasModularChangeover(project, panel.id)
@@ -218,7 +225,7 @@ export function getElectricalTopologyPaletteActions(
         })
       )
 
-    if (organizationOptions.length) {
+    if (choosesSupply && organizationOptions.length) {
       actions.push({
         id: 'panel.setFeedOrganization',
         labelKey: 'commandPalette.setPanelFeedOrganization',
@@ -249,8 +256,10 @@ export function getElectricalTopologyPaletteActions(
       })
     }
 
-    const busItems = getMainBusOrder(panel)
-    if (!busItems.length) continue
+    // An empty board has no positions; the drop then switches the whole board.
+    const busItems: Array<{ type: 'protection' | 'circuit' | 'board'; id: string }> =
+      getMainBusOrder(panel)
+    if (!busItems.length) busItems.push({ type: 'board', id: panel.id })
     for (const feed of ['grid', 'backup'] as const) {
       const positions = busItems.flatMap((item, index) => {
         const action: ExtraElectricalAction = {
@@ -262,7 +271,7 @@ export function getElectricalTopologyPaletteActions(
         return checkAction(project, action)
           ? [{
               value: String(index),
-              label: `${index + 1} · ${item.type === 'protection'
+              label: item.type === 'board' ? panel.name : `${index + 1} · ${item.type === 'protection'
                 ? panel.protections.find((candidate) => candidate.id === item.id)?.label ?? item.id
                 : panel.circuits.find((candidate) => candidate.id === item.id)?.code ?? item.id}`,
             }]

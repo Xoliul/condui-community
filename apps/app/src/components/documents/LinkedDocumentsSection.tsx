@@ -32,10 +32,13 @@ export default function LinkedDocumentsSection({
   selectionType,
   selectedId,
   elementLabel,
+  readOnly = false,
 }: {
   selectionType: string | null | undefined
   selectedId: string
   elementLabel: string
+  /** Viewers can open linked documents, not change the links. */
+  readOnly?: boolean
 }) {
   const { t } = useTranslation()
   const documents = useProjectDocuments()
@@ -51,6 +54,7 @@ export default function LinkedDocumentsSection({
   const link = { type: targetType, id: targetId }
   const linked = documents.filter((document) => isProjectDocumentLinkedTo(document, link))
   // One-wire references (scanned pages) are drawings, not device documentation.
+  if (readOnly && linked.length === 0) return null
   const attachable = documents.filter(
     (document) => !document.oneWire && !isProjectDocumentLinkedTo(document, link)
   )
@@ -98,14 +102,14 @@ export default function LinkedDocumentsSection({
             <li key={document.id} className="flex items-center gap-1">
               <button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-sm text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-900/30"
+                className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-sm text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-900/30"
                 onClick={() => revealProjectDocument(document.id)}
                 title={t('projectDocuments.open')}
               >
                 <FileText className="h-4 w-4 shrink-0" />
                 <span className="truncate">{document.name}</span>
               </button>
-              <button
+              {!readOnly && <button
                 type="button"
                 className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
                 aria-label={t('projectDocuments.unlink')}
@@ -113,12 +117,12 @@ export default function LinkedDocumentsSection({
                 onClick={() => toggleLink(document.id, link)}
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </button>}
             </li>
           ))}
         </ul>
       )}
-      {attachable.length > 0 && (
+      {!readOnly && attachable.length > 0 && (
         <CustomDropdown
           value=""
           placeholder={t('projectDocuments.attach')}

@@ -1,6 +1,7 @@
 /**
- * Rows a branch's domotica module needs above its own row. The branch pass reserves this height and the
- * column split counts it, so a module weighs as much as it draws: one row per output.
+ * Rows a branch needs above its own row: for a domotica module one per output, for a clamp meter the height
+ * of its waiting coils. The branch pass reserves this height and the column split counts it, so a branch
+ * weighs as much as it draws.
  */
 import type { Endpoint } from '@/types/schema'
 import {
@@ -11,8 +12,15 @@ import {
 import { getDomoticaOutputOffset, getDomoticaOutputSpan } from './domoticaOutputWireLabel'
 import { isDrawnHorizontalDomotica } from './domoticaHorizontalGeometry'
 import { getHorizontalDomoticaUpwardReach } from './domoticaHorizontalColumns'
+import { getParkedCoilsRise } from './clampParkedCoils'
 
-export function getDomoticaExtraRows(branchEndpoints: Endpoint[], perOutput = false): number {
+/** Counted in domotica output rows (`DOMOTICA_OUTPUT_SPACING`). */
+export function getBranchExtraRows(branchEndpoints: Endpoint[], perOutput = false): number {
+  const coilRise = Math.max(0, ...branchEndpoints.map(getParkedCoilsRise))
+  return Math.max(getDomoticaExtraRows(branchEndpoints, perOutput), Math.ceil(coilRise / DOMOTICA_OUTPUT_SPACING))
+}
+
+function getDomoticaExtraRows(branchEndpoints: Endpoint[], perOutput: boolean): number {
   const domotica = branchEndpoints.find((ep) => ep.symbol === 'domotica' && !ep.domoticaChildProps)
   if (!domotica) return 0
   const byParent = new Map<string, Endpoint[]>()

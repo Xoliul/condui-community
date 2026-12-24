@@ -18,8 +18,7 @@ import {
   getProjectElectricalPanels,
 } from '@/lib/projectV2/electrical'
 import type { ProjectV2 } from '@/types/projectV2'
-import type { PanelGridSlot } from '@/types/schema'
-import type { PanelGridConfig } from '@/types/schema'
+import type { Panel, PanelGridConfig, PanelGridSlot } from '@/types/schema'
 import {
   applyPanelColumnChange,
   applyPanelFieldsChange,
@@ -35,6 +34,20 @@ export function updatePanelGridInProject(
 ): boolean {
   const panel = findPanelById(getProjectElectricalPanels(project), panelId)
   if (!panel) return false
+  const updated = getUpdatedPanelGrid(project, panel, updates)
+  if (!updated) return false
+  if (panel.gridView) {
+    Object.assign(panel.gridView, updated)
+    if (updated.fields == null) delete panel.gridView.fields
+  } else panel.gridView = updated
+  return true
+}
+
+export function getUpdatedPanelGrid(
+  project: ProjectV2,
+  panel: Panel,
+  updates: Partial<PanelGridConfig>
+): PanelGridConfig | undefined {
   const current = panel.gridView ?? {
     rows: DEFAULT_PANEL_GRID_ROWS,
     columns: DEFAULT_PANEL_GRID_COLUMNS,
@@ -47,8 +60,7 @@ export function updatePanelGridInProject(
         JSON.stringify(current[key as keyof PanelGridConfig]) === JSON.stringify(value)
     )
   )
-    return false
-  panel.gridView ??= current
+    return undefined
   const rowChanged = updates.rows != null && updates.rows !== current.rows
   const columnsChanged = updates.columns != null && updates.columns !== current.columns
   const fieldsChanged =
@@ -75,11 +87,11 @@ export function updatePanelGridInProject(
       project,
       updates.columns!
     ).slots
-  Object.assign(panel.gridView, updates)
+  const grid = { ...current, ...updates }
   // One field is the default; do not persist it.
-  if (panel.gridView.fields === 1) delete panel.gridView.fields
-  if (rowChanged || columnsChanged || fieldsChanged) panel.gridView.slots = slots
-  return true
+  if (grid.fields === 1) delete grid.fields
+  if (rowChanged || columnsChanged || fieldsChanged) grid.slots = slots
+  return grid
 }
 
 /** Grid persistence and visibility rules shared by the store and atomic library drops. */

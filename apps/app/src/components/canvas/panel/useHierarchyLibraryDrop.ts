@@ -29,6 +29,7 @@ import { getPanelSceneSurfaceGrid } from '@/lib/panel/panelScene'
 
 import { resolveTerminalStripModule } from '@/lib/eendraad/projectElectricalDomain'
 import { PROTECTION_SYMBOL_IDS } from '@/lib/protectionKind'
+import { isCircuitModuleLibrarySymbol, resolvePanelLibraryDrop } from '@/lib/panel/panelLibraryDrop'
 import type { PanelGridModuleRef } from '@/types/schema'
 
 import type { CanvasDropMeta, Point } from '@/types/ui'
@@ -37,15 +38,9 @@ import type { SymbolMetadata } from '@/lib/symbols'
 
 import { clamp } from '@/lib/geometry'
 
-import { getLastAssignableCircuit } from '@/lib/panel/panelTree'
 import { isAuxiliaryMountableSupplyDevice } from '@/lib/panel/auxiliarySupplyEnclosures'
 
-import {
-  canDropModularSocketOnPanel,
-  findPreferredModularSocketCircuit,
-  findPreferredModularSocketProtection,
-  isModularSocketLibraryId,
-} from '@/lib/socket/modularSocket'
+import { isModularSocketLibraryId } from '@/lib/socket/modularSocket'
 import type { Dispatch, SetStateAction } from 'react'
 import { PANEL_SCENE_FRAME_MARGIN as PANEL_FRAME_MARGIN } from '@/lib/panel/panelScene'
 
@@ -54,6 +49,11 @@ interface HierarchyLibraryDropOptions {
   panelOptions: PanelOption[]
   scene: BuiltPanelScene | null
   setDragPreview: Dispatch<SetStateAction<HierarchyDragPreview | null>>
+  /** The single-board view's own drop handlers; both are unset while every board is shown. */
+  focusedBoard?: {
+    onDrop?: (position: Point, symbolData: unknown, meta?: CanvasDropMeta) => void
+    onDragOver?: (position: Point, symbolData: unknown | null) => void
+  }
 }
 
 export function useHierarchyLibraryDrop({
@@ -61,6 +61,7 @@ export function useHierarchyLibraryDrop({
   panelOptions,
   scene,
   setDragPreview,
+  focusedBoard,
 }: HierarchyLibraryDropOptions) {
   const detectHierarchyPanelTarget = useCallback(
     (position: Point) => {
@@ -262,8 +263,19 @@ export function useHierarchyLibraryDrop({
         anchor: hit ? { row: hit.row, col: hit.col, widthCols: hit.width / CELL_W } : null,
       })
 
-      const hitProtectionId = hit?.ref.kind === 'protection' ? hit.ref.id : undefined
       const isProtectionDrop = (PROTECTION_SYMBOL_IDS as readonly string[]).includes(symbol.id)
+      // A device may also be dropped on a breaker that is drawn outside the grid.
+      const pointed = isProtectionDrop
+        ? hit
+        : surface.placements.find(
+            (placement) =>
+              placement.ref.kind === 'protection' &&
+              position.x >= surface.x + placement.x &&
+              position.x <= surface.x + placement.x + placement.width &&
+              position.y >= surface.y + placement.y &&
+              position.y <= surface.y + placement.y + placement.height
+          )
+      const hitProtectionId = pointed?.ref.kind === 'protection' ? pointed.ref.id : undefined
       const feederProtection =
         isProtectionDrop && hitProtectionId
           ? surface.panel?.protections.find(
@@ -307,23 +319,73 @@ export function useHierarchyLibraryDrop({
         requestedRow,
         requestedCol,
         gridTop,
-        feederProtection,
+        hitProtectionId,
         feedWirePoints,
       }
     },
     [currentProject]
   )
 
+  /** What dropping here does; null when nothing would be placed. Shared by hover and drop. */
+  const resolveHierarchyLibraryIntent = useCallback(
+    (
+      symbol: SymbolMetadata,
+      surface: HierarchySurface,
+      resolved: { slot: { row: number; col: number } | null; hitProtectionId?: string }
+    ) => {
+      if (!currentProject || surface.kind !== 'panel' || !surface.panel || !resolved.slot)
+        return null
+      return resolvePanelLibraryDrop(currentProject, {
+        panel: surface.panel,
+        symbolId: symbol.id,
+        searchPreset: symbol.searchPreset,
+        hitProtectionId: resolved.hitProtectionId,
+        ...resolved.slot,
+      })
+    },
+    [currentProject]
+  )
+
+  /**
+   * The single-board view places its own symbols, except the modules that join a circuit: those
+   * land the same way in both views. Over the supply it still adds a transformer to the supply.
+   */
+  const isFocusedBoardDrop = useCallback(
+    (position: Point, symbolData: unknown) => {
+      const symbolId = (symbolData as SymbolMetadata | null)?.id
+      if (!symbolId || !isCircuitModuleLibrarySymbol(symbolId)) return true
+      return (scene?.surfaces ?? []).some((surface) => {
+        const isBoard = surface.kind === 'panel'
+        if (isBoard && !surface.supplyPanelVisible) return false
+        const top = isBoard ? surface.y + surface.supplyPanelY : surface.y
+        const height = isBoard ? surface.supplyFrameHeight : surface.height
+        return (
+          position.x >= surface.x &&
+          position.x <= surface.x + surface.width &&
+          position.y >= top &&
+          position.y <= top + height
+        )
+      })
+    },
+    [scene]
+  )
+
   const handleHierarchyDragOver = useCallback(
     (position: Point, symbolData: unknown | null) => {
+      if (focusedBoard?.onDragOver) {
+        const isFocused = isFocusedBoardDrop(position, symbolData)
+        focusedBoard.onDragOver(position, isFocused ? symbolData : null)
+        if (isFocused) {
+          setDragPreview(null)
+          return
+        }
+      }
       if (!scene || !currentProject || !symbolData || typeof symbolData !== 'object') {
         setDragPreview(null)
         return
       }
       const symbol = symbolData as SymbolMetadata
-      const isModularSocketDrop = isModularSocketLibraryId(symbol.id)
-      const isSupplyConverterDrop = symbol.id === 'transformer' || symbol.id === 'inverter'
-      const hoverSurface = isModularSocketDrop
+      const hoverSurface = isModularSocketLibraryId(symbol.id)
         ? detectHierarchyLibraryDropHover(position)
         : detectHierarchyPanelTarget(position)
       if (!hoverSurface) {
@@ -336,12 +398,7 @@ export function useHierarchyLibraryDrop({
         setDragPreview(null)
         return
       }
-      const invalid =
-        !resolved.ghost ||
-        (isModularSocketDrop &&
-          (hoverSurface.kind !== 'panel' || !canDropModularSocketOnPanel(hoverSurface.panel))) ||
-        (isSupplyConverterDrop &&
-          (hoverSurface.kind !== 'panel' || !hoverSurface.panel?.isMain))
+      const invalid = !resolveHierarchyLibraryIntent(symbol, hoverSurface, resolved)
 
       setDragPreview({
         surfaceId: hoverSurface.id,
@@ -356,120 +413,28 @@ export function useHierarchyLibraryDrop({
         feedWirePoints: invalid ? undefined : resolved.feedWirePoints,
       })
     },
-    [currentProject, detectHierarchyLibraryDropHover, detectHierarchyPanelTarget, resolveHierarchyLibraryDrop, scene, setDragPreview]
+    [currentProject, detectHierarchyLibraryDropHover, detectHierarchyPanelTarget, focusedBoard, isFocusedBoardDrop, resolveHierarchyLibraryDrop, resolveHierarchyLibraryIntent, scene, setDragPreview]
   )
 
   const handleHierarchyDrop = useCallback(
-    (position: Point, symbolData: unknown | null, _meta?: CanvasDropMeta) => {
+    (position: Point, symbolData: unknown | null, meta?: CanvasDropMeta) => {
       setDragPreview(null)
+      if (focusedBoard?.onDrop && isFocusedBoardDrop(position, symbolData)) {
+        focusedBoard.onDrop(position, symbolData, meta)
+        return
+      }
       if (!currentProject || !symbolData || typeof symbolData !== 'object') return
       const symbol = symbolData as SymbolMetadata
-      const modular = isModularSocketLibraryId(symbol.id)
-      const isTerminalStrip = symbol.id === 'terminal_strip'
-      const isSupplyConverter = symbol.id === 'transformer' || symbol.id === 'inverter'
-      const surface = modular
+      const surface = isModularSocketLibraryId(symbol.id)
         ? detectHierarchyLibraryDropHover(position)
         : detectHierarchyPanelTarget(position)
-      const panel = surface?.panel
-      if (
-        !surface ||
-        !panel ||
-        (modular && (surface.kind !== 'panel' || !canDropModularSocketOnPanel(panel)))
-      )
-        return
+      if (!surface) return
       const resolved = resolveHierarchyLibraryDrop(position, symbol, surface)
-      if (!resolved?.slot) return
-      const { row, col } = resolved.slot
-      if ((PROTECTION_SYMBOL_IDS as readonly string[]).includes(symbol.id)) {
-        placeElectricalSymbol({
-          symbolId: symbol.id, searchPreset: symbol.searchPreset,
-          target: { type: 'mainBus', panelId: panel.id },
-          panelGrid: {
-            scope: 'main',
-            row,
-            col,
-            ...(resolved.feederProtection?.circuits?.[0]?.id
-              ? { parentCircuitId: resolved.feederProtection.circuits[0].id }
-              : {}),
-          },
-          label: 'place protection from library',
-        })
-        return
-      }
-      if (symbol.id === 'energy_meter') {
-        const circuit = getLastAssignableCircuit(panel)
-        if (!circuit) return
-        placeElectricalSymbol({
-          symbolId: symbol.id, searchPreset: symbol.searchPreset,
-          target: {
-            type: 'circuit',
-            panelId: panel.id,
-            circuitId: circuit.id,
-            circuitTrunkSegmentIndex: 0,
-          },
-          panelGrid: { scope: 'main', row, col },
-          label: 'place meter from library',
-        })
-        return
-      }
-      if (isTerminalStrip) {
-        const circuit = getLastAssignableCircuit(panel)
-        if (!circuit) return
-        placeElectricalSymbol({
-          symbolId: symbol.id,
-          searchPreset: symbol.searchPreset,
-          target: {
-            type: 'circuit',
-            panelId: panel.id,
-            circuitId: circuit.id,
-            circuitTrunkSegmentIndex: 0,
-          },
-          label: 'drop symbol from library onto panel',
-        })
-        return
-      }
-      if (isSupplyConverter) {
-        if (!panel.isMain) return
-        placeElectricalSymbol({
-          symbolId: symbol.id,
-          searchPreset: symbol.searchPreset,
-          target: { type: 'supplyWire', panelId: panel.id, supplyFeedScope: 'root' },
-          label: 'drop symbol from library onto panel',
-        })
-        return
-      }
-      if (modular) {
-        const hit = surface.placements.find(
-          (placement) =>
-            placement.ref.kind === 'protection' &&
-            position.x >= surface.x + placement.x &&
-            position.x <= surface.x + placement.x + placement.width &&
-            position.y >= surface.y + placement.y &&
-            position.y <= surface.y + placement.y + placement.height
-        )
-        const hitProtectionId = hit?.ref.kind === 'protection' ? hit.ref.id : undefined
-        const hitProtection = hitProtectionId
-          ? panel.protections.find((protection) => protection.id === hitProtectionId)
-          : undefined
-        const protection = findPreferredModularSocketProtection(panel, hitProtection)
-        if (!protection) return
-        const circuit = findPreferredModularSocketCircuit(panel, protection)
-        placeElectricalSymbol({
-          symbolId: symbol.id, searchPreset: symbol.searchPreset,
-          target: circuit
-            ? { type: 'circuit', panelId: panel.id, circuitId: circuit.id }
-            : { type: 'mainBus', panelId: panel.id },
-          panelGrid: {
-            scope: 'main',
-            row,
-            col,
-            ...(!circuit ? { ensureCircuitForProtectionId: protection.id } : {}),
-          },
-          label: 'place modular socket from library',
-        })
-      }
+      if (!resolved) return
+      const intent = resolveHierarchyLibraryIntent(symbol, surface, resolved)
+      if (intent) placeElectricalSymbol(intent)
     },
-    [currentProject, detectHierarchyLibraryDropHover, detectHierarchyPanelTarget, resolveHierarchyLibraryDrop, setDragPreview]
+    [currentProject, detectHierarchyLibraryDropHover, detectHierarchyPanelTarget, focusedBoard, isFocusedBoardDrop, resolveHierarchyLibraryDrop, resolveHierarchyLibraryIntent, setDragPreview]
   )
 
   return { detectHierarchyModuleDropTarget, handleHierarchyDragOver, handleHierarchyDrop }

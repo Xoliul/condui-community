@@ -86,13 +86,14 @@ export function createDraftDropBehaviorCallbacks(
     updateFloor: (floorId, updates) => {
       updateFloorInProject(project, floorId, updates, sitplanTarget.activePanelId)
     },
-    addPanel: (panel, parentPanelId) => {
+    addPanel: (panel, parentPanelId, options) => {
       addPanelInProject(
         project,
         panel,
         parentPanelId,
         sitplanTarget.activeFloorId ? (sitplanTarget.viewportCenter ?? undefined) : undefined,
-        sitplanTarget.activeFloorId ?? undefined
+        sitplanTarget.activeFloorId ?? undefined,
+        options?.supplyOwnerPanelId
       )
     },
     addProtection: (panelId, protection) => {

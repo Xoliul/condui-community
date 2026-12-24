@@ -2,6 +2,7 @@ import { useEendraadArtworkPreview } from '@/hooks/eendraad/useEendraadArtworkPr
 
 import type { resolveLiveProtectionBusPreview } from '@/lib/layout/liveProtectionBusPreview'
 import { LiveProtectionBusPreview } from './LiveProtectionBusPreview'
+import { SupplyRailDropHighlight } from './SupplyRailDropHighlight'
 
 import type { useViewportUIApi } from '@/components/viewport/ViewportUIStore'
 
@@ -1227,6 +1228,14 @@ export function useEendraadSceneArtwork({
           </BoundedCanvasPreview>
         )}
 
+        {canPlaceSymbols && dragPreview && !dragPreview.movingPanelAttachment && (
+          <SupplyRailDropHighlight
+            project={currentProject}
+            layoutTree={layoutTree}
+            symbolId={dragPreview.symbolData?.id}
+            dropTarget={dragPreview.dropTarget}
+          />
+        )}
         {/* Legacy drag preview fallback when simulated preview graph is unavailable. */}
         {canPlaceSymbols && showLegacyDragPreview && dragPreview && (
           <BoundedCanvasPreview>

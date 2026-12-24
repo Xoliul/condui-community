@@ -19,11 +19,17 @@ import {
 } from './editorIntegration'
 import {
   panelHasModularChangeover,
+  findPanelSupplyAssembly,
   panelRequiresSplitFeed,
   setPanelFeedOrganizationInProject,
 } from '@/lib/panel/panelFeedOrganization'
 import { ensureInstallationFeedTopology } from '@/lib/feedTopology'
-import { resolveAssemblyPanelInput, resolveCommonLoadTail } from './electricalTopology'
+import { hasExplicitPanelBusSections } from '@/lib/panel/panelBusSections'
+import {
+  isSupplyBranchDevice,
+  resolveAssemblyPanelInput,
+  resolveCommonLoadTail,
+} from './electricalTopology'
 
 function rootFeedTargetsPanel(
   project: ProjectWithOptionalV2Electrical,
@@ -156,27 +162,119 @@ function addPanelHandoff(
   return true
 }
 
+/** A joining board's own incoming devices now sit between the shared supply and its bus. */
+function putIncomingDevicesBehindHandoff(
+  project: ProjectWithOptionalV2Electrical,
+  panelId: string
+): boolean {
+  let changed = false
+  for (const feed of getProjectElectricalInstallation(project)?.feedTopology?.rootFeeds ?? []) {
+    if (feed.panelId !== panelId) continue
+    for (const device of feed.trunkDevices ?? []) {
+      if (device.supplyPanelInput || isSupplyBranchDevice(device)) continue
+      device.supplyPanelInput = true
+      changed = true
+    }
+  }
+  return changed
+}
+
+/** Another main board on this board's supply already has a grid and a backup rail. */
+function sharesSplitSupply(project: ProjectWithOptionalV2Electrical, panelId: string): boolean {
+  const assembly = findPanelSupplyAssembly(project, panelId)
+  return Boolean(
+    assembly &&
+      getProjectElectricalPanels(project).some(
+        (panel) =>
+          panel.id !== panelId &&
+          panel.isMain !== false &&
+          hasExplicitPanelBusSections(panel) &&
+          panelIsReferencedByAssembly(project, assembly, panel.id)
+      )
+  )
+}
+
+/**
+ * The one supply another main board already hangs on, which this board can join. With
+ * `supplyOwnerPanelId` it is that board's supply or none, however many supplies there are.
+ */
+function findJoinableSupplyAssembly(
+  project: ProjectWithOptionalV2Electrical,
+  panelId: string,
+  supplyOwnerPanelId?: string
+): OffGridSupplyAssembly | undefined {
+  const ownerSupplyId = supplyOwnerPanelId && findPanelSupplyAssembly(project, supplyOwnerPanelId)?.id
+  const panels = getProjectElectricalPanels(project)
+  const eligible = editProjectSupplyAssemblies(project).filter((candidate) => {
+    if (panelIsReferencedByAssembly(project, candidate, panelId)) return false
+    if (supplyOwnerPanelId) return candidate.id === ownerSupplyId
+    return panels.some(
+      (candidatePanel) =>
+        candidatePanel.id !== panelId &&
+        candidatePanel.isMain !== false &&
+        panelIsReferencedByAssembly(project, candidate, candidatePanel.id)
+    )
+  })
+  return eligible.length === 1 ? eligible[0] : undefined
+}
+
+/**
+ * Whether a main board added before the supply existed can still join it. A board with a
+ * converter on its own feed has its own supply and is left alone.
+ */
+export function canJoinExistingSupply(
+  project: ProjectWithOptionalV2Electrical,
+  panelId: string
+): boolean {
+  const installation = getProjectElectricalInstallation(project)
+  const panel = getProjectElectricalPanels(project).find((candidate) => candidate.id === panelId)
+  if (!installation || !panel || panel.isMain === false) return false
+  const ownsConverter = installation.feedTopology?.rootFeeds.some(
+    (feed) =>
+      feed.panelId === panelId &&
+      feed.trunkDevices?.some((device) => device.supplyPath === 'converter-branch')
+  )
+  return (
+    !ownsConverter &&
+    !findPanelSupplyAssembly(project, panelId) &&
+    Boolean(findJoinableSupplyAssembly(project, panelId))
+  )
+}
+
+/** Join first when a feed is chosen for such a board, instead of giving it a second inverter. */
+export function joinExistingSupplyIfNeeded(
+  project: ProjectWithOptionalV2Electrical,
+  panelId: string
+): void {
+  if (canJoinExistingSupply(project, panelId)) {
+    attachRootPanelToExistingSupplyAssembly(project, panelId)
+  }
+}
+
 /**
  * A root-panel handoff is not complete until the panel's own incoming buses
  * reflect the source graph.  In particular, a changeover load carries both
  * the utility and backup paths, so the receiving panel must expose the same
  * grid/backup split as an existing main panel.  Keeping this here makes all
  * entry points (new panel drops and panel promotion through rewire) converge
- * on the same persisted representation.
+ * on the same persisted representation. A board joining a supply whose boards are
+ * already split is split too, on grid, so it shows which feed it is on.
  */
 function configureRootPanelFeedOrganization(
   project: ProjectWithOptionalV2Electrical,
   panelId: string
 ): boolean {
-  return setPanelFeedOrganizationInProject(
+  const devicesChanged = putIncomingDevicesBehindHandoff(project, panelId)
+  const organizationChanged = setPanelFeedOrganizationInProject(
     project,
     panelId,
     panelHasModularChangeover(project, panelId)
       ? 'split-switchable'
-      : panelRequiresSplitFeed(project, panelId)
+      : panelRequiresSplitFeed(project, panelId) || sharesSplitSupply(project, panelId)
         ? 'split-backup'
         : 'single'
   )
+  return devicesChanged || organizationChanged
 }
 
 /**
@@ -189,24 +287,14 @@ function configureRootPanelFeedOrganization(
  */
 export function attachRootPanelToExistingSupplyAssembly(
   project: ProjectWithOptionalV2Electrical,
-  panelId: string
+  panelId: string,
+  supplyOwnerPanelId?: string
 ): boolean {
   const panel = getProjectElectricalPanels(project).find((candidate) => candidate.id === panelId)
   if (!panel || panel.isMain === false) return false
 
-  const panels = getProjectElectricalPanels(project)
-  const assemblies = editProjectSupplyAssemblies(project)
-  const eligibleAssemblies = assemblies.filter((candidate) => {
-    if (panelIsReferencedByAssembly(project, candidate, panelId)) return false
-    return panels.some(
-      (candidatePanel) =>
-        candidatePanel.id !== panelId &&
-        candidatePanel.isMain !== false &&
-        panelIsReferencedByAssembly(project, candidate, candidatePanel.id)
-    )
-  })
-  if (eligibleAssemblies.length !== 1) return false
-  const assembly = eligibleAssemblies[0]!
+  const assembly = findJoinableSupplyAssembly(project, panelId, supplyOwnerPanelId)
+  if (!assembly) return false
 
   const phases = acConductors(project)
   const changeover = assembly.nodes.find((node) => node.kind === 'changeover-switch')

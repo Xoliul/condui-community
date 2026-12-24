@@ -1,5 +1,5 @@
 import type { Endpoint } from '@/types/schema'
-import { DomoticaEndpointFields } from './EndpointControls'
+import { DomoticaEndpointFields } from './DomoticaEndpointFields'
 
 /** The drawing settings of a domotica module; its lines are named in the Domotics section. */
 export function DomoticaEndpointSection(props: {

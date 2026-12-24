@@ -9,6 +9,7 @@ import type { TrunkDevice } from '@/types/schema'
 import { getRiserTrunkDevicePlacement, getTrunkDeviceBranchGapY } from './bottomUpBranchPass'
 import { getTrunkOwnBranches } from './circuitColumns'
 import { getHorizontalDomoticaUpwardReach } from './domoticaHorizontalColumns'
+import { getParkedCoilsRise } from './clampParkedCoils'
 import { isHorizontalDomotica } from './domoticaHorizontalGeometry'
 
 import {
@@ -257,6 +258,10 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
       const hasSubPanelAtLineEnd = !!cl.protection?.subPanelId
       let topY = getCircuitLineTopY(circuitBranches, mcbY, hasSubPanelAtLineEnd)
       for (const branch of circuitBranches) {
+        for (const endpoint of branch.endpoints) {
+          const rise = getParkedCoilsRise(endpoint)
+          if (rise > 0) topY = Math.min(topY, branch.branchY - rise - LAYOUT_CONSTANTS.SYMBOL_SIZE / 2)
+        }
         for (const module of branch.endpoints.filter(isHorizontalDomotica)) {
           topY = Math.min(
             topY,
@@ -286,7 +291,7 @@ export function placePanelCircuitNotes(input: PlacePanelCircuitNotesInput) {
         }
         topY = Math.min(
           topY,
-          deviceY - getTrunkDeviceVerticalPaintHeight(device, LAYOUT_CONSTANTS.SYMBOL_SIZE) / 2
+          deviceY - getParkedCoilsRise(device) - getTrunkDeviceVerticalPaintHeight(device, LAYOUT_CONSTANTS.SYMBOL_SIZE) / 2
         )
       }
       if (topmostTrunkDevice && topmostTrunkDevice.y <= topBranchWireY) {

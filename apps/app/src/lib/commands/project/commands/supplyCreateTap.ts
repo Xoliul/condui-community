@@ -25,6 +25,10 @@ const inputSchema = z.strictObject({
         .min(1)
         .optional()
         .describe('Device the tap leaves directly after: a supply device, or on converter-backup a breaker of the backup line. Omit for the start of the leg.'),
+      onLeg: z
+        .boolean()
+        .optional()
+        .describe('converter-input without afterTrunkDeviceId only: draw the tap off the inverter vertical grid-input leg instead of the grid wire.'),
       order: z
         .number()
         .finite()

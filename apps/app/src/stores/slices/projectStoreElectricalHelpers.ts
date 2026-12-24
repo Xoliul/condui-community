@@ -47,6 +47,9 @@ import { summarizeConverterDcPersistence } from '@/lib/supplyAssembly/persistenc
 import { migrateLegacyWireRunEdgeAnchors } from '@/lib/wires/migrateWireRunAnchors'
 import { followWireAnchorDomains } from '@/lib/wires/followWireAnchorDomains'
 import { ensureProjectConductorIds } from '@/lib/wires/conductorIdentity'
+import { healDanglingSupplyMountings } from '@/lib/panel/healDanglingSupplyMountings'
+import { syncPanelDistributionLabels } from '@/lib/panel/syncPanelDistributionLabels'
+import { healMissingCircuitCables } from '@/lib/wires/healMissingCircuitCables'
 import { syncJunctionAssetsForEdition } from '@/lib/junction/junctionHostedHooks'
 import { joinSecondaryFeederRuns } from '@/lib/wires/secondaryFeederRuns'
 import { materializeLegacyDcRailConnections } from '@/lib/wires/circuitWireIdentity'
@@ -92,6 +95,7 @@ export function hydrateProjectForEditor(project: ProjectInput): {
     visit(panels)
     return changed
   })()
+  const healedMissingCircuitCables = healMissingCircuitCables(runtimeProject)
   const repairedDanglingSupplyHandoffs = repairDanglingSupplyAssemblyReferences(runtimeProject)
   if (installation) {
     ensureInstallationFeedTopology(installation, panels)
@@ -119,6 +123,7 @@ export function hydrateProjectForEditor(project: ProjectInput): {
   )
   const repairedCrossOutputDcConnections =
     repairCrossOutputSupplyConverterDcConnections(runtimeProject)
+  const healedDanglingSupplyMountings = healDanglingSupplyMountings(runtimeProject)
   const healedPanelMountedSupplySlots = healPanelMountedSupplyTrunkSlots(runtimeProject)
   const healedSupplyGrid = healSupplyTrunkMisplacedOnMainGrid(runtimeProject)
   const healedOrphanedEnclosures = healOrphanedAuxiliaryEnclosuresInProject(runtimeProject)
@@ -157,6 +162,9 @@ export function hydrateProjectForEditor(project: ProjectInput): {
   recordSessionAction(
     `Opened project in editor (${shortProjectIdLabel(runtimeProject.project.id)})`
   )
+  // Board symbol labels are derived from the board name, so bringing them back in line is not a
+  // reason to save either.
+  syncPanelDistributionLabels(selectProjectElectricalPanels(runtimeProject))
   logOrphanReport(runtimeProject)
   const dcPersistenceSummary = summarizeConverterDcPersistence(runtimeProject)
   if (dcPersistenceSummary) {
@@ -172,6 +180,7 @@ export function hydrateProjectForEditor(project: ProjectInput): {
     isDirty:
       sanitizedLegacyV2Bloat ||
       repairedCircuitBranchMembership ||
+      healedMissingCircuitCables ||
       repairedDanglingSupplyHandoffs.repairedHandoffCount > 0 ||
       healedSourceChangeoverFeedScope ||
       healedSupplyBranchPanelInputs ||
@@ -180,6 +189,7 @@ export function hydrateProjectForEditor(project: ProjectInput): {
       linkedSupplyAssemblyDeviceReferences ||
       reconciledDirectSupplyOutputs ||
       repairedCrossOutputDcConnections ||
+      healedDanglingSupplyMountings ||
       healedPanelMountedSupplySlots ||
       reconciledPanelFeedOrganizations ||
       normalizedNominalVoltage ||

@@ -31,6 +31,8 @@ import {
 } from '@/lib/panel/panelBusSections'
 import { getLeftBiasedBusFeedStubX, PANEL_BUS_FEED_GAP } from '@/lib/panel/panelBusFeedPreview'
 import { getSecondaryBusSectionBoundaryX } from './mainBusSectionBoundary'
+import { drawsSingleSplitRail } from './emptySplitBoardView'
+import { linkBusSectionFeeds } from './linkBusSectionFeeds'
 
 import type {
   PanelWireDerivationInput,
@@ -319,7 +321,7 @@ export function derivePanelBusWires(input: DerivePanelBusWiresInput) {
   if (
     hasExplicitPanelBusSections(panel) &&
     !isSupplyDiagram &&
-    (hasMainBusConnections || usesInlineEmptySplitAssembly)
+    (hasMainBusConnections || usesInlineEmptySplitAssembly || drawsSingleSplitRail(panel))
   ) {
     for (const [index, run] of busRuns.entries()) {
       const section = panel.busSections?.find((candidate) => candidate.id === run.busSectionId)
@@ -502,6 +504,12 @@ export function derivePanelBusWires(input: DerivePanelBusWiresInput) {
       fromElementType: 'mainBus',
     })
   }
+
+  linkBusSectionFeeds(
+    segments.slice(busSegmentStartIndex),
+    { panels, installation, supplyAssemblies: supplyAssemblies ?? [] },
+    { panel, isSupplyDiagram }
+  )
 
   return {
     busRunForRole,

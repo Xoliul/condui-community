@@ -3,6 +3,8 @@ export interface ConductiveEdge {
   id: string
   from: string
   to: string
+  /** `from` makes this supply itself, so an upstream walk ends there. */
+  startsSupply?: boolean
 }
 export interface ConductiveGraph {
   nodeIds: ReadonlySet<string>
@@ -64,6 +66,7 @@ export function traceConductiveGraph(
         traversed.push(edge)
         const id = next(edge)
         result.nodeIds.add(id)
+        if (upstream && edge.startsSupply) continue
         if (!visited.has(id)) {
           visited.add(id)
           queue.push(id)
@@ -72,12 +75,14 @@ export function traceConductiveGraph(
     }
     // Kahn's algorithm distinguishes a directed cycle from a harmless reconvergence.
     const degrees = new Map([...visited].map((id) => [id, 0]))
-    for (const e of traversed) degrees.set(next(e), (degrees.get(next(e)) ?? 0) + 1)
+    for (const e of traversed)
+      if (degrees.has(next(e))) degrees.set(next(e), degrees.get(next(e))! + 1)
     const ready = [...degrees].filter(([, n]) => n === 0).map(([id]) => id)
     for (let i = 0; i < ready.length; i++) {
       for (const e of adjacency.get(ready[i]!) ?? []) {
-        const id = next(e),
-          degree = degrees.get(id)! - 1
+        const id = next(e)
+        if (!degrees.has(id)) continue
+        const degree = degrees.get(id)! - 1
         degrees.set(id, degree)
         if (degree === 0) ready.push(id)
       }
@@ -94,12 +99,13 @@ export function traceConductiveGraph(
       const id = next(edges[0]!)
       if (path.includes(id)) break
       path.push(id)
+      if (upstream && edges[0]!.startsSupply) break
     }
     return { path, alternatives }
   }
   const upstreamRoot = selectedEdge?.from ?? start
   const upstream =
-    direction !== 'downstream'
+    direction !== 'downstream' && !selectedEdge?.startsSupply
       ? walk(upstreamRoot, true)
       : { path: [upstreamRoot], alternatives: 0 }
   const downstream =

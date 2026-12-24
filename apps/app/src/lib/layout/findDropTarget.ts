@@ -20,6 +20,7 @@ import type { LayoutNode, LayoutTree } from './layoutTree'
 import type { Endpoint, ProtectionDevice } from '@/types/schema'
 import type { Point } from '@/types/ui'
 import { withSupplyTapsAhead } from './layoutTreeSupplyTaps'
+import { findDomoticaOutputSlot, resolveDomoticaOutputRowDrop, type DropTreeWalk } from './domoticaOutputRowDrop'
 import {
   DOMOTICA_CHILD_ON_DROP_ZONE_SIZE,
   DOMOTICA_MAX_ENDPOINT_OUTPUTS,
@@ -142,6 +143,8 @@ export interface DropTarget {
   circuitTrunkBranchSlot?: number
   /** Insert index for main bus items (MCBs/RCDs/direct circuits) when dropping on the main bus */
   mainBusInsertIndex?: number
+  /** What a dropped grid or backup feed symbol switches, see `resolvePanelBusFeedDrop`. */
+  busFeedScope?: 'boundary' | 'run' | 'board'
   /** Number of main bus items before the drop (used to derive final position after insertion) */
   mainBusItemCount?: number
   /** Explicit destination rail when the split main bus has no items to infer it from. */
@@ -161,6 +164,8 @@ export interface DropTarget {
   /** Domotica output details when dropping on a domotica output wire hit zone */
   domoticaOutput?: { group: 'control' | 'endpoint'; index: number; expands?: boolean }
   domoticaChildDropIntent?: 'replace' | 'insertBefore' | 'insertAfter'; domoticaLegAfter?: string; domoticaLegOutput?: number // new leg after this symbol, or on output `domoticaLegOutput` of this module
+  /** A symbol's "after" zone reached through its output wire: that output, for symbols that go in front of the load. */
+  domoticaWireRow?: { moduleId: string; index: number }
   /** Widened ordinary circuit-trunk converter DC connection under the pointer. */
   converterDcConnection?: { converterId: string; connectionIndex: number }
   /** Selectable DC bus under the pointer. */
@@ -694,7 +699,7 @@ function findDropTargetUnguarded(
     const output = findDomoticaOutputDropTarget(tree, position)
     if (output?.domoticaOutput?.group === 'endpoint') return output
   }
-  return withSupplyTapsAhead(tree, position, withCircuitTrunkBranchSlot(tree, position, findDropTargetBySegment(tree, position, options), options?.trunkBranchSlotAt))
+  return withSupplyTapsAhead(tree, position, withCircuitTrunkBranchSlot(tree, position, resolveDomoticaOutputRowDrop(tree, position, findDropTargetBySegment(tree, position, options), DOMOTICA_DROP_WALK, options), options?.trunkBranchSlotAt))
 }
 
 function findDropTargetBySegment(
@@ -845,7 +850,10 @@ export function findDropTargetWithDebug(
     if (output?.domoticaOutput?.group === 'endpoint') return { target: output, debug: { path: [] } }
   }
   const result = findDropTargetWithDebugBySegment(tree, position, options)
-  return { ...result, target: withSupplyTapsAhead(tree, position, withCircuitTrunkBranchSlot(tree, position, result.target, options?.trunkBranchSlotAt)) }
+  const onRow = resolveDomoticaOutputRowDrop(tree, position, result.target, DOMOTICA_DROP_WALK, options)
+  // Another row or symbol than the node under the pointer: no node to highlight, the hints follow the target.
+  const debug = onRow === result.target ? result.debug : { ...result.debug, path: result.debug.path.map((step) => ({ ...step, matched: false })) }
+  return { debug, target: withSupplyTapsAhead(tree, position, withCircuitTrunkBranchSlot(tree, position, onRow, options?.trunkBranchSlotAt)) }
 }
 
 /** Attach the branch gap under the pointer to a circuit-trunk wire target. */
@@ -1172,60 +1180,14 @@ export function ensureCircuitTrunkWireSegmentOnDropTarget(
  * output slot, which makes drag-move fall back to generic endpoint movement.
  */
 export function findDomoticaOutputDropTarget(tree: LayoutTree, position: Point): DropTarget | null {
-  const bestMatch: { current: { target: DropTarget; score: number } | null } = { current: null }
+  return findDomoticaOutputSlot(tree, position, DOMOTICA_DROP_WALK)
+}
 
-  const visit = (node: LayoutNode, ctx: WalkContext) => {
-    const childCtx = accumulateContext(node, ctx)
-
-    if (
-      node.type === 'wire' &&
-      node.domainId &&
-      node.hitZone?.type === 'endpoint' &&
-      node.hitZone.outputGroup &&
-      typeof node.hitZone.outputIndex === 'number'
-    ) {
-      const bounds = getHitZoneBounds(node, 'padded')
-      const hit =
-        position.x >= bounds.left &&
-        position.x <= bounds.right &&
-        position.y >= bounds.top &&
-        position.y <= bounds.bottom
-      if (hit) {
-        const midY = (bounds.top + bounds.bottom) / 2
-        const midX = (bounds.left + bounds.right) / 2
-        const score = Math.abs(position.y - midY) * 1000 + Math.abs(position.x - midX)
-        if (!bestMatch.current || score < bestMatch.current.score) {
-          bestMatch.current = {
-            score,
-            target: {
-              type: 'endpoint',
-              panelId: childCtx.panelId,
-              circuitId: childCtx.circuitId,
-              endpointId: node.domainId,
-              branchEndpoints: childCtx.branchEndpoints,
-              insertAfterEndpointId: node.domainId,
-              domoticaOutput: {
-                group: node.hitZone.outputGroup,
-                index: node.hitZone.outputIndex,
-                expands: node.hitZone.outputExpands,
-              },
-            },
-          }
-        }
-      }
-    }
-
-    for (const child of node.children) {
-      visit(child, childCtx)
-    }
-  }
-
-  for (const panelNode of tree.panels) {
-    if (!panelNode.domainId) continue
-    visit(panelNode, { panelId: panelNode.domainId, diagramId: panelNode.diagramId })
-  }
-
-  return bestMatch.current?.target ?? null
+const DOMOTICA_DROP_WALK: DropTreeWalk<WalkContext> = {
+  root: (panel) => ({ panelId: panel.domainId!, diagramId: panel.diagramId }),
+  accumulate: accumulateContext,
+  build: buildDropTarget,
+  paddedBounds: (node) => getHitZoneBounds(node, 'padded'),
 }
 
 /**

@@ -108,7 +108,8 @@ function supplyDeviceWidthProps(
     : {}
 }
 
-export function getSupplyDeviceMounting(
+/** The mounting recorded on the device or its legacy assembly node, ignoring module slots. */
+export function getRecordedSupplyDeviceMounting(
   project: ProjectWithOptionalV2Electrical,
   deviceId: string
 ): ElectricalEnclosureRef | undefined {
@@ -118,6 +119,15 @@ export function getSupplyDeviceMounting(
     const node = assembly.nodes.find((candidate) => supplyNodeReferencesDevice(candidate, deviceId))
     if (node?.mounting) return node.mounting.enclosure
   }
+  return undefined
+}
+
+export function getSupplyDeviceMounting(
+  project: ProjectWithOptionalV2Electrical,
+  deviceId: string
+): ElectricalEnclosureRef | undefined {
+  const recorded = getRecordedSupplyDeviceMounting(project, deviceId)
+  if (recorded) return recorded
   const refKey = panelGridModuleRefKey(supplyModuleRef(deviceId))
   let slotMounting: ElectricalEnclosureRef | undefined
   visitPanels(getProjectElectricalPanels(project), (panel) => {

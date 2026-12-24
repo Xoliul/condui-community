@@ -9,7 +9,7 @@ import {
 import { getSymbolById } from '@/lib/symbols'
 import { createDefaultAcCircuitCable, DEFAULT_AC_CIRCUIT_WIRE_LABEL_FLAGS } from '@/lib/wires/circuitWireDefaults'
 import type { ProjectV2 } from '@/types/projectV2'
-import type { Circuit, Panel } from '@/types/schema'
+import type { Circuit, Panel, TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
 import { getSupplyTapOwnerSupply, type SupplyTapOwnerSupply } from './backupLine'
 import { getGridSideTapDevices } from './legs'
@@ -45,6 +45,16 @@ export function findSupplyTapOwner(
   return feed ? { panel, ...getSupplyTapOwnerSupply(panel, feed.trunkDevices ?? []) } : null
 }
 
+/** Whether an inverter with a connected grid input stands on the supply, on its own vertical leg. */
+export function hasConverterInputLeg(devices: readonly TrunkDevice[]): boolean {
+  return devices.some(
+    (device) =>
+      device.type === 'conversion' &&
+      (device.supplyPath === 'converter-branch' || device.supplyPath === 'backup') &&
+      device.converterGridInputConnected !== false
+  )
+}
+
 /** An anchor must name a leg of the owner's supply and, when given, a tap-eligible device on it. */
 export function checkSupplyTapAnchor(
   project: ProjectV2,
@@ -59,6 +69,17 @@ export function checkSupplyTapAnchor(
       ok: false,
       code: 'anchor_not_found',
       message: 'This supply has no inverter backup line a tap can leave from',
+    }
+  if (
+    anchor.onLeg &&
+    (anchor.leg !== 'converter-input' ||
+      anchor.afterTrunkDeviceId !== undefined ||
+      !hasConverterInputLeg(owner.devices))
+  )
+    return {
+      ok: false,
+      code: 'anchor_not_found',
+      message: 'This supply has no inverter grid-input leg a tap can leave from',
     }
   if (
     anchor.afterTrunkDeviceId !== undefined &&

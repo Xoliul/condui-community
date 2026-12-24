@@ -8,7 +8,7 @@ import type { Circuit, ProtectionDevice } from '@/types/schema'
 import { DOMOTICA_OUTPUT_SPACING } from '@/lib/domoticaLayout'
 import { LAYOUT_CONSTANTS } from './bottomUpLayoutConstants'
 import { getStackBranchYs } from './circuitStackRowYs'
-import { getDomoticaExtraRows } from './domoticaExtraRows'
+import { getBranchExtraRows } from './branchExtraRows'
 import { getStandardCircuitBranches } from './endpointChains'
 
 const STACK_ROW_CONSTANTS = {
@@ -39,7 +39,7 @@ function measureRowTextRows(circuit: Circuit, protection?: ProtectionDevice | nu
   return ys.map((y, index) => {
     const previous = rows[index - 1]
     const drawnPitch = index === 0 ? spacing - y : ys[index - 1]! - y
-    const moduleGrowth = previous ? getDomoticaExtraRows(previous) * DOMOTICA_OUTPUT_SPACING : 0
+    const moduleGrowth = previous ? getBranchExtraRows(previous) * DOMOTICA_OUTPUT_SPACING : 0
     return Math.max(0, drawnPitch - spacing - moduleGrowth) / spacing
   })
 }

@@ -15,7 +15,7 @@ import type { Circuit, Endpoint, ProtectionDevice, TrunkDevice } from '@/types/s
 import type { BranchLayout } from './wireSegments'
 import { getStandardCircuitBranches } from './endpointChains'
 import { isHorizontalDomotica } from './domoticaHorizontalGeometry'
-import { getDomoticaExtraRows } from './domoticaExtraRows'
+import { getBranchExtraRows } from './branchExtraRows'
 import { getCircuitRowTextRows } from './circuitColumnHeights'
 import { splitRowsByWeight } from './splitRowsByWeight'
 import { planBoardOutlierColumns } from './boardOutlierColumns'
@@ -98,7 +98,7 @@ export { splitRowsByWeight }
 export function getCircuitRowWeights(circuit: Circuit): number[] {
   return getStandardCircuitBranches(circuit).map((endpoints) => {
     // Legs after a junction are left out, so drawing one never moves a module to another column.
-    return 1 + getDomoticaExtraRows(endpoints.filter((endpoint) => !endpoint.domoticaChildProps?.fork), true)
+    return 1 + getBranchExtraRows(endpoints.filter((endpoint) => !endpoint.domoticaChildProps?.fork), true)
   })
 }
 

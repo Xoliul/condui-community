@@ -8,6 +8,7 @@ import {
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
 import type { PanelGridModuleRef } from '@/types/schema'
+import type { Selection } from '@/types/ui'
 
 export interface PanelHiddenDialogTarget {
   panelId: string
@@ -42,4 +43,21 @@ export function collectPanelHiddenModuleEntries(
     }
   }
   return entries
+}
+
+/**
+ * Hidden modules the current selection stands for: selected endpoints (domotica modules) and
+ * selected trunk devices (meters, relays and other circuit or supply devices).
+ */
+export function filterHiddenModuleEntriesForSelection<T extends { ref: PanelGridModuleRef }>(
+  entries: readonly T[],
+  selection: Pick<Selection, 'type' | 'ids'>
+): T[] {
+  if (selection.type !== 'endpoint' && selection.type !== 'trunkDevice') return []
+  const selectedIds = new Set(selection.ids)
+  return entries.filter(({ ref }) =>
+    selection.type === 'endpoint'
+      ? ref.kind === 'domotica' && selectedIds.has(ref.endpointId)
+      : ref.kind === 'trunkDevice' && selectedIds.has(ref.id)
+  )
 }

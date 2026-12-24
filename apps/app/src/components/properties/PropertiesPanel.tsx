@@ -51,6 +51,7 @@ import { ProtectionProperties } from './editors/ProtectionProperties'
 import { SupplyTapModeToggle } from './shared/SupplyTapModeToggle'
 import { CircuitProperties } from './editors/CircuitProperties'
 import { EndpointProperties } from './editors/EndpointProperties'
+import { TrunkDeviceMountingField } from './editors/EndpointMountingField'
 import { WirePropertiesWithLayout } from './editors/WireProperties'
 import { AuxiliaryEnclosureProperties } from './editors/AuxiliaryEnclosureProperties'
 import { JunctionPanelTerminalProperties } from './editors/JunctionPanelTerminalProperties'
@@ -327,12 +328,14 @@ export default function PropertiesPanel({
             }
             if (target.type === 'trunkDevice') {
               return (
-                <TrunkDeviceProperties
-                  key={`${target.deviceId}:${id}`}
-                  deviceId={target.deviceId}
-                  placementId={id}
-                  readOnly={readOnly}
-                />
+                <div key={`${target.deviceId}:${id}`} className="space-y-4">
+                  <TrunkDeviceProperties
+                    deviceId={target.deviceId}
+                    placementId={id}
+                    readOnly={readOnly}
+                  />
+                  <TrunkDeviceMountingField deviceId={target.deviceId} />
+                </div>
               )
             }
             if (target.type === 'auxiliaryEnclosure') {
@@ -359,20 +362,28 @@ export default function PropertiesPanel({
           />
         )}
         {selection.type === 'trunkDevice' && (
-          <TrunkDeviceProperties key={id} deviceId={id} readOnly={readOnly} />
+          <div key={id} className="space-y-4">
+            <TrunkDeviceProperties deviceId={id} readOnly={readOnly} />
+            <TrunkDeviceMountingField deviceId={id} />
+          </div>
         )}
         {selection.type === 'junctionPanelTerminal' && selection.junctionPanelTerminalOwnerId ? (
           <JunctionPanelTerminalProperties ownerDeviceId={selection.junctionPanelTerminalOwnerId} />
         ) : null}
         {selection.type === 'ground' && <GroundProperties />}
         {selection.type === 'supply' && (
-          <SupplyProperties readOnly={readOnly} panelId={selection.supplyPanelId} />
+          <SupplyProperties
+            readOnly={readOnly}
+            panelId={selection.supplyPanelId}
+            surface={selection.supplySurface}
+          />
         )}
         {selection.type === 'busSection' && (
           <SupplyProperties
             readOnly={readOnly}
             panelId={selection.busSectionMetadata?.panelId}
             selectedBusSectionId={selection.busSectionMetadata?.busSectionId}
+            surface={selection.busSectionMetadata?.surface}
           />
         )}
         {selection.type === 'note' &&
@@ -490,13 +501,14 @@ export default function PropertiesPanel({
         {/* @vision-scan-strip-end */}
         {/* @project-documents-strip-start */}
         {isProjectDocumentsEnabled() && selection.type === 'document' && (
-          <DocumentProperties key={id} documentId={id} />
+          <DocumentProperties key={id} documentId={id} readOnly={readOnly} />
         )}
         {isProjectDocumentsEnabled() && (
           <LinkedDocumentsSection
             selectionType={selection.type}
             selectedId={id}
             elementLabel={panelTitle}
+            readOnly={readOnly}
           />
         )}
         {/* @project-documents-strip-end */}

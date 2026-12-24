@@ -47,6 +47,12 @@ import { ConnectionCurrentField } from '../ConnectionCurrentField'
 
 import { ChangeoverGridSourcePicker } from '../shared/ChangeoverGridSourcePicker'
 
+import { FeedOrganizationPicker } from '../shared/FeedOrganizationPicker'
+import { FedByCard } from '../shared/FedByCard'
+import { focusSupplyRail } from '@/handlers/properties/focusSupplyRail'
+import { resolveBusSectionFeed } from '@/lib/panel/busSectionFeed'
+import { isPanelSupplyFrameDetached } from '@/lib/layout/supplyFrameDetachment'
+
 import { getPanelIncomingPhaseState, supportsExplicitPhaseSelection } from '@/lib/wires/phaseAssignment'
 
 import { findPanelById } from '@/lib/panel/panelTree'
@@ -66,10 +72,13 @@ export function SupplyProperties({
   readOnly = false,
   panelId,
   selectedBusSectionId,
+  surface,
 }: {
   readOnly?: boolean
   panelId?: string
   selectedBusSectionId?: string
+  /** Set when the selection was made in the supply frame rather than on a board. */
+  surface?: 'supply' | undefined
 }) {
   const { t } = useTranslation()
   const currentProject = useProjectStore((state: ProjectState) => state.currentProject)
@@ -126,7 +135,22 @@ export function SupplyProperties({
   const selectedSection = panel
     ? getPanelBusSections(panel).find((section) => section.id === selectedBusSectionId)
     : undefined
-  const selectedSectionPhaseAssignment =
+  const sectionDetail = (sectionId: string) => {
+    if (!currentProject || !panel) return ''
+    const label = getPanelBusSections(panel).find((section) => section.id === sectionId)?.label
+    const phases = getPanelIncomingPhaseState(
+      installation,
+      panels,
+      panel,
+      sectionId,
+      selectProjectSupplyAssemblies(currentProject)
+    ).assignment?.phases
+    // The default rail names only repeat the feed.
+    return [label === 'Grid' || label === 'Backup' ? '' : label, phases?.join(' + ')]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  const selectedSectionPhases =
     currentProject && panel && selectedSection
       ? getPanelIncomingPhaseState(
           installation,
@@ -134,8 +158,22 @@ export function SupplyProperties({
           panel,
           selectedSection.id,
           selectProjectSupplyAssemblies(currentProject)
-        ).assignment
+        ).assignment?.phases
       : undefined
+  // A supply drawn apart is chosen on its rails only; a board just shows what feeds it.
+  const feeds =
+    currentProject && panel
+      ? (selectedSection ? [selectedSection] : getPanelBusSections(panel)).flatMap((section) => {
+          const feed = resolveBusSectionFeed(currentProject, panel.id, section.id)
+          return feed ? [{ ...feed, sectionId: section.id }] : []
+        })
+      : []
+  const supplyDrawnApart = Boolean(
+    currentProject &&
+      feeds[0] &&
+      isPanelSupplyFrameDetached(currentProject, feeds[0].ownerPanelId)
+  )
+  const showsFedBy = panel?.isMain === false || (surface !== 'supply' && supplyDrawnApart)
 
   // A main board on its own transformer output edits that output, not the project voltage.
   const boardVoltageEditable = Boolean(
@@ -256,62 +294,57 @@ export function SupplyProperties({
           </div>
         </div>
       ) : null}
-      {panel && (
+      {showsFedBy
+        ? feeds.map((feed) => (
+            <FedByCard
+              key={feed.sectionId}
+              kind={feed.kind}
+              switched={feed.switched}
+              detail={sectionDetail(feed.sectionId)}
+              onShowSupply={
+                supplyDrawnApart
+                  ? () => focusSupplyRail(feed.ownerPanelId, feed.railBusSectionId)
+                  : undefined
+              }
+            />
+          ))
+        : panel && (
         <div>
           <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             {t('feedOrganization.title', 'Feed organization')}
           </h4>
-          <div className="grid grid-cols-1 gap-2">
-            {[
+          <FeedOrganizationPicker
+            value={organization}
+            onSelect={(value) => setPanelFeedOrganization(panel.id, value)}
+            options={[
               {
-                value: 'single' as const,
+                value: 'single',
                 label: t('feedOrganization.single', 'Single feed'),
+                disabled: readOnly || requiresSplitFeed,
               },
               {
                 value: splitOrganization,
                 label: hasChangeover
                   ? t('feedOrganization.splitSwitchable', 'Grid + switched backup')
                   : t('feedOrganization.splitBackup', 'Grid + backup'),
+                disabled: readOnly || !hasBackup,
               },
-            ].map((option) => {
-              const active = organization === option.value
-              const disabled =
-                readOnly ||
-                (option.value === 'single' && requiresSplitFeed) ||
-                (option.value !== 'single' && !hasBackup)
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => setPanelFeedOrganization(panel.id, option.value)}
-                  className={`rounded-md border px-3 py-2 text-left text-sm font-medium ${
-                    active
-                      ? 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
-                      : 'border-gray-300 bg-white text-gray-700 hover:border-sky-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300'
-                  } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-                >
-                  {option.label}
-                </button>
-              )
-            })}
-          </div>
+            ]}
+          />
           {organization === 'split-switchable' && (
             <ChangeoverGridSourcePicker panelId={panel.id} readOnly={readOnly} />
           )}
           {selectedSection && (
             <div className="mt-3 rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-              {t('feedOrganization.bus', 'Busbar')}: {selectedSection.label} ·{' '}
+              {t('feedOrganization.bus', 'Busbar')}: {selectedSection.label ? `${selectedSection.label} · ` : ''}
               {getPanelBusFeedKind(panel, selectedSection.id) === 'backup'
                 ? t('feedOrganization.backupFeed', 'Backup feed')
                 : t('feedOrganization.gridFeed', 'Grid feed')}
-              {selectedSectionPhaseAssignment?.phases.length
-                ? ` · ${selectedSectionPhaseAssignment.phases.join(' + ')}`
-                : ''}
+              {selectedSectionPhases?.length ? ` · ${selectedSectionPhases.join(' + ')}` : ''}
             </div>
           )}
         </div>
-      )}
+          )}
 
       {panel && selectedSection && supportsExplicitPhaseSelection(nominalSystem) && (
         <BusbarPhaseOrderProperties panel={panel} busSectionId={selectedSection.id} readOnly={readOnly} />

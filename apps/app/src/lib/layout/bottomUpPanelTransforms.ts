@@ -208,6 +208,7 @@ function mirrorSupplyGeometry(
 
   panelLayout.supplyTaps?.forEach((tap) => {
     tap.x = mirrorPointX(tap.x, axisX)
+    if (tap.legX != null) tap.legX = mirrorPointX(tap.legX, axisX)
   })
   panelLayout.circuits.forEach((circuit) => {
     const tapShift = tapShiftOf(circuit.circuit.id)
@@ -343,6 +344,7 @@ export function applyShiftToPanelLayout(panelLayout: BottomUpPanelLayout, dx: nu
 
   panelLayout.supplyTaps?.forEach((tap) => {
     tap.x += dx
+    if (tap.legX != null) tap.legX += dx
     tap.laneY += dy
     tap.topY += dy
   })

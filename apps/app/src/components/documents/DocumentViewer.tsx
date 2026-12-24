@@ -426,6 +426,7 @@ export function DocumentViewer({
     <div className="relative h-full w-full">
       <div
         ref={viewportRef}
+        data-wheel-zoom-owner
         className={`relative h-full w-full touch-none select-none overflow-hidden ${
           dragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}

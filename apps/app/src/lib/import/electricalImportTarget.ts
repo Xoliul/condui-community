@@ -42,3 +42,33 @@ export function applyElectricalImportInstallation({
     panel.gridView.supplyPanelVisible = false
   }
 }
+
+/** With several boards the document supply belongs to the first board only: shared devices
+ * would sit upstream of every board. Call while that board is still the only panel. */
+export function moveElectricalImportSupplyToBoard(installation: Installation, panel: Panel): void {
+  const devices = installation.mainSupply.supplyTrunkDevices ?? []
+  installation.mainSupply.supplyTrunkDevices = []
+  applyElectricalImportBoardFeed({ installation, panels: [panel], panelId: panel.id, devices })
+}
+
+/** Writes the observed cable and devices onto one board's own root feed. */
+export function applyElectricalImportBoardFeed({
+  installation,
+  panels,
+  panelId,
+  cable,
+  devices,
+}: {
+  installation: Installation
+  panels: Panel[]
+  panelId: string
+  cable?: CableSpec
+  devices: TrunkDevice[]
+}): void {
+  const feed = ensureInstallationFeedTopology(installation, panels).rootFeeds.find(
+    (candidate) => candidate.panelId === panelId
+  )
+  if (!feed) throw new Error('The imported board has no root supply feed.')
+  if (cable) feed.cable = cable
+  feed.trunkDevices = devices
+}

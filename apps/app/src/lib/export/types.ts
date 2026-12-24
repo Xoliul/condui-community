@@ -41,6 +41,11 @@ export interface ExportOptions {
   includeSignature: boolean
   /** Append attached documents marked for export (hosted Documents feature). */
   includeDocuments?: boolean
+  /**
+   * Leave out everything that identifies the people or the address, for a PDF posted publicly.
+   * Switches signature, documents and the editable copy off (see `personalDetails.ts`).
+   */
+  hidePersonalDetails?: boolean
   theme: ExportTheme // Always required, no optional
   
 }
@@ -60,6 +65,7 @@ export function normalizeExportOptions(
   const includePanel = options.includePanel === true
   const includeSitplan = options.includeSitplan === true
   const mergePlanPages = options.mergePlanPages === true
+  const hidePersonalDetails = options.hidePersonalDetails === true
 
   
 
@@ -73,8 +79,9 @@ export function normalizeExportOptions(
     packingDebug: import.meta.env.DEV && options.packingDebug === true,
     paperSize: options.paperSize === 'A3' ? 'A3' : 'A4',
     eendraadFitOnePage: options.paperSize === 'A3' && options.eendraadFitOnePage === true,
-    includeSignature: options.includeSignature ?? true,
-    includeDocuments: options.includeDocuments === true,
+    includeSignature: !hidePersonalDetails && (options.includeSignature ?? true),
+    includeDocuments: !hidePersonalDetails && options.includeDocuments === true,
+    hidePersonalDetails,
     theme: options.theme,
     
   }

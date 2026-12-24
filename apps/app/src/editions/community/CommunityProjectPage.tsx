@@ -3,6 +3,9 @@ import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { loadProject } from '@/lib/db'
 import { preloadProjectRasterImages } from '@/lib/preloadProjectRasterImages'
+import { fitCanvasesWithoutCamera, readCanvasCameras, readSlotCameras } from '@/components/viewport/canvasCameras'
+import { restoreViewportViews } from '@/components/viewport/ViewportUIStore'
+import { waitForOpenShellSettle } from '@/lib/waitForOpenShellSettle'
 import { selectProjectBuildingFloors } from '@/lib/projectV2/buildingFloors'
 import { loadLocalProjectEditorState, saveLocalProjectEditorState } from '@/lib/projectStorage/localProjectEditorState'
 import { getPreferredDefaultLayout, sanitizeViewportLayoutSnapshot, viewportLayoutForPersistence } from '@/lib/viewport/viewportLayoutPersistence'
@@ -22,11 +25,8 @@ function saveEditorState(projectId: string): void {
     panelCanvasMode: ui.panelCanvasMode,
     planFloorOverlayVisibleByBaseFloorId: useProjectStore.getState().planFloorOverlayVisibleByBaseFloorId,
     viewportLayout: viewportLayoutForPersistence(ui.viewportLayout),
-    canvasViews: {
-      eendraad: { zoom: ui.eendraadView.zoom, pan: { ...ui.eendraadView.pan } },
-      plan: { zoom: ui.planView.zoom, pan: { ...ui.planView.pan } },
-      panel: { zoom: ui.panelView.zoom, pan: { ...ui.panelView.pan } },
-    },
+    canvasViews: readCanvasCameras(),
+    slotViews: readSlotCameras(projectId),
   })
 }
 
@@ -45,6 +45,9 @@ export default function CommunityProjectPage() {
     if (!id) return
     let cancelled = false
     let noticeTimer: number | undefined
+    let fitFrame = 0
+    let saveTimer: number | undefined
+    let opened = false
     const reloading = reloadCount > 0
     const open = async () => {
       const knownRevision = getKnownServerRevision(id)
@@ -73,17 +76,26 @@ export default function CommunityProjectPage() {
       ui.setActivePanelId(saved?.activePanelId ?? project.project.lastActivePanelId ?? null)
       ui.setPanelCanvasMode(saved?.panelCanvasMode ?? { kind: 'all' })
       projectStore.setPlanFloorOverlayVisibleByBaseFloorId(saved?.planFloorOverlayVisibleByBaseFloorId ?? {})
-      ui.setViewportLayout(
+      const savedLayout =
         sanitizeViewportLayoutSnapshot(saved?.viewportLayout) ??
-          sanitizeViewportLayoutSnapshot(project.project.lastViewportLayout) ??
-          getPreferredDefaultLayout(),
-      )
+        sanitizeViewportLayoutSnapshot(project.project.lastViewportLayout)
+      ui.setViewportLayout(savedLayout ?? getPreferredDefaultLayout())
+      restoreViewportViews(saved?.slotViews, savedLayout?.panels)
       if (reloading) {
         setShowReloaded(true)
         noticeTimer = window.setTimeout(() => setShowReloaded(false), 3000)
       }
       await preloadProjectRasterImages(project, { concurrency: 2 })
-      if (!cancelled) setPhase('ready')
+      if (cancelled) return
+      opened = true
+      setPhase('ready')
+      await waitForOpenShellSettle()
+      if (cancelled) return
+      fitFrame = requestAnimationFrame(() => {
+        fitCanvasesWithoutCamera(saved?.canvasViews)
+        // Store the framed cameras, not the ones an earlier save took before the fit.
+        saveTimer = window.setTimeout(() => saveEditorState(id), 250)
+      })
     }
     void open().catch(() => {
       if (!cancelled && !reloading) setPhase('missing')
@@ -91,15 +103,18 @@ export default function CommunityProjectPage() {
     return () => {
       cancelled = true
       window.clearTimeout(noticeTimer)
-      saveEditorState(id)
+      cancelAnimationFrame(fitFrame)
+      window.clearTimeout(saveTimer)
+      // Before the project is open the camera has not framed it yet.
+      if (opened) saveEditorState(id)
     }
   }, [id, reloadCount])
 
   useEffect(() => {
-    if (!id || !currentProject || currentProject.project.id !== id) return
+    if (phase !== 'ready' || !id || !currentProject || currentProject.project.id !== id) return
     const timer = window.setTimeout(() => saveEditorState(id), 250)
     return () => window.clearTimeout(timer)
-  }, [currentProject, id])
+  }, [currentProject, id, phase])
 
   if (phase === 'ready' && id) {
     return (

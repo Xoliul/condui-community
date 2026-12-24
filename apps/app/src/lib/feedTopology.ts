@@ -198,6 +198,9 @@ function cablesEqual(a: CableSpec | undefined, b: CableSpec | undefined): boolea
     a.conductors === b.conductors &&
     a.sectionMm2 === b.sectionMm2 &&
     (a.hasPE ?? false) === (b.hasPE ?? false) &&
+    a.fireClass === b.fireClass &&
+    (a.customKind ?? '') === (b.customKind ?? '') &&
+    a.coreScheme === b.coreScheme &&
     (a.notes ?? '') === (b.notes ?? '')
   )
 }

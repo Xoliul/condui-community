@@ -9,7 +9,9 @@ import {
 
 export function useHomeFolderActions(
   onLayoutChange: (layout: HomeProjectLayout | ((prev: HomeProjectLayout) => HomeProjectLayout)) => void,
-  getLayout?: () => HomeProjectLayout
+  getLayout?: () => HomeProjectLayout,
+  /** Overrides the wording for folders that do not hold projects. */
+  deleteConfirmMessage?: string
 ) {
   const { t } = useTranslation()
   const dialog = useDialog()
@@ -69,12 +71,12 @@ export function useHomeFolderActions(
       }
       dialog.confirm({
         title: t('home.folders.deleteFolder'),
-        message: t('home.folders.deleteFolderConfirm'),
+        message: deleteConfirmMessage ?? t('home.folders.deleteFolderConfirm'),
         variant: 'danger',
         onConfirm: remove,
       })
     },
-    [dialog, onLayoutChange, t]
+    [deleteConfirmMessage, dialog, onLayoutChange, t]
   )
 
   return { createFolder, renameFolder, deleteFolder }

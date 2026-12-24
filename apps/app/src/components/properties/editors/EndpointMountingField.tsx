@@ -1,22 +1,40 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getEndpointMounting } from '@/lib/plan/panelPlanPlacementVisibility'
+import {
+  getCircuitTrunkDeviceMounting,
+  getEndpointMounting,
+  type ModuleMounting,
+} from '@/lib/plan/panelPlanPlacementVisibility'
 import { useProjectStore, type ProjectState } from '@/stores/projectStore'
 import { editProperties } from '@/handlers/properties/editProperties'
 import { labelClass } from '../shared/propertiesSharedUtils'
 
 /**
- * Board or field for an endpoint that can sit either in a distribution board or in the
+ * Board or field for a module that can sit either in a distribution board or in the
  * building (domotica modules, relays, meters, converters). One choice moves it between the
  * panel view and the plan, and cable routing follows.
  */
 export function EndpointMountingField({ endpointId }: { endpointId: string }) {
-  const { t } = useTranslation()
   const project = useProjectStore((state: ProjectState) => state.currentProject)
   const mounting = useMemo(
     () => (project ? getEndpointMounting(project, endpointId) : undefined),
     [project, endpointId]
   )
+  return <MountingChoice mounting={mounting} />
+}
+
+/** The same choice for a device between the breaker and the loads of a circuit. */
+export function TrunkDeviceMountingField({ deviceId }: { deviceId: string }) {
+  const project = useProjectStore((state: ProjectState) => state.currentProject)
+  const mounting = useMemo(
+    () => (project ? getCircuitTrunkDeviceMounting(project, deviceId) : undefined),
+    [project, deviceId]
+  )
+  return <MountingChoice mounting={mounting} />
+}
+
+function MountingChoice({ mounting }: { mounting: ModuleMounting | undefined }) {
+  const { t } = useTranslation()
   if (!mounting) return null
 
   const options = [

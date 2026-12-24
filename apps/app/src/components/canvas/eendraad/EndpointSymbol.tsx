@@ -1,3 +1,4 @@
+import { getDomoticaMainDeviceSvgPath } from '@/lib/eendraad/domoticaMainDevice'
 import { getDomoticaOutputPitch, getDomoticaOutputSpan } from '@/lib/layout/domoticaOutputWireLabel'
 import { INTERACTIVE_OVERLAY_EXPORT_NAME } from '@/lib/export/interactiveOverlayExport'
 import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react'
@@ -24,7 +25,6 @@ import {
   getFixedApplianceSymbolPath,
   SOCKET_OVERLAY_PATHS,
   getSwitchSymbolPaths,
-  getSwitchDisplaySvgPath,
   LIGHT_POINT_OVERLAY_PATHS,
   LIGHT_SPOT_OVERLAY_PATHS,
   HVAC_ENERGY_SOURCE_PATHS,
@@ -349,10 +349,8 @@ export const EndpointSymbol = memo(function EndpointSymbol({
   )
 
   const domoticaMainType = domoticaProps?.mainDeviceType
-  const domoticaMainSwitchSymbol = domoticaProps?.mainSwitchSymbol
-  const domoticaMainSocketSymbol = domoticaProps?.mainSocketSymbol
-  const domoticaMainSwitchProps = domoticaProps?.mainSwitchProps
   const domoticaMainSocketProps = domoticaProps?.mainSocketProps
+  const domoticaMainPath = getDomoticaMainDeviceSvgPath(domoticaProps)
 
   // Resolve base SVG path: switches use getSwitchSymbolPaths; boiler/heating use getFixedApplianceSymbolPath; else symbol.svgPath
   const baseSvgPath = isDomoticaParent
@@ -667,29 +665,15 @@ export const EndpointSymbol = memo(function EndpointSymbol({
       setDomoticaMainImage(null)
       return
     }
-    let path: string | null = null
-    if (domoticaMainType === 'switch' && domoticaMainSwitchSymbol) {
-      path = getSwitchDisplaySvgPath(domoticaMainSwitchSymbol, domoticaMainSwitchProps)
-    } else if (domoticaMainType === 'socket' && domoticaMainSocketSymbol) {
-      const sym = getSymbolById(domoticaMainSocketSymbol)
-      path = sym?.svgPath ?? null
-    }
-    if (!path) {
+    if (!domoticaMainPath) {
       setDomoticaMainImage(null)
       return
     }
     const isDark = theme?.mode === 'dark'
-    loadProcessedSymbol(path, isDark)
+    loadProcessedSymbol(domoticaMainPath, isDark)
       .then(setDomoticaMainImage)
       .catch(() => setDomoticaMainImage(null))
-  }, [
-    isDomoticaParent,
-    domoticaMainType,
-    domoticaMainSwitchSymbol,
-    domoticaMainSwitchProps,
-    domoticaMainSocketSymbol,
-    theme?.mode,
-  ])
+  }, [isDomoticaParent, domoticaMainPath, theme?.mode])
 
   const handleClick = useCallback(
     (event: unknown) => {

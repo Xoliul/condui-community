@@ -56,7 +56,7 @@ export function isWireLabelVisibleForSegment(wireSegment: WireSegment): boolean 
 
   // The wire after a domotica module shows its cable only when that output asks for it.
   if (wireSegment.domoticaOutputGroup !== undefined) return wireSegment.hideWireLabel === false
-  if (wireSegment.type !== 'vertical') return false
+  if (wireSegment.type !== 'vertical' && !wireSegment.seatedMeterFeed) return false
   const isBusStub = isBusBarProtectionStubSegment(wireSegment)
   if (isBusStub && !wireSegment.showWireLabelOnBusStub) return false
 

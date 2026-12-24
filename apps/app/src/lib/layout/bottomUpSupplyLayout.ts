@@ -72,6 +72,7 @@ import {
 
 import type { BottomUpCircuitLayoutPass } from './bottomUpCircuitLayout'
 import { sortSupplyTapsByOrder } from '@/lib/supplyTaps/tapOrder'
+import { getLoneMeterHeight, isLegMeterTap, openSupplyTapLegBranches, orderSupplyTapsForLegBranch } from './supplyTapLegBranch'
 import {
   getSupplyTapDeviceHalfExtent,
   planSupplyTapRun,
@@ -402,9 +403,11 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
   // Taps on an inverter's backup line rise from that line, the others from the grid lane.
   const backupTaps = supplyTaps.filter((tap) => tap.anchor.leg === 'converter-backup')
   const gridLaneTaps = supplyTaps.filter((tap) => tap.anchor.leg !== 'converter-backup')
+  // A meter on the inverter's leg sits on its own branch; it never needs the grid lane lowered.
+  const raisedTaps = gridLaneTaps.filter((tap) => !isLegMeterTap(tap, converterGridLegDevices))
   const tapLaneClearance =
-    gridLaneTaps.length > 0 && (hasSupplyChangeover || hasDirectConverter)
-      ? SUPPLY_TAP_ROW_CLEARANCE + Math.max(...gridLaneTaps.map((tap) => tap.height))
+    raisedTaps.length > 0 && (hasSupplyChangeover || hasDirectConverter)
+      ? SUPPLY_TAP_ROW_CLEARANCE + Math.max(...raisedTaps.map((tap) => tap.height))
       : 0
   const tapHalf = LAYOUT_CONSTANTS.SYMBOL_SIZE / 2 + 24
   const planTapRun = (
@@ -447,6 +450,7 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
     ? supplyTaps.filter(
         (tap) =>
           tap.anchor.leg === 'converter-input' &&
+          !tap.anchor.onLeg &&
           (tap.anchor.afterTrunkDeviceId === undefined ||
             inlineRunDevices.some((device) => device.id === tap.anchor.afterTrunkDeviceId))
       )
@@ -454,11 +458,14 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
   const busSideTaps = hasDirectConverter
     ? getBusSideSupplyTaps(panel, supplyTrunkDevices, directConverterIndex, supplyTaps)
     : []
-  const gridRunTaps = gridLaneTaps.filter(
-    (tap) =>
-      !(hasSupplyChangeover && tap.anchor.leg === 'changeover-grid') &&
-      !inlineRunTaps.includes(tap) &&
-      !busSideTaps.includes(tap)
+  const gridRunTaps = orderSupplyTapsForLegBranch(
+    gridLaneTaps.filter(
+      (tap) =>
+        !(hasSupplyChangeover && tap.anchor.leg === 'changeover-grid') &&
+        !inlineRunTaps.includes(tap) &&
+        !busSideTaps.includes(tap)
+    ),
+    supplyTrunkDevices
   )
   const changeoverGridLegTaps = hasSupplyChangeover
     ? supplyTaps.filter((tap) => tap.anchor.leg === 'changeover-grid')
@@ -1381,6 +1388,28 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
     supplyX += LAYOUT_CONSTANTS.SUPPLY_DEVICE_SPACING
   }
 
+  // Taps off the inverter's vertical grid-input leg: lengthen it until their columns fit.
+  const converterRow = supplyDevicePositions.find(
+    ({ device }) =>
+      device.supplyPath === (hasDirectConverter ? 'converter-branch' : 'backup')
+  )
+  const legBranches = converterRow
+    ? openSupplyTapLegBranches({
+        positions: supplyDevicePositions,
+        taps: gridRunTaps,
+        upperY: converterRow.y,
+        lowerY: supplySourceY,
+        tapY: supplyConverterInputTap?.y,
+      })
+    : undefined
+  if (legBranches) {
+    const shift = legBranches.shiftAt(supplySourceY)
+    supplySourceY += shift
+    if (supplyChangeoverLowerY != null) supplyChangeoverLowerY += shift
+    if (supplyConverterInputTap) {
+      supplyConverterInputTap.y += legBranches.shiftAt(supplyConverterInputTap.y)
+    }
+  }
   return {
     isSubPanel,
     hasGround,
@@ -1414,11 +1443,19 @@ export function calculatePanelSupplyLayout(input: CalculatePanelSupplyLayoutInpu
     supplyConverterInputTap,
     supplyTapPlacements: supplyTapPlacements.map((placement) => {
       const measure = supplyTaps.find((tap) => tap.id === placement.id)
+      const branchY = legBranches?.branchY.get(placement.id)
       const laneY =
-        placement.anchor.leg === 'converter-backup' && directConverterBackup
+        branchY ??
+        (placement.anchor.leg === 'converter-backup' && directConverterBackup
           ? directConverterBackup.y
-          : supplySourceY
-      return { ...placement, laneY, topY: laneY - (measure?.height ?? 0) }
+          : supplySourceY)
+      return {
+        ...placement,
+        laneY,
+        topY: laneY - (branchY != null && measure?.loneMeter ? getLoneMeterHeight(measure) : (measure?.height ?? 0)),
+        ...(branchY != null && measure?.loneMeter ? { meterId: measure.loneMeter.id } : {}),
+        ...(branchY != null ? { legX: converterRow!.x } : {}),
+      }
     }),
   }
 }

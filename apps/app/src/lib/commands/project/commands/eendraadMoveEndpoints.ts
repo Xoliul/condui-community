@@ -31,6 +31,9 @@ import {
 import { planEndpointSelectionMove } from '@/lib/eendraad/multiSelectionMove'
 import {
   reorderDomoticaChildEndpoint,
+  chainDomoticaChild,
+  resolveDomoticaWireRowMove,
+  resolveDomoticaConverterRowMove,
 } from '@/lib/eendraad/domoticaOutputOrdering'
 import { getBranchDownstreamEndpointIds } from '@/lib/eendraad/downstreamSelection'
 import {
@@ -46,6 +49,7 @@ import { getSymbolById } from '@/lib/symbols'
 import { deleteEndpointsFromProject } from '@/lib/eendraad/endpointDeletion'
 import { getDomainTranslator } from '@/lib/i18n/domainI18n'
 import { moveEndpointToSupplyDcBus } from '@/lib/eendraad/supplyTrunkDeviceMove'
+import { getChainedConverterRefusal } from '@/lib/eendraad/domoticaChainDomain'
 import {
   reconcileDirectConverterDcDevices,
   reconcileSupplyAssemblyBranchProtections,
@@ -102,16 +106,27 @@ function domoticaGroup(circuit: Circuit, endpointId: string): string[] {
 }
 
 function resolveMoveTarget(project: ProjectV2, input: {
+  draggedEndpointId: string
+  selectedEndpointIds?: string[]
   target?: DropTarget
   destination?: ElectricalSemanticDestination
 }): SemanticTargetResult {
   if (input.destination) return resolveElectricalSemanticTarget(project, input.destination)
   const target = input.target
   if (!target) return { ok: false, code: 'target_required', message: 'A move destination is required' }
+  if (target.domoticaWireRow) {
+    const circuit = target.circuitId ? circuitForProject(project, target.circuitId) : undefined
+    const selected = input.selectedEndpointIds ?? [input.draggedEndpointId]
+    return { ok: true, target: circuit
+      ? resolveDomoticaWireRowMove(circuit, target, input.draggedEndpointId, selected) : target }
+  }
   if (target.type !== 'endpoint' || !target.endpointId || target.forkAfterEndpointId || target.forkBranchId) return { ok: true, target }
   if (target.circuitId && (target.branchEndpoints !== undefined || target.domoticaOutput ||
-      target.domoticaChildDropIntent || target.converterDcConnection || target.dcBusId))
-    return { ok: true, target }
+      target.domoticaChildDropIntent || target.converterDcConnection || target.dcBusId)) {
+    const circuit = circuitForProject(project, target.circuitId)
+    return { ok: true, target: circuit
+      ? resolveDomoticaConverterRowMove(circuit, target, input.draggedEndpointId) : target }
+  }
   const resolved = resolveElectricalSemanticTarget(project, { kind: 'endpoint', endpointId: target.endpointId })
   return resolved.ok ? { ok: true, target: {
     ...resolved.target,
@@ -392,6 +407,24 @@ export const eendraadMoveEndpoints = defineProjectCommand({
         }
       }
     }
+    const chainSide = target.domoticaChildDropIntent
+    if ((chainSide === 'insertAfter' || chainSide === 'insertBefore') && target.endpointId && targetCircuit?.id === sourceCircuit.id) {
+      const chained = chainDomoticaChild(sourceCircuit, input.draggedEndpointId, target.endpointId,
+        selectedIds.filter((id) => id !== input.draggedEndpointId), chainSide === 'insertBefore')
+      if (chained) {
+        const refusal = getChainedConverterRefusal(project, chained, selectedIds, getDomainTranslator(env.language))
+        if (refusal) throw new CommandError('check_failed', refusal, { reason: 'drop_rejected' })
+        applyEndpointCircuitResultsInProject(project, [
+          { circuitId: sourceCircuit.id, endpoints: chained.endpoints, branches: chained.branches },
+        ])
+        return {
+          created: [],
+          changed: [{ kind: 'circuit' as const, id: sourceCircuit.id }],
+          removed: [],
+          select: selectedIds.map((id) => ({ kind: 'endpoint' as const, id })),
+        }
+      }
+    }
     // Symbols already on an output are reordered here; any other symbol of the circuit takes the generic drop below.
     const selectedChildIds = selectedIds.filter((endpointId) =>
       sourceCircuit.endpoints.some((endpoint) => endpoint.id === endpointId && !!endpoint.domoticaChildProps)
@@ -428,6 +461,8 @@ export const eendraadMoveEndpoints = defineProjectCommand({
           select: selectedIds.map((id) => ({ kind: 'endpoint' as const, id })),
         }
       }
+      const refusal = getChainedConverterRefusal(project, { ...sourceCircuit, ...result }, selectedIds, getDomainTranslator(env.language))
+      if (refusal) throw new CommandError('check_failed', refusal, { reason: 'drop_rejected' })
       applyEndpointCircuitResultsInProject(project, [
         {
           circuitId: sourceCircuit.id,

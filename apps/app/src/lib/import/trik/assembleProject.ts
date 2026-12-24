@@ -338,6 +338,8 @@ export async function importProjectFromTrikLocal(
     floor.hiddenSitplanPlacementIds = [...(floor.hiddenSitplanPlacementIds ?? []), ...hidden]
   }
   applySupplyInfo(project, supplyInfo)
+  // The other boards follow the main one.
+  if (supplyInfo.earthingSystem) panel.earthingSystem = supplyInfo.earthingSystem
   applyTrikImportedPhaseMarks(project, importsByBoardId)
   const panelSupplyCircuit = panel.circuits.find((circuit) => circuit.code === 'PANEL')
   if (panelSupplyCircuit) {

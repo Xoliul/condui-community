@@ -27,6 +27,8 @@ import {
   updatePanelGridSlotsInProject,
   updateSupplyPanelSlotsInProject,
 } from './panelGridMutations'
+import { canNestCircuitBehind, spliceOutCircuit } from './panelModuleCircuit'
+import { pruneEendraadFrames } from '@/lib/eendraad/frameContent'
 
 function synchronizeSharedSupplyOrder(
   project: ProjectV2,
@@ -74,6 +76,7 @@ export function rewireCircuitModulesInProject(
     target = find(targetCircuitId)
   if (!origin || !target) return false
   if (origin.subCircuitIds?.includes(targetCircuitId)) return false
+  if (!canNestCircuitBehind(panels, originCircuitId, targetCircuitId)) return false
   const reachesOrigin = (id: string, visited = new Set<string>()): boolean => {
     if (id === originCircuitId) return true
     if (visited.has(id)) return false
@@ -205,7 +208,11 @@ export function rewirePanelModuleInProject(
     return owner.subPanels.some(remove)
   }
   if (!panels.some(remove)) throw new Error('Protection ownership changed during rewire')
-  panel.circuits.push(operation.circuit)
+  spliceOutCircuit(panels, operation.circuit)
+  pruneEendraadFrames(project, {
+    removedMemberIds: [operation.circuit.id, ...(removedProtectionId ? [removedProtectionId] : [])],
+    removedCircuitIds: [operation.circuit.id],
+  })
   // Remove obsolete protection refs before packing the replacement supply device.
   if (removedProtectionId) {
     const cleanup = (owner: typeof panel) => {

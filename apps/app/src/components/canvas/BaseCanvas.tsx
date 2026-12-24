@@ -76,42 +76,9 @@ import {
   updateWheelBehaviorEvidence,
   type WheelBehaviorEvidenceState,
 } from './wheelGesture'
+import './konvaImageScenePatch'
 import { useWheelBehaviorHintStore } from '@/stores/wheelBehaviorHintStore'
 import { PROJECT_DOCUMENT_DRAG_TYPE } from '@/lib/documents/projectDocuments'
-
-type KonvaSceneContextWithNativeCanvas = {
-  _context?: CanvasRenderingContext2D
-}
-
-type KonvaImagePrototypeWithSceneFunc = typeof Konva.Image.prototype & {
-  _sceneFunc?: (this: Konva.Image, ctx: KonvaSceneContextWithNativeCanvas) => void
-  __hqPatched?: boolean
-}
-
-
-
-
-
-// Patch Konva.Image to use medium-quality image smoothing.
-// Setting the property on the Layer canvas context via useEffect gets lost
-// when Konva resets context state (canvas resize triggers full state reset).
-// This patch applies the property right before each drawImage call.
-const imagePrototype = Konva.Image.prototype as KonvaImagePrototypeWithSceneFunc
-const _origImageScene = imagePrototype._sceneFunc
-if (_origImageScene && !imagePrototype.__hqPatched) {
-  imagePrototype.__hqPatched = true
-  imagePrototype._sceneFunc = function (this: Konva.Image, ctx: KonvaSceneContextWithNativeCanvas) {
-    const native = ctx._context
-    if (native) {
-      native.imageSmoothingEnabled = true
-      native.imageSmoothingQuality = 'medium'
-    }
-    _origImageScene.call(this, ctx)
-  }
-}
-
-
-
 
 const LONG_PRESS_RING_FADE_MS = 160
 const LONG_PRESS_CANCEL_THRESHOLD_EMPTY = 18
@@ -1932,7 +1899,7 @@ const BaseCanvas = forwardRef(function BaseCanvasImpl(
   // Handle mouse up globally to catch mouse release outside canvas (rect-select). Mouse-button pan uses capture listeners on mousedown.
   useEffect(() => {
     const handleGlobalMouseUp = (_e: MouseEvent) => {
-      if (isAppDialogOpen()) return
+      if (isAppDialogOpen() || _e.button === 1) return
       if (rectSelectActiveRef.current || isSelecting) {
         handleMouseUp()
       }

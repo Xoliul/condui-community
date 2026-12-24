@@ -19,7 +19,7 @@ import { deriveWires } from '@/lib/layout/deriveWires'
 import { resolveSupplyDeviceMounting } from '@/lib/panel/auxiliarySupplyEnclosures'
 import { getProjectElectricalInstallation, getProjectElectricalPanels, selectProjectSupplyAssemblies } from '@/lib/projectV2/electrical'
 import { queryOneWireSegments } from '@/lib/projectV2/annotations'
-import { buildTimestampedExportFilename } from '@/lib/export/exportFilename'
+import { buildPdfExportFilename, rememberedExportOptions } from '@/lib/export/personalDetails'
 import { reportPdfExportFailure, withCrashId } from '@/lib/export/reportPdfExportFailure'
 
 export function useExportDialog() {
@@ -34,10 +34,8 @@ export function useExportDialog() {
 
   const runExport = async (rawOptions: ExportOptions) => {
     if (!currentProject) return
-    const options = normalizeExportOptions({
-      ...rawOptions,
-    })
-    useUIStore.getState().setLastExportOptions(options)
+    const options = normalizeExportOptions(rawOptions)
+    useUIStore.getState().setLastExportOptions(rememberedExportOptions(rawOptions))
     setIsExporting(true)
     setExportProgress(0)
     setCurrentPage(undefined)
@@ -95,7 +93,7 @@ export function useExportDialog() {
       const url = URL.createObjectURL(result.blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = buildTimestampedExportFilename(currentProject.project.name, 'pdf')
+      anchor.download = buildPdfExportFilename(currentProject.project.name, options)
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()

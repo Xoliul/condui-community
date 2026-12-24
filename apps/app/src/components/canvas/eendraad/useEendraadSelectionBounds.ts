@@ -14,6 +14,7 @@ import { endpointIdsForPlacementSelection } from '@/lib/ui/crossCanvasSelection'
 import { resolveSupplyWireSegmentByMetadata } from '@/lib/eendraad/wireSelectionIdentity'
 import type { Endpoint } from '@/types/schema'
 import { getEndpointOutlineGeometry } from './canvasSymbols'
+import { busSectionFrameDiagramId } from '@/lib/layout/busSectionFrame'
 
 type ViewportUIState = ReturnType<ReturnType<typeof useViewportUIApi>['getState']>
 interface EendraadSelectionBoundsOptions {
@@ -190,6 +191,11 @@ export function useEendraadSelectionBounds({
         acceptableTypes.push('panel')
         selectedIds = new Set([selection.busSectionMetadata.panelId])
       }
+      // A rail picked in the supply frame is framed by that frame, a board's bus by the board.
+      const framedDiagramId =
+        selection.type === 'busSection'
+          ? busSectionFrameDiagramId(layoutTree, selection.busSectionMetadata)
+          : undefined
 
       if (acceptableTypes.length === 0) return null
 
@@ -203,7 +209,8 @@ export function useEendraadSelectionBounds({
         if (
           node.domainId &&
           selectedIds.has(node.domainId) &&
-          acceptableTypes.includes(node.type)
+          acceptableTypes.includes(node.type) &&
+          (!framedDiagramId || node.diagramId === framedDiagramId)
         ) {
           let { x, y, width, height } = node.bounds
           let padding = 10

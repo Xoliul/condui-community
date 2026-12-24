@@ -45,6 +45,7 @@ import {
   isDrawnHorizontalDomotica,
 } from './domoticaHorizontalGeometry'
 import { getHorizontalDomoticaModuleGeometry } from './domoticaHorizontalColumns'
+import { getParkedCoilsRise } from './clampParkedCoils'
 import type { CircuitEnvelopeConfig, CircuitLayoutEnvelope } from './circuitLayoutEnvelope'
 
 import {
@@ -54,6 +55,7 @@ import {
 } from './circuitConverterGeometry'
 
 import { getLayoutRowAboveDevice } from './trunkDeviceRows'
+import { getTrunkMeterCoilsTopY } from './trunkMeterCoilsTop'
 import type { BottomUpCircuitLayout } from './bottomUpLayout'
 import type { BottomUpPanelLayoutInput } from './bottomUpPanelLayoutInput'
 import {
@@ -450,8 +452,8 @@ export function calculatePanelCircuitLayout(input: CalculatePanelCircuitLayoutIn
         minY = Math.min(minY, boxTop - 8)
       } else {
         // Preserve the existing regular-endpoint frame reserve; only Domotica
-        // modules need the recursive top-bound calculation above.
-        minY = Math.min(minY, endpointY - LAYOUT_CONSTANTS.SYMBOL_SIZE - 4)
+        // modules (above) and waiting clamp coils reach higher.
+        minY = Math.min(minY, endpointY - getParkedCoilsRise(endpoint) - LAYOUT_CONSTANTS.SYMBOL_SIZE - 4)
       }
     })
   })
@@ -504,6 +506,11 @@ export function calculatePanelCircuitLayout(input: CalculatePanelCircuitLayoutIn
       const topOutputRowY = getOrdinaryCircuitConverterOutputRowY(device, deviceY, count - 1)
       minY = Math.min(minY, topOutputRowY - LAYOUT_CONSTANTS.SYMBOL_SIZE)
     })
+  })
+
+  circuitLayouts.forEach((cl) => {
+    if (tapCircuitIds.has(cl.circuit.id)) return
+    minY = Math.min(minY, getTrunkMeterCoilsTopY(cl, circuitLayouts, branches, trunks, mainBusY) ?? Infinity)
   })
 
   // Also check RCD trunks (they're above main bus, so lower Y = higher on screen)

@@ -1,5 +1,4 @@
 import CustomDropdown from '@/components/common/CustomDropdown'
-import { DebouncedTextarea } from '@/components/forms'
 import { editProperties } from '@/handlers/properties/editProperties'
 import { getOpenProjectHorizontalSwitchBlock, isOpenProjectDomoticaLayoutLocked } from '@/lib/eendraad/horizontalDomoticaProject'
 import { isHorizontalDomotica } from '@/lib/layout/domoticaHorizontalGeometry'
@@ -46,10 +45,7 @@ export function DomoticaLayoutField({
         },
       ],
     })
-  const updateLabelText = (labelNotes: string) =>
-    editProperties({ edits: [{ kind: 'endpoint', ids: [endpointId], set: { labelNotes } }] })
   return (
-    <>
     <div>
       <label className={labelClass}>{t('endpoints.domotica.layout', 'Layout')}</label>
       <CustomDropdown
@@ -67,20 +63,5 @@ export function DomoticaLayoutField({
         className={selectClass}
       />
     </div>
-    {horizontal && (
-      // The text inside the horizontal body: the default word for the module until one is entered.
-      <div>
-        <label className={labelClass}>{t('endpoints.domotica.labelText', 'Label text')}</label>
-        <DebouncedTextarea
-          value={endpoint.labelNotes ?? ''}
-          onCommit={updateLabelText}
-          delayMs={500}
-          rows={1}
-          className={`${selectClass} resize-none`}
-          placeholder={t('endpoints.domotica.bodyDefault', 'Domotica')}
-        />
-      </div>
-    )}
-    </>
   )
 }

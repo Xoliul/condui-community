@@ -643,7 +643,9 @@ function nestedValuesValid(value: Record<string, unknown>, touched: string[]): b
 function applyEdit(
   project: ProjectV2,
   edit: z.output<typeof electricalPropertyEditSchema>,
-  changed: Set<string>
+  changed: Set<string>,
+  removed: EntityRef[],
+  env: CommandEnv
 ): void {
   if (edit.kind === 'protection') {
     for (const id of edit.ids) {
@@ -692,6 +694,14 @@ function applyEdit(
         for (const placement of owner.endpoint.placements) {
           if (previousRotations.get(placement.id) !== placement.rotationDeg)
             changed.add(`placement:${placement.id}`)
+        }
+        const { endpoint } = owner
+        if (('symbol' in patch || 'type' in patch) && !endpointSupportsMultiplier(endpoint) && endpoint.placements.length > 1) {
+          // The new type stands for one device, so it keeps one plan position (Laurens, 2026-12-22).
+          const before = endpoint.placements.map((placement) => placement.id)
+          applyEndpointMultiplierCountInProject(project, id, 1, null, env.newId)
+          const kept = new Set(findEndpoint(project, id)?.endpoint.placements.map((placement) => placement.id))
+          for (const placementId of before) if (!kept.has(placementId)) removed.push({ kind: 'placement', id: placementId })
         }
       }
     }
@@ -1268,7 +1278,7 @@ export const propertiesEdit = defineProjectCommand({
       } else if (isExtraElectricalPropertyEdit(edit)) {
         for (const ref of applyExtraElectricalPropertyEdit(project, edit))
           changed.add(`${ref.kind}:${ref.id}`)
-      } else applyEdit(project, edit, changed)
+      } else applyEdit(project, edit, changed, removed, env)
     }
     for (const wireEdit of input.wireEdits ?? []) applyWireEdit(project, wireEdit, changed)
     for (const action of input.actions ?? []) {

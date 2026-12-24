@@ -1,3 +1,4 @@
+import { isPanelBusFeedDropUnchanged } from '@/lib/panel/panelBusFeedDrop'
 import type { ProjectV2 } from '@/types/projectV2'
 import { isSupplyDrawingDiagram } from '@/lib/layout/supplyFrameDetachment'
 import type { DragPreviewState } from './useEendraadDragPreview'
@@ -7,7 +8,6 @@ import { canGrowSameSymbolAddMoreTarget, canIncrementSameSymbolAddMoreTarget } f
 import { getSymbolById } from '@/lib/symbols'
 import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { findPanelById } from '@/lib/panel/panelTree'
-import { getMainBusOrder } from '@/lib/eendraad/mainBusOrder'
 import { panelHasModularChangeover } from '@/lib/panel/panelFeedOrganization'
 import { findEndpointById } from '@/lib/eendraad/projectElectricalDomain'
 import { findTrunkDeviceInProject } from '@/lib/eendraad/findTrunkDeviceInProject'
@@ -65,15 +65,15 @@ export function validateEendraadPreview(project: ProjectV2 | null, preview: Drag
     const panel = target.panelId ? findPanelById(getProjectElectricalPanels(project), target.panelId) : null
     if (!panel) return null
     const supplyFrame = isSupplyDrawingDiagram(project, panel.id, target.diagramId)
-    const order = getMainBusOrder(panel)
-    const referencedIndex = order.findIndex((entry) => entry.id === (target.protectionId ?? target.circuitId))
-    const index = target.type === 'mainBus' && typeof target.mainBusInsertIndex === 'number'
-      ? target.mainBusInsertIndex : referencedIndex >= 0 ? referencedIndex : undefined
+    const index = target.mainBusInsertIndex
+    const feed = getSymbolById(preview.symbolData.id)!.busFeedKind!
     if (!supplyFrame && index == null) return null
-    accepted = canPreviewElectricalCommand(project, { id: 'properties.edit', input: { edits: [], actions: [
+    // Dropping the feed the rail already has changes nothing, but still lands and selects it.
+    accepted = (!supplyFrame && isPanelBusFeedDropUnchanged(panel, feed, index!, target.busFeedScope)) ||
+      canPreviewElectricalCommand(project, { id: 'properties.edit', input: { edits: [], actions: [
       supplyFrame ? { kind: 'panelFeedOrganization', panelId: panel.id,
         organization: panelHasModularChangeover(project, panel.id) ? 'split-switchable' : 'split-backup' }
-        : { kind: 'panelBusFeedBoundary', panelId: panel.id, feed: preview.symbolData.busFeedKind, mainBusInsertIndex: index },
+        : { kind: 'panelBusFeedBoundary', panelId: panel.id, feed, mainBusInsertIndex: index, scope: target.busFeedScope },
     ] } })
   } else {
     accepted = canPreviewElectricalPlacement(project, preview.symbolData.id, target, { position: preview.position, sitplan, searchPreset: preview.symbolData.searchPreset })

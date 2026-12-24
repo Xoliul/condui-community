@@ -163,6 +163,7 @@ export function NoteEditor({ content, defaultFontSize, onUpdate, className = '' 
         />
       </div>
       <EditorContent
+        data-ph-mask
         editor={editor}
         className={
           className +

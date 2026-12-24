@@ -1,7 +1,8 @@
+import { isConverterGridLegPlacement } from '@/lib/supplyAssembly/changeoverGridSource'
 import type { ProjectV2 } from '@/types/projectV2'
 import type { TrunkDevice } from '@/types/schema'
 import { findSupplyTapOwner } from './createSupplyTap'
-import { getSupplyTapLegDevices, getSupplyTapLegOfDevice } from './legs'
+import { getSupplyTapLegOfDevice, getSupplyTapStretch } from './legs'
 import { getSupplyTapsPanel } from './virtualPanel'
 
 /**
@@ -20,8 +21,9 @@ export function retargetTapsAheadOfDevice(
   const owner = findSupplyTapOwner(project, ownerPanelId)
   const board = owner ? getSupplyTapsPanel(owner.panel) : undefined
   if (!leg || !board) return
-  const list = getSupplyTapLegDevices(feedDevices, leg)
-  const previous = list[list.findIndex((candidate) => candidate.id === device.id) - 1]
+  const stretch = getSupplyTapStretch(feedDevices, device.id)
+  const previous = stretch[stretch.findIndex((candidate) => candidate.id === device.id) - 1]
+  const onRiser = isConverterGridLegPlacement(device.converterGridPlacement)
   const ids = new Set(tapIds)
   for (const item of [...(board.protections ?? []), ...(board.circuits ?? [])]) {
     const anchor = item.supplyTap
@@ -29,6 +31,8 @@ export function retargetTapsAheadOfDevice(
     const sits = previous
       ? anchor.afterTrunkDeviceId === previous.id
       : anchor.afterTrunkDeviceId === undefined &&
+        // A tap on the bare leg is not downstream of a device on the grid wire.
+        (!anchor.onLeg || onRiser) &&
         (anchor.leg === leg || (leg === 'grid-run' && (anchor.leg === 'changeover-grid' || anchor.leg === 'converter-input')))
     if (sits) item.supplyTap = { leg, afterTrunkDeviceId: device.id }
   }

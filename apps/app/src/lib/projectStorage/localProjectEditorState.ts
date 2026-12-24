@@ -1,10 +1,15 @@
-import type { CanvasType, PanelCanvasMode, Point, ViewportLayout } from '@/types/ui'
+import type { CanvasType, PanelCanvasMode, Point, StructureArrangement, ViewportLayout } from '@/types/ui'
 import { getAvailableCanvasTypes } from '@/lib/viewport/availableCanvasTypes'
 
 export interface LocalCanvasViewTransform {
   zoom: number
   pan: Point
+  /** Structure view only. */
+  arrangement?: StructureArrangement
 }
+
+/** The camera of one viewport pane; panes showing the same canvas move independently. */
+export type LocalSlotCamera = LocalCanvasViewTransform & { canvas: CanvasType }
 
 export interface LocalProjectEditorState {
   activeFloorId?: string | null
@@ -15,6 +20,23 @@ export interface LocalProjectEditorState {
   viewportLayout?: ViewportLayout
   /** Per-project canvas cameras, restored after iOS/Safari reconstructs an evicted tab. */
   canvasViews?: Partial<Record<CanvasType, LocalCanvasViewTransform>>
+  /** Indexed like `viewportLayout.panels`; `canvasViews` serves state saved without it. */
+  slotViews?: Array<LocalSlotCamera | null>
+}
+
+function sanitizeArrangement(value: unknown): StructureArrangement | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const { projectId, direction, graphScope, foldedBoards, framedScope } = value as Record<string, unknown>
+  if (typeof projectId !== 'string') return undefined
+  return {
+    projectId,
+    ...(direction === 'left-to-right' || direction === 'top-to-bottom' ? { direction } : {}),
+    ...(graphScope === 'panel' || graphScope === 'installation' ? { graphScope } : {}),
+    ...(Array.isArray(foldedBoards) && foldedBoards.every((id) => typeof id === 'string')
+      ? { foldedBoards }
+      : {}),
+    ...(typeof framedScope === 'string' ? { framedScope } : {}),
+  }
 }
 
 export function sanitizeLocalCanvasViews(
@@ -27,7 +49,11 @@ export function sanitizeLocalCanvasViews(
   for (const canvas of getAvailableCanvasTypes()) {
     const candidate = source[canvas]
     if (!candidate || typeof candidate !== 'object') continue
-    const view = candidate as { zoom?: unknown; pan?: { x?: unknown; y?: unknown } }
+    const view = candidate as {
+      zoom?: unknown
+      pan?: { x?: unknown; y?: unknown }
+      arrangement?: unknown
+    }
     if (
       typeof view.zoom !== 'number' ||
       !Number.isFinite(view.zoom) ||
@@ -39,10 +65,24 @@ export function sanitizeLocalCanvasViews(
     ) {
       continue
     }
-    result[canvas] = { zoom: view.zoom, pan: { x: view.pan.x, y: view.pan.y } }
+    const arrangement = canvas === 'structure' ? sanitizeArrangement(view.arrangement) : undefined
+    result[canvas] = {
+      zoom: view.zoom,
+      pan: { x: view.pan.x, y: view.pan.y },
+      ...(arrangement ? { arrangement } : {}),
+    }
   }
 
   return Object.keys(result).length > 0 ? result : undefined
+}
+
+function sanitizeSlotViews(value: unknown): LocalProjectEditorState['slotViews'] {
+  if (!Array.isArray(value)) return undefined
+  return value.map((slot: Partial<LocalSlotCamera> | null) => {
+    const canvas = slot?.canvas
+    const view = canvas ? sanitizeLocalCanvasViews({ [canvas]: slot })?.[canvas] : undefined
+    return canvas && view ? { canvas, ...view } : null
+  })
 }
 
 function storageKey(projectId: string): string {
@@ -60,7 +100,11 @@ export function loadLocalProjectEditorState(projectId: string): LocalProjectEdit
     if (!raw) return null
     const parsed = JSON.parse(raw) as LocalProjectEditorState | null
     return parsed && typeof parsed === 'object'
-      ? { ...parsed, canvasViews: sanitizeLocalCanvasViews(parsed.canvasViews) }
+      ? {
+          ...parsed,
+          canvasViews: sanitizeLocalCanvasViews(parsed.canvasViews),
+          slotViews: sanitizeSlotViews(parsed.slotViews),
+        }
       : null
   } catch {
     return null

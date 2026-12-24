@@ -5,7 +5,7 @@ import { DOMOTICA_OUTPUT_SPACING } from '@/lib/domoticaLayout'
 import { getCircuitBranches, getStandardCircuitBranches } from './endpointChains'
 import type { BranchLayout, TrunkLayout } from './wireSegments'
 import { calculateBranchWidth } from './bottomUpBranchWidths'
-import { getDomoticaExtraRows } from './domoticaExtraRows'
+import { getBranchExtraRows } from './branchExtraRows'
 import {
   getEndpointBranchLabelPrefix,
   getExpectedBranchLabel,
@@ -202,7 +202,7 @@ export function getTrunkDeviceBranchGapY(
   const precedingBranch = rootBranches[device.trunkPosition - 1]
   if (!precedingBranch) return undefined
   const followingBranch = rootBranches[device.trunkPosition]
-  const growth = getDomoticaExtraRows(precedingBranch.endpoints) * (constants.DOMOTICA_OUTPUT_SPACING ?? DOMOTICA_OUTPUT_SPACING)
+  const growth = getBranchExtraRows(precedingBranch.endpoints) * (constants.DOMOTICA_OUTPUT_SPACING ?? DOMOTICA_OUTPUT_SPACING)
   const peers = devices.filter((candidate) => candidate.trunkPosition === device.trunkPosition && getTrunkDeviceStem(candidate) === getTrunkDeviceStem(device) && !candidate.converterDcConnection)
   const index = peers.indexOf(device)
   if (index < 0) return undefined
@@ -272,7 +272,7 @@ function createEndpointBranchRows(
       applianceAfterSocketGap: constants.APPLIANCE_AFTER_SOCKET_GAP, rowSpacing: constants.ENDPOINT_BRANCH_SPACING,
       trunkDeviceSpacing: constants.TRUNK_DEVICE_SPACING, riserDeviceStep: constants.TRUNK_DEVICE_SPACING + constants.SYMBOL_SIZE, bottomHeight: getBranchBottomLabelHeight,
       topReserve: (endpoints) => getBranchMetadataCardClearance(endpoints, constants.SYMBOL_SIZE),
-      rowGrowth: (endpoints) => getDomoticaExtraRows(endpoints) * constants.DOMOTICA_OUTPUT_SPACING,
+      rowGrowth: (endpoints) => getBranchExtraRows(endpoints) * constants.DOMOTICA_OUTPUT_SPACING,
       columnBottomExtent: (endpoints) => Math.max(ENDPOINT_LABEL_FIXED_VERTICAL_CLEARANCE + getBranchBottomLabelHeight(endpoints),
         getDomoticaBranchBottomExtent(endpoints, constants.SYMBOL_SIZE)),
     }, plan && offsets && offsets.length === plan.runs.length ? { plan, offsets, splitRise: split?.splitRise } : undefined)
@@ -346,7 +346,7 @@ function getBranchDomoticaUpwardExtent(
     'DOMOTICA_MIN_ENDPOINT_OUTPUTS' | 'DOMOTICA_MAX_ENDPOINT_OUTPUTS' | 'DOMOTICA_OUTPUT_SPACING'
   >
 ): number {
-  return getDomoticaExtraRows(branchEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
+  return getBranchExtraRows(branchEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
 }
 
 /**

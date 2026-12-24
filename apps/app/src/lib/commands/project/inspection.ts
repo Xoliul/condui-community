@@ -231,7 +231,7 @@ export function inspectProjectEntities(project: ProjectV2): ProjectEntity[] {
       panel.id,
       panel.name,
       {
-        ...pick(panel, ['name', 'isMain', 'location', 'earthingSystem', 'gridView', 'busSections', 'virtual']),
+        ...pick(panel, ['name', 'isMain', 'location', 'earthingSystem', 'gridView', 'busSections', 'defaultBusSectionId', 'virtual']),
         circuitIds: [
           ...panel.circuits,
           ...panel.protections.flatMap((protection) => protection.circuits ?? []),

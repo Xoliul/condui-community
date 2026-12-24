@@ -37,7 +37,8 @@ export interface DropBehaviorCallbacks {
   newId?: () => string
   /** Reinsert an ordinary endpoint that was detached within the same transaction. */
   existingEndpointId?: string
-  addPanel: (panel: Panel, parentPanelId?: string) => void
+  /** `supplyOwnerPanelId`: a new main board joins that board's supply, also beside other supplies. */
+  addPanel: (panel: Panel, parentPanelId?: string, options?: { supplyOwnerPanelId?: string }) => void
   addProtection: (panelId: string, protection: ProtectionDevice) => void
   addCircuit: (panelId: string, circuit: Circuit, protectionId?: string) => void
   addCircuitToProtection: (panelId: string, protectionId: string, circuit: Circuit) => void

@@ -4,7 +4,7 @@
  */
 import type { Circuit, Endpoint, ProtectionDevice } from '@/types/schema'
 import { getEndpointLayoutOffsets } from './bottomUpBranchWidths'
-import { getDomoticaExtraRows } from './domoticaExtraRows'
+import { getBranchExtraRows } from './branchExtraRows'
 import { DOMOTICA_NOTE_LINE_HEIGHT, getDomoticaNoteBounds } from '@/lib/eendraad/domoticaNotes'
 import { getProtectionOneWireAnchorLineIndex, getProtectionOneWireLabelLines } from '@/lib/protectionLabels'
 import { getVisibleConversionLabelParts, getVisibleEndpointNoteText } from '@/lib/conversionLabels'
@@ -154,7 +154,7 @@ export function getStackBranchYs(
     const bottomExtent = getDomoticaBranchBottomExtent(branchEndpoints, constants.SYMBOL_SIZE)
     if (bottomExtent > constants.SYMBOL_SIZE / 2) {
       const precedingTop = previousY !== undefined && previousEndpoints
-        ? previousY - getDomoticaExtraRows(previousEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
+        ? previousY - getBranchExtraRows(previousEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
         : firstBranchY + constants.BRANCH_START_OFFSET
       const precedingHalfHeight = previousY !== undefined ? constants.SYMBOL_SIZE / 2 :
         getFirstBranchObstacleHalfHeight(circuit, protection, constants.SYMBOL_SIZE)
@@ -167,7 +167,7 @@ export function getStackBranchYs(
       const gapDevices = (circuit.trunkDevices ?? []).filter((device) =>
         device.trunkPosition === branchIndex && !device.converterDcConnection)
       if (gapDevices.length > 0) {
-        const requiredGap = getDomoticaExtraRows(previousEndpoints) * constants.DOMOTICA_OUTPUT_SPACING +
+        const requiredGap = getBranchExtraRows(previousEndpoints) * constants.DOMOTICA_OUTPUT_SPACING +
           constants.SYMBOL_SIZE / 2 + bottomExtent +
           gapDevices.reduce((height, device) => height + getTrunkDeviceVerticalPaintHeight(device, constants.SYMBOL_SIZE), 0) +
           TRUNK_DEVICE_BRANCH_CLEARANCE * (gapDevices.length + 1)
@@ -201,7 +201,7 @@ export function getStackBranchYs(
       branchY -= longNoteLift
     }
     ys.push(branchY)
-    domoticaVerticalReserve += getDomoticaExtraRows(branchEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
+    domoticaVerticalReserve += getBranchExtraRows(branchEndpoints) * constants.DOMOTICA_OUTPUT_SPACING
   })
   return ys
 }

@@ -3,11 +3,12 @@ import {
   getProjectElectricalPanels,
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
+import { isConverterGridLegPlacement } from '@/lib/supplyAssembly/changeoverGridSource'
 import { walkPanels } from '@/lib/panel/panelTree'
 import type { Circuit, Panel, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
 import { getSupplyTapOwnerSupply } from './backupLine'
-import { getSupplyTapLegDevices, type SupplyTapLeg } from './legs'
+import { getSupplyTapLegDevices, getSupplyTapStretch, type SupplyTapLeg } from './legs'
 import { isNestedSupplyTapProtection, isSupplyTapsPanel, isSupplyTapsPanelEmpty } from './virtualPanel'
 
 const SUPPLY_TAP_LEGS: readonly SupplyTapLeg[] = [
@@ -134,11 +135,15 @@ export function retargetSupplyTapAnchors(
   for (const item of [...(board.protections ?? []), ...(board.circuits ?? [])]) {
     const anchor = item.supplyTap
     if (anchor?.afterTrunkDeviceId !== removedDeviceId) continue
-    const leg = getSupplyTapLegDevices(feedDevices, anchor.leg)
-    const index = leg.findIndex((device) => device.id === removedDeviceId)
-    const previous = index > 0 ? leg[index - 1] : undefined
+    const stretch = getSupplyTapStretch(feedDevices, removedDeviceId)
+    const index = stretch.findIndex((device) => device.id === removedDeviceId)
+    const previous = index > 0 ? stretch[index - 1] : undefined
     if (previous) anchor.afterTrunkDeviceId = previous.id
-    else delete anchor.afterTrunkDeviceId
+    else {
+      delete anchor.afterTrunkDeviceId
+      // It stays on the inverter's leg when the removed device stood there.
+      if (isConverterGridLegPlacement(stretch[index]?.converterGridPlacement)) anchor.onLeg = true
+    }
     changed = true
   }
   return changed

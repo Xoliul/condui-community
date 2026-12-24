@@ -1,5 +1,5 @@
 /** Endpoint branch scene nodes, including labels and domotica insertion targets. */
-import { getDomoticaOutputPitch, getDomoticaOutputOffset, getDomoticaOutputSpan } from './domoticaOutputWireLabel'
+import { getDomoticaOutputOffset, getDomoticaOutputSpan } from './domoticaOutputWireLabel'
 import { getEndpointNoteMinimumLeftX } from '@/lib/eendraad/endpointNoteLabelCollision'
 import { getVisibleEndpointNoteText } from '@/lib/conversionLabels'
 import { getControlButtonLabelLayout } from '@/lib/eendraad/controlButtonLabels'
@@ -31,6 +31,9 @@ import { getHorizontalDomoticaColumns, getHorizontalDomoticaModuleGeometry } fro
 import { getHorizontalDomoticaChildRotationDeg, getVerticalDomoticaChildRotationDeg } from './horizontalDomoticaChildRotation'
 import type { LayoutNode } from './layoutTree'
 import type { BranchLayout } from './wireSegments'
+
+/** Half the height of the "add output" zone: the drawn dot (radius 8) and a little around it. */
+const ADD_OUTPUT_DOT_REACH = 10
 
 export function buildBranchNode(
   panelLayout: BottomUpPanelLayout,
@@ -365,20 +368,23 @@ export function buildBranchNode(
           }
         )
         if (currentSlotsAreFull && domoticaEndpointCount < DOMOTICA_MAX_ENDPOINT_OUTPUTS) {
+          // Centred below the bottom row, so the whole "add output" dot is clear of that row's symbol.
+          const expandY = endpointElement.position.y + DOMOTICA_CHILD_ON_DROP_ZONE_SIZE / 2 + ADD_OUTPUT_DOT_REACH
           children.push({
             id: `${endpointElement.id}-domotica-endpoint-output-expand`,
             type: 'wire',
             bounds: {
               x: boxRightX,
-              y: endpointElement.position.y + getDomoticaOutputPitch(endpoint) / 2 - 10,
+              y: expandY - ADD_OUTPUT_DOT_REACH,
               width: DOMOTICA_BRANCH_LEAD + 18,
-              height: 20,
+              height: 2 * ADD_OUTPUT_DOT_REACH,
             },
             domainId: endpoint.id,
             domainRef: endpoint,
             hitZone: {
               type: 'endpoint',
               padding: 12,
+              paddingY: 0,
               outputGroup: 'endpoint',
               outputIndex: domoticaEndpointCount,
               outputExpands: true,

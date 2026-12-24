@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { PanelGridModuleRef, PanelLabelCellSource, PanelLabelConfig } from '@/types/schema'
 import type { ProjectV2 } from '@/types/projectV2'
 import type { BaseCanvasHandle } from '../BaseCanvas'
+import { WHEEL_ZOOM_OWNER_ATTRIBUTE } from '../editorPinchZoomGuard'
 import {
   getPanelLabelSource,
   getPanelLabelSources,
@@ -371,7 +372,7 @@ function LabelCell({
     // for keyboard/programmatic activation. See `.ai/observations.md` before removing this.
     const routeTransformedShelfPointer = (event: PointerEvent) => {
       const shelf = shelfRef.current
-      if (!shelf) return
+      if (!shelf || event.button === 1) return
       const button = [...shelf.querySelectorAll<HTMLButtonElement>('button')].find((candidate) => {
         const rect = candidate.getBoundingClientRect()
         return (
@@ -400,6 +401,8 @@ function LabelCell({
   return (
     <div
       ref={cellRef}
+      {...{ [WHEEL_ZOOM_OWNER_ATTRIBUTE]: '' }}
+      data-wheel-zoom-owner
       className={`absolute ${focused ? 'z-[100]' : hovered ? 'z-40' : 'z-30'}`}
       style={{
         width: cellWidth,
@@ -519,6 +522,7 @@ function LabelCell({
           title={t('panelCanvas.swapLabelRows', 'Swap rows')}
           aria-label={t('panelCanvas.swapLabelRows', 'Swap rows')}
           onPointerDown={(event) => {
+            if (event.button === 1) return
             event.preventDefault()
             event.stopPropagation()
             swapThisModule()
@@ -769,6 +773,7 @@ export function PanelLabelModeOverlay({
 
   useEffect(() => {
     const routeBulkPointer = (event: PointerEvent) => {
+      if (event.button === 1) return
       const shelfButton = [
         ...(bulkShelfRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? []),
       ].find((candidate) => {

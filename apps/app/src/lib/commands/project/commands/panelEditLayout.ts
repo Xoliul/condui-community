@@ -1,14 +1,16 @@
 import { z } from 'zod'
 import type { ProjectV2 } from '@/types/projectV2'
-import type { PanelGridSlot } from '@/types/schema'
+import type { Panel, PanelGridConfig, PanelGridSlot } from '@/types/schema'
 import { CommandError, defineProjectCommand, type EntityRef } from '../types'
 import {
   getProjectElectricalPanels,
   selectProjectAuxiliaryElectricalEnclosures,
 } from '@/lib/projectV2/electrical'
 import { findPanelById } from '@/lib/panel/panelTree'
+import { isBoardPanel } from '@/lib/supplyTaps/virtualPanel'
 import { isModuleRefValid, findTerminalStripEntity } from '@/lib/eendraad/projectElectricalDomain'
 import {
+  getUpdatedPanelGrid,
   isPanelGridSlotModuleCurrent,
   updatePanelGridInProject,
   updatePanelGridSlotsInProject,
@@ -280,6 +282,10 @@ function validateSlots(
   }
 }
 
+function defaultTransferGrid(): PanelGridConfig {
+  return { rows: DEFAULT_PANEL_GRID_ROWS, columns: DEFAULT_PANEL_GRID_COLUMNS, feedFromTop: false, slots: [] }
+}
+
 /** One physical-layout gesture, including transfers, manual widths and enclosure follow-ups. */
 export const panelEditLayout = defineProjectCommand({
   id: 'panel.editLayout',
@@ -297,33 +303,33 @@ export const panelEditLayout = defineProjectCommand({
         if (!findPanelById(panels, id)) fail('Panel not found')
       for (const transition of input.supplyTransitions ?? [])
         if (!isModuleRefValid(transition.module, project)) fail('Panel module not found')
+      const panelGrids = new Map<string, PanelGridConfig>()
       for (const edit of input.panels ?? []) {
         const panel = findPanelById(panels, edit.panelId)
         if (!panel) fail('Panel not found')
+        const previous = panelGrids.get(edit.panelId) ?? panel!.gridView ?? defaultTransferGrid()
         const grid = {
-          rows: DEFAULT_PANEL_GRID_ROWS,
-          columns: DEFAULT_PANEL_GRID_COLUMNS,
-          ...panel!.gridView,
-          ...edit.grid,
+          ...previous,
+          ...(edit.grid && getUpdatedPanelGrid(project, { ...panel!, gridView: previous }, edit.grid)),
         }
         if (edit.mainSlots)
           validateSlots(
             project,
             edit.mainSlots,
-            panel!.gridView?.slots ?? [],
+            grid.slots,
             grid.rows,
             getPanelGridTotalColumns(grid),
             grid
           )
         const supply = getSupplyPanelLayout({
           ...panel!,
-          gridView: { ...panel!.gridView!, ...edit.grid },
+          gridView: grid,
         })
         if (edit.supplySlots)
           validateSlots(
             project,
             edit.supplySlots,
-            panel!.gridView?.supplyPanelSlots ?? [],
+            grid.supplyPanelSlots ?? [],
             supply.rows,
             supply.cols,
             grid
@@ -338,22 +344,29 @@ export const panelEditLayout = defineProjectCommand({
           )
         )
           fail('Module belongs to two enclosure grids')
+        if (edit.mainSlots) grid.slots = edit.mainSlots
+        if (edit.supplySlots) grid.supplyPanelSlots = edit.supplySlots
+        panelGrids.set(edit.panelId, grid)
       }
+      const enclosureGrids = new Map<string, PanelGridConfig>()
       for (const edit of input.enclosures ?? []) {
         const enclosure = selectProjectAuxiliaryElectricalEnclosures(project).find(
           (candidate) => candidate.id === edit.enclosureId
         )
         if (!enclosure) fail('Enclosure not found')
-        const grid = { ...enclosure!.gridView, ...edit.grid }
+        const previous = enclosureGrids.get(edit.enclosureId) ?? enclosure!.gridView
+        const grid = { ...previous, ...edit.grid }
         if (edit.slots)
           validateSlots(
             project,
             edit.slots,
-            enclosure!.gridView.slots,
+            previous.slots,
             grid.rows,
             Math.max(MIN_AUXILIARY_COLUMNS, grid.columns),
             grid
           )
+        if (edit.slots) grid.slots = edit.slots
+        enclosureGrids.set(edit.enclosureId, grid)
       }
       for (const edit of input.junctionGrids ?? []) {
         const device = findTrunkDeviceInProject(project, edit.deviceId)
@@ -392,23 +405,27 @@ export const panelEditLayout = defineProjectCommand({
         const enclosure = selectProjectAuxiliaryElectricalEnclosures(project).find(
           (candidate) => candidate.id === move.targetId
         )
-        if (move.destination === 'auxiliary' ? !enclosure : !panel?.gridView)
+        if (move.destination === 'auxiliary' ? !enclosure : !panel || !isBoardPanel(panel))
           fail('Destination enclosure not found')
-        const grid = move.destination === 'auxiliary' ? enclosure!.gridView : panel!.gridView!
+        // A board never edited in the panel canvas has no stored grid yet but draws the default
+        // one; applying the move stores it.
+        const grid =
+          move.destination === 'auxiliary'
+            ? (enclosureGrids.get(move.targetId) ?? enclosure!.gridView)
+            : (panelGrids.get(move.targetId) ?? panel!.gridView ?? defaultTransferGrid())
         const supply =
           move.destination === 'grid'
-            ? getSupplyPanelLayout(panel!)
-            : { rows: grid.rows, cols: grid.columns }
+            ? getSupplyPanelLayout({ ...panel!, gridView: grid })
+            : {
+                rows: grid.rows,
+                cols: move.destination === 'auxiliary'
+                  ? Math.max(MIN_AUXILIARY_COLUMNS, grid.columns)
+                  : getPanelGridTotalColumns(grid),
+              }
         const destinationKey = `${move.destination === 'auxiliary' ? 'auxiliary' : 'panel'}:${move.targetId}:${move.destination === 'grid' ? 'supply' : 'main'}`
-        const editedPanel = input.panels?.find((edit) => edit.panelId === move.targetId)
-        const editedEnclosure = input.enclosures?.find((edit) => edit.enclosureId === move.targetId)
         const slots =
           plannedDestinationSlots.get(destinationKey) ??
-          (move.destination === 'grid'
-            ? (editedPanel?.supplySlots ?? grid.supplyPanelSlots ?? [])
-            : move.destination === 'auxiliary'
-              ? (editedEnclosure?.slots ?? grid.slots)
-              : (editedPanel?.mainSlots ?? grid.slots))
+          (move.destination === 'grid' ? (grid.supplyPanelSlots ?? []) : grid.slots)
         const ref = { kind: 'trunkDevice' as const, id: move.deviceId, scope: 'supply' as const }
         const old = getSupplyDeviceSlot(project, move.deviceId)
         const destinationSlots = [
@@ -447,7 +464,9 @@ export const panelEditLayout = defineProjectCommand({
             )
           : undefined
         if (move.enclosureId && !enclosure) fail('Enclosure not found')
-        const grid = enclosure?.gridView ?? findPanelById(panels, move.panelId)?.gridView
+        const grid = move.enclosureId
+          ? (enclosureGrids.get(move.enclosureId) ?? enclosure?.gridView)
+          : (panelGrids.get(move.panelId) ?? findPanelById(panels, move.panelId)?.gridView)
         if (!grid) fail('Destination grid not found')
         const key = panelGridModuleRefKey(move.slot.module)
         const destinationKey = `${move.enclosureId ? 'auxiliary' : 'panel'}:${move.enclosureId ?? move.panelId}:main`
@@ -456,7 +475,7 @@ export const panelEditLayout = defineProjectCommand({
           ...slots.filter((slot) => panelGridModuleRefKey(slot.module) !== key),
           move.slot,
         ]
-        validateSlots(project, destinationSlots, [], grid!.rows, getPanelGridTotalColumns(grid), grid!)
+        validateSlots(project, destinationSlots, slots, grid!.rows, getPanelGridTotalColumns(grid), grid!)
         plannedDestinationSlots.set(destinationKey, destinationSlots)
       }
       for (const move of input.circuitModuleMoves ?? []) {
@@ -465,12 +484,17 @@ export const panelEditLayout = defineProjectCommand({
         transferredIds.add(key)
         if (!isRemountableCircuitModuleRef(project, move.module)) fail('Panel module cannot move')
         const destination = move.destination
+        // A board never edited in the panel canvas has no stored grid yet but draws the default
+        // one, so it must accept modules like any other; applying the move creates the grid.
+        const destinationPanel =
+          destination.kind === 'panel' ? findPanelById(panels, destination.panelId) : undefined
         const grid =
           destination.kind === 'auxiliary'
-            ? selectProjectAuxiliaryElectricalEnclosures(project).find(
+            ? enclosureGrids.get(destination.enclosureId) ?? selectProjectAuxiliaryElectricalEnclosures(project).find(
                 (candidate) => candidate.id === destination.enclosureId
               )?.gridView
-            : findPanelById(panels, destination.panelId)?.gridView
+            : destinationPanel && isBoardPanel(destinationPanel) &&
+              (panelGrids.get(destination.panelId) ?? destinationPanel.gridView ?? defaultTransferGrid())
         if (!grid) fail('Destination enclosure not found')
         const destinationKey =
           destination.kind === 'auxiliary'
@@ -486,10 +510,12 @@ export const panelEditLayout = defineProjectCommand({
             module: move.module,
           },
         ]
+        // The slots already in the destination are not part of this gesture: a stale one must
+        // not stop a module from being hung there.
         validateSlots(
           project,
           destinationSlots,
-          [],
+          slots,
           grid!.rows,
           destination.kind === 'auxiliary'
             ? Math.max(MIN_AUXILIARY_COLUMNS, grid!.columns)
@@ -604,6 +630,13 @@ export const panelEditLayout = defineProjectCommand({
               (candidate) => candidate.id === move.targetId
             )
           : findPanelById(getProjectElectricalPanels(project), move.targetId)
+      if (owner && move.destination !== 'auxiliary' && !owner.gridView)
+        (owner as Panel).gridView = {
+          rows: DEFAULT_PANEL_GRID_ROWS,
+          columns: DEFAULT_PANEL_GRID_COLUMNS,
+          feedFromTop: false,
+          slots: [],
+        }
       const slots =
         move.destination === 'grid'
           ? (owner!.gridView!.supplyPanelSlots ?? [])

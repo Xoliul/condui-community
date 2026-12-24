@@ -22,7 +22,7 @@ import { getSymbolById } from '@/lib/symbols'
 import type { ProjectV2 } from '@/types/projectV2'
 import type { ElectricalEnclosureRef } from '@/types/supplyAssembly'
 import { CommandError, defineProjectCommand, type EntityRef } from '../types'
-import { checkElectricalDropTarget, electricalDropTargetSchema } from '../electricalDropTarget'
+import { checkElectricalDropTarget, electricalTrunkDropTargetSchema } from '../electricalDropTarget'
 
 const enclosureRefSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('grid') }),
@@ -32,14 +32,14 @@ const enclosureRefSchema = z.discriminatedUnion('kind', [
 
 const supplyMoveInput = z.strictObject({
   deviceId: z.string().min(1),
-  target: electricalDropTargetSchema,
+  target: electricalTrunkDropTargetSchema,
   targetMounting: enclosureRefSchema.optional(),
 })
 
 const circuitMoveInput = z.strictObject({
   deviceId: z.string().min(1),
   sourceCircuitId: z.string().min(1),
-  target: electricalDropTargetSchema,
+  target: electricalTrunkDropTargetSchema,
 })
 
 function cloneProject(project: ProjectV2): ProjectV2 {
@@ -186,14 +186,14 @@ function runCircuitMove(
   }
 }
 
-function checkTarget(project: ProjectV2, target: z.output<typeof electricalDropTargetSchema>) {
+function checkTarget(project: ProjectV2, target: z.output<typeof electricalTrunkDropTargetSchema>) {
   const result = checkElectricalDropTarget(project, target)
   return result
 }
 
 function validateCircuitTarget(
   project: ProjectV2,
-  target: z.output<typeof electricalDropTargetSchema>
+  target: z.output<typeof electricalTrunkDropTargetSchema>
 ) {
   const result = checkTarget(project, target)
   if (!result.ok) return result

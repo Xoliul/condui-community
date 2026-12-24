@@ -14,6 +14,7 @@ import {
 } from '@/lib/commands/project'
 import { reportCommandCrash } from '@/lib/crashReporting/reportCommandCrash'
 import {
+  describeCommandInputs,
   recordProjectCommandTrailEntry,
   recordSessionAction,
 } from '@/lib/diagnostics/sessionActionLog'
@@ -103,7 +104,8 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
           source: options?.source,
           outcome: 'failed',
           ...(failed ? { failedCommandId: failed.command.id } : {}),
-        })
+          detail: describeCommandInputs((failed ? [failed] : parsed).map((item) => item.input)),
+        }, before.project.id)
         reportCommandCrash(
           error,
           options?.label,
@@ -117,7 +119,7 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
           commandIds: parsed.map((invocation) => invocation.command.id),
           source: options?.source,
           outcome: 'unchanged',
-        })
+        }, before.project.id)
         return { revision: projectRevisionToken(before), changed: false, results }
       }
 
@@ -170,10 +172,10 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
       }
       const historyAfter = useProjectStore.getState()
       groupedCommit =
-        options?.historyGroup && historyAfter.undoStack.at(-1)
+        options?.historyGroup && historyAfter.currentProject && historyAfter.undoStack.at(-1)
           ? {
               key: options.historyGroup,
-              project: next,
+              project: historyAfter.currentProject,
               snapshot: historyAfter.undoStack.at(-1)!,
               undoLength: historyAfter.undoStack.length,
             }
@@ -184,7 +186,8 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
         commandIds: parsed.map((invocation) => invocation.command.id),
         source: options?.source,
         outcome: 'committed',
-      })
+        detail: describeCommandInputs(parsed.map((invocation) => invocation.input)),
+      }, before.project.id)
       publishDomainEvents(events)
       for (const [index, invocation] of batch.entries()) {
         const result = results[index]
@@ -221,7 +224,10 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
         useProjectStore.getState().undo()
         undone = true
       }
-      if (undone) recordProjectCommandTrailEntry({ outcome: 'undo' })
+      if (undone) recordProjectCommandTrailEntry(
+        { outcome: 'undo' },
+        useProjectStore.getState().currentProject?.project.id
+      )
       return undone
     },
 
@@ -234,7 +240,10 @@ export function createLiveProjectSession(env?: CommandEnv): ProjectCommandSessio
         useProjectStore.getState().redo()
         redone = true
       }
-      if (redone) recordProjectCommandTrailEntry({ outcome: 'redo' })
+      if (redone) recordProjectCommandTrailEntry(
+        { outcome: 'redo' },
+        useProjectStore.getState().currentProject?.project.id
+      )
       return redone
     },
 

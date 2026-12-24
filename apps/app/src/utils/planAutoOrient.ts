@@ -246,13 +246,38 @@ function getPlanImageReadCanvas(image: HTMLImageElement): PlanImageReadCache | n
   const w = image.width
   const h = image.height
   if (c.image !== image || c.canvas.width !== w || c.canvas.height !== h) {
-    c.image = image
+    c.image = null
     c.canvas.width = w
     c.canvas.height = h
     c.ctx.clearRect(0, 0, w, h)
     c.ctx.drawImage(image, 0, 0)
+    // Only now is the canvas a copy of this image; a failed draw must not look like a cached one.
+    c.image = image
   }
   return c
+}
+
+/** Far above any label or symbol rectangle (16 MB of pixels); a larger read risks running out of memory. */
+const MAX_SAMPLE_READ_PIXELS = 4_000_000
+
+/**
+ * Pixels of one rectangle of the plan image, or null when they cannot be had. Image sampling only
+ * refines label and symbol placement and runs during render, so it gives up rather than throws.
+ */
+function readPlanImagePixels(
+  image: HTMLImageElement,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): { cache: PlanImageReadCache; data: Uint8ClampedArray } | null {
+  if (width * height > MAX_SAMPLE_READ_PIXELS) return null
+  try {
+    const cache = getPlanImageReadCanvas(image)
+    return cache ? { cache, data: cache.ctx.getImageData(x, y, width, height).data } : null
+  } catch {
+    return null
+  }
 }
 
 const opaquePaperByImage = new WeakMap<HTMLImageElement, boolean>()
@@ -301,11 +326,11 @@ export function getImageRectCoverage(
   const x1 = Math.min(image.width, Math.ceil((rect.right - imagePosition.x) / pxScale.x))
   const y1 = Math.min(image.height, Math.ceil((rect.bottom - imagePosition.y) / pxScale.y))
   if (x1 <= x0 || y1 <= y0) return null
-  const cache = getPlanImageReadCanvas(image)
-  if (!cache) return null
   const rectW = x1 - x0
   const rectH = y1 - y0
-  const data = cache.ctx.getImageData(x0, y0, rectW, rectH).data
+  const sample = readPlanImagePixels(image, x0, y0, rectW, rectH)
+  if (!sample) return null
+  const { cache, data } = sample
   const stride = Math.max(1, Math.floor(Math.min(rectW, rectH) / 10))
   const paperIsOpaque = planImageHasOpaquePaper(cache, image)
   let total = 0
@@ -361,13 +386,10 @@ export function getQuadrantWallScores(
   const y1 = Math.min(h, bottom)
 
   // IMPORTANT: avoid reading the entire image per placement; only a small sub-rect is read.
-  const cache = getPlanImageReadCanvas(image)
-  if (!cache) return null
-
   const rectW = x1 - x0
   const rectH = y1 - y0
-  const imageData = cache.ctx.getImageData(x0, y0, rectW, rectH)
-  const data = imageData.data
+  const data = readPlanImagePixels(image, x0, y0, rectW, rectH)?.data
+  if (!data) return null
 
   // Convert to local coords inside the sub-rect.
   const cx = centerX - x0

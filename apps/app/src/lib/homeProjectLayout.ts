@@ -16,6 +16,13 @@ export type HomeProjectLayout = {
   folders: HomeFolder[]
   /** `${storageMode}:${projectId}` → folder id; omitted keys live at root */
   assignments: Record<string, string>
+  /**
+   * Template folders are personal and separate from project folders, so that a client without
+   * them never lists them as project folders. Absent means none.
+   */
+  templateFolders?: HomeFolder[]
+  /** Template id → template folder id */
+  templateAssignments?: Record<string, string>
 }
 
 const LEGACY_STORAGE_KEY = 'eendra-home-project-layout'
@@ -32,6 +39,10 @@ export const HOME_PROJECT_DRAG_MIME = 'application/x-eendra-home-project'
 /** MIME type for reordering folders (flat list only, no nesting) */
 export const HOME_FOLDER_DRAG_MIME = 'application/x-eendra-home-folder'
 
+/** Templates use their own types so they cannot be dropped on project folders, or the reverse. */
+export const HOME_TEMPLATE_DRAG_MIME = 'application/x-eendra-home-template'
+export const HOME_TEMPLATE_FOLDER_DRAG_MIME = 'application/x-eendra-home-template-folder'
+
 const defaultLayout: HomeProjectLayout = {
   viewMode: 'grid',
   folders: [],
@@ -42,42 +53,67 @@ export function projectLayoutKey(project: Pick<ProjectMetadata, 'id' | 'storageM
   return `${project.storageMode}:${project.id}`
 }
 
+function normalizeFolders(value: unknown): HomeFolder[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter(
+      (f): f is HomeFolder =>
+        f != null &&
+        typeof f === 'object' &&
+        typeof (f as HomeFolder).id === 'string' &&
+        typeof (f as HomeFolder).name === 'string'
+    )
+    .map((folder) => {
+      const raw = folder as HomeFolder & { created_by?: unknown }
+      const createdBy =
+        typeof raw.createdBy === 'string'
+          ? raw.createdBy
+          : typeof raw.created_by === 'string'
+            ? raw.created_by
+            : null
+      return {
+        id: raw.id,
+        name: raw.name,
+        ...(createdBy ? { createdBy } : {}),
+        ...(raw.system === 'personal' ? { system: 'personal' as const } : {}),
+        ...(raw.collapsed === true ? { collapsed: true } : {}),
+      }
+    })
+}
+
+function normalizeAssignments(value: unknown): Record<string, string> {
+  return value && typeof value === 'object' ? (value as Record<string, string>) : {}
+}
+
 export function normalizeHomeProjectLayout(value: unknown): HomeProjectLayout {
   if (!value || typeof value !== 'object') return defaultLayout
   const parsed = value as Partial<HomeProjectLayout>
+  const templateFolders = normalizeFolders(parsed.templateFolders)
+  const templateAssignments = normalizeAssignments(parsed.templateAssignments)
   return {
     viewMode: parsed.viewMode === 'list' ? 'list' : 'grid',
-    folders: Array.isArray(parsed.folders)
-      ? parsed.folders
-          .filter(
-            (f): f is HomeFolder =>
-              f != null &&
-              typeof f === 'object' &&
-              typeof (f as HomeFolder).id === 'string' &&
-              typeof (f as HomeFolder).name === 'string'
-          )
-          .map((folder) => {
-            const raw = folder as HomeFolder & { created_by?: unknown }
-            const createdBy =
-              typeof raw.createdBy === 'string'
-                ? raw.createdBy
-                : typeof raw.created_by === 'string'
-                  ? raw.created_by
-                  : null
-            return {
-              id: raw.id,
-              name: raw.name,
-              ...(createdBy ? { createdBy } : {}),
-              ...(raw.system === 'personal' ? { system: 'personal' as const } : {}),
-              ...(raw.collapsed === true ? { collapsed: true } : {}),
-            }
-          })
-      : [],
-    assignments:
-      parsed.assignments && typeof parsed.assignments === 'object'
-        ? (parsed.assignments as Record<string, string>)
-        : {},
+    folders: normalizeFolders(parsed.folders),
+    assignments: normalizeAssignments(parsed.assignments),
+    ...(templateFolders.length > 0 ? { templateFolders } : {}),
+    ...(Object.keys(templateAssignments).length > 0 ? { templateAssignments } : {}),
   }
+}
+
+/** The template folders in the shape the folder operations work on. */
+export function templateLayoutView(layout: HomeProjectLayout): HomeProjectLayout {
+  return {
+    viewMode: layout.viewMode,
+    folders: layout.templateFolders ?? [],
+    assignments: layout.templateAssignments ?? {},
+  }
+}
+
+/** Writes an edited template view back without touching the project folders. */
+export function withTemplateLayout(
+  layout: HomeProjectLayout,
+  view: HomeProjectLayout
+): HomeProjectLayout {
+  return { ...layout, templateFolders: view.folders, templateAssignments: view.assignments }
 }
 
 export function loadHomeProjectLayout(userId?: string | null): HomeProjectLayout {
@@ -169,33 +205,41 @@ export function removeFolderFromLayout(layout: HomeProjectLayout, folderId: stri
   }
 }
 
+/** Root first, then every folder in order. Unknown folder ids fall back to the root. */
+export function groupItemsByFolder<T>(
+  items: T[],
+  layout: HomeProjectLayout,
+  getKey: (item: T) => string
+): { folderId: string | null; folder: HomeFolder | null; items: T[] }[] {
+  const folderIds = new Set(layout.folders.map((f) => f.id))
+  const byFolder = new Map<string | null, T[]>()
+
+  for (const item of items) {
+    const folderId = layout.assignments[getKey(item)]
+    const resolved = folderId && folderIds.has(folderId) ? folderId : null
+    const list = byFolder.get(resolved) ?? []
+    list.push(item)
+    byFolder.set(resolved, list)
+  }
+
+  return [
+    { folderId: null, folder: null, items: byFolder.get(null) ?? [] },
+    ...layout.folders.map((folder) => ({
+      folderId: folder.id,
+      folder,
+      items: byFolder.get(folder.id) ?? [],
+    })),
+  ]
+}
+
 export function groupProjectsByFolder(
   projects: ProjectMetadata[],
   layout: HomeProjectLayout
 ): { folderId: string | null; folder: HomeFolder | null; projects: ProjectMetadata[] }[] {
-  const folderIds = new Set(layout.folders.map((f) => f.id))
-  const byFolder = new Map<string | null, ProjectMetadata[]>()
-
-  for (const project of projects) {
-    const key = projectLayoutKey(project)
-    const folderId = layout.assignments[key]
-    const resolved = folderId && folderIds.has(folderId) ? folderId : null
-    const list = byFolder.get(resolved) ?? []
-    list.push(project)
-    byFolder.set(resolved, list)
-  }
-
-  const ungrouped = byFolder.get(null) ?? []
-  const folderSections = layout.folders.map((folder) => ({
-    folderId: folder.id,
-    folder,
-    projects: byFolder.get(folder.id) ?? [],
+  return groupItemsByFolder(projects, layout, projectLayoutKey).map(({ items, ...section }) => ({
+    ...section,
+    projects: items,
   }))
-
-  return [
-    { folderId: null, folder: null, projects: ungrouped },
-    ...folderSections,
-  ]
 }
 
 export function reorderFolders(

@@ -176,14 +176,26 @@ function DocumentLinksSection({ document }: { document: ProjectDocument }) {
 }
 
 /** Properties panel editor for a selected document. */
-export default function DocumentProperties({ documentId }: { documentId: string }) {
+export default function DocumentProperties({
+  documentId,
+  readOnly = false,
+}: {
+  documentId: string
+  readOnly?: boolean
+}) {
   if (documentId === CABLE_SCHEDULE_DOCUMENT_ID) return <CableScheduleProperties />
   if (documentId === CONTROL_ADDRESSES_DOCUMENT_ID) return <ControlAddressTableProperties />
   if (documentId === 'builtin:junctions') return <JunctionDocumentProperties documentId={documentId} />
-  return <StoredDocumentProperties documentId={documentId} />
+  return <StoredDocumentProperties documentId={documentId} readOnly={readOnly} />
 }
 
-function StoredDocumentProperties({ documentId }: { documentId: string }) {
+function StoredDocumentProperties({
+  documentId,
+  readOnly,
+}: {
+  documentId: string
+  readOnly: boolean
+}) {
   const { t, i18n } = useTranslation()
   const document = useProjectDocuments().find((candidate) => candidate.id === documentId)
   const removeDocument = useRemoveProjectDocument()
@@ -227,7 +239,7 @@ function StoredDocumentProperties({ documentId }: { documentId: string }) {
           />
         </div>
 
-        {canExportProjectDocument(document) && (
+        {!readOnly && canExportProjectDocument(document) && (
           <ExportToggle document={document} className="w-full justify-center" />
         )}
       </div>
@@ -261,7 +273,7 @@ function StoredDocumentProperties({ documentId }: { documentId: string }) {
         </div>
       )}
 
-      {canRemoveProjectDocument(document) && (
+      {!readOnly && canRemoveProjectDocument(document) && (
         <div className="space-y-2 border-t border-gray-200 pt-4 dark:border-gray-700">
           {replaceInput}
           {(isUpload || canReduce) && (

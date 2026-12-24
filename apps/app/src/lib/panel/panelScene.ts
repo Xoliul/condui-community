@@ -4,7 +4,7 @@ import { getAllCircuits, isTerminalStripDevice } from '@/lib/eendraad/projectEle
  * Pure construction of the panel hierarchy scene (surfaces + connectors).
  * Used by PanelCanvas / HierarchyPanelCanvas for both full-tree and filtered views.
  */
-import { getAllSupplyTrunkDevices, getPanelFeedProjection } from '@/lib/feedTopology'
+import { getPanelFeedProjection } from '@/lib/feedTopology'
 import { getPanelDisplayName } from '@/utils/panelNames'
 import { packPanelGroup, type PackedPanelGroup } from '@/lib/layout/compactPanelPacking'
 import type { Panel, PanelGridModuleRef, PanelGridSlot } from '@/types/schema'
@@ -363,6 +363,33 @@ export interface BuildPanelSceneParams {
   sharedSupplyLabel: string
 }
 
+/** The module inventory used by both the cabinet scene and its PDF pages. */
+export function getVisibleAuxiliaryEnclosureModules(
+  project: ProjectWithOptionalV2Electrical,
+  enclosure: AuxiliaryElectricalEnclosure,
+): PanelGridModuleRef[] {
+  const supplyRefs: PanelGridModuleRef[] = getAuxiliaryEnclosureSupplyDeviceIds(project, enclosure.id)
+    .filter((deviceId) => isSupplyDeviceVisibleInPanel(project, deviceId))
+    .map((id) => ({ kind: 'trunkDevice', id, scope: 'supply' }))
+  const terminalRefs: PanelGridModuleRef[] = getProjectElectricalPanels(project)
+    .flatMap(getAllCircuits)
+    .flatMap((circuit) => (circuit.trunkDevices ?? [])
+      .filter((device) =>
+        isTerminalStripDevice(device) &&
+        device.panelMounting?.kind === 'auxiliary' &&
+        device.panelMounting.enclosureId === enclosure.id
+      )
+      .map((device) => ({
+        kind: 'trunkDevice', id: device.id, scope: 'circuit', circuitId: circuit.id,
+      }))
+    )
+  const hiddenKeys = new Set(enclosure.gridView.hiddenModuleKeys ?? [])
+  const circuitRefs = getCircuitModuleRefsInEnclosure(project, enclosure.id).filter(
+    (ref) => !hiddenKeys.has(panelGridModuleRefKey(ref))
+  )
+  return [...supplyRefs, ...terminalRefs, ...circuitRefs]
+}
+
 /**
  * Builds the same scene previously computed inside HierarchyPanelCanvas `useMemo`.
  */
@@ -505,7 +532,6 @@ export function buildFullPanelScene(params: BuildPanelSceneParams): BuiltPanelSc
     }
   }
 
-  const supplyDeviceIds = new Set(getAllSupplyTrunkDevices(currentProject).map(({ id }) => id))
   const buildSurfaceForEnclosure = (enclosure: AuxiliaryElectricalEnclosure): PanelSceneSurface => {
     const rows = Math.max(1, enclosure.gridView.rows)
     const cols = Math.max(MIN_AUXILIARY_COLUMNS, enclosure.gridView.columns)
@@ -522,28 +548,10 @@ export function buildFullPanelScene(params: BuildPanelSceneParams): BuiltPanelSc
     const slotByKey = new Map(
       enclosure.gridView.slots.map((slot) => [panelGridModuleRefKey(slot.module), slot] as const)
     )
-    const auxiliaryRefs = getAuxiliaryEnclosureSupplyDeviceIds(currentProject, enclosure.id)
-      .filter((deviceId) => supplyDeviceIds.has(deviceId))
-      .filter((deviceId) => isSupplyDeviceVisibleInPanel(currentProject, deviceId))
-      .map(
-        (deviceId): PanelGridModuleRef => ({
-          kind: 'trunkDevice',
-          id: deviceId,
-          scope: 'supply',
-        })
-      )
-    const terminalRefs: PanelGridModuleRef[] = panelOptions.flatMap(({ panel }) =>
-      getAllCircuits(panel).flatMap((circuit) => (circuit.trunkDevices ?? [])
-        .filter((device) => isTerminalStripDevice(device) && device.panelMounting?.kind === 'auxiliary' && device.panelMounting.enclosureId === enclosure.id)
-        .map((device): PanelGridModuleRef => ({ kind: 'trunkDevice', id: device.id, scope: 'circuit', circuitId: circuit.id }))))
-    const enclosureHiddenKeys = new Set(enclosure.gridView.hiddenModuleKeys ?? [])
-    const circuitModuleRefs = getCircuitModuleRefsInEnclosure(currentProject, enclosure.id).filter(
-      (ref) => !enclosureHiddenKeys.has(panelGridModuleRefKey(ref))
-    )
     const placements = getPanelGridPlacements(
       layoutPanel,
       currentProject,
-      [...auxiliaryRefs, ...terminalRefs, ...circuitModuleRefs].map((ref) => ({
+      getVisibleAuxiliaryEnclosureModules(currentProject, enclosure).map((ref) => ({
         ref,
         slot: slotByKey.get(panelGridModuleRefKey(ref)),
       }))

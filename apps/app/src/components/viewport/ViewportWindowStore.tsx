@@ -5,13 +5,17 @@ import { produce } from 'immer'
 import { useUIStore, type UIState } from '@/stores/uiStore'
 import { createViewportLayoutActions } from '@/lib/viewport/viewportLayoutActions'
 import { DEFAULT_LAYOUTS, deriveViewMode } from '@/lib/viewport/viewportLayouts'
+import { withoutSessionHiddenCanvases } from '@/lib/viewport/availableCanvasTypes'
 import type { CanvasType } from '@/types/ui'
 
 const Context = createContext<StoreApi<UIState> | null>(null)
 
 /** Layout is session-local to a window; project/tools/selection continue to use the editor owner. */
 export function createViewportWindowStore(canvas: CanvasType, seed?: UIState) {
-  const viewportLayout = { ...DEFAULT_LAYOUTS.single(), panels: [{ canvas }] }
+  const viewportLayout = withoutSessionHiddenCanvases({
+    ...DEFAULT_LAYOUTS.single(),
+    panels: [{ canvas }],
+  })
   const store = createStore<UIState>(() => ({
     ...useUIStore.getState(),
     ...(seed

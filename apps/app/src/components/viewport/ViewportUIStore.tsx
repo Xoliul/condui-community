@@ -1,5 +1,6 @@
 /* eslint react-refresh/only-export-components: off -- Slot provider and hooks share one private context. */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { LocalSlotCamera } from '@/lib/projectStorage/localProjectEditorState'
 import { createStore, useStore, type StoreApi } from 'zustand'
 import { useViewportWindowApi } from './ViewportWindowStore'
 import { useViewport } from './ViewportContext'
@@ -10,6 +11,29 @@ const Context = createContext<StoreApi<UIState> | null>(null)
 let activeViewportStore: StoreApi<UIState> | null = null
 const panelStores = new WeakMap<Document, Map<number, StoreApi<UIState>>>()
 const dormantStores = new WeakSet<StoreApi<UIState>>()
+
+export const cameraKeys = {
+  eendraad: 'eendraadView',
+  plan: 'planView',
+  panel: 'panelView',
+  structure: 'structureView',
+} as const
+
+/** Stored cameras waiting for their pane of the main window to mount. */
+const restoredSlots = new Map<number, LocalSlotCamera>()
+
+/** Call before the panes of the restored layout mount; replaces what an earlier opening left. */
+export function restoreViewportViews(
+  slots: ReadonlyArray<LocalSlotCamera | null> = [],
+  panels: ReadonlyArray<{ canvas: CanvasType }> = []
+) {
+  restoredSlots.clear()
+  slots.forEach((slot, index) => {
+    // A mounted pane already has its camera; a stored one would only replace it on a later remount.
+    if (slot && panels[index]?.canvas === slot.canvas && !getViewportPanelUI(document, index))
+      restoredSlots.set(index, slot)
+  })
+}
 
 export function getViewportPanelUI(ownerDocument: Document, panelIndex: number) {
   return panelStores.get(ownerDocument)?.get(panelIndex)
@@ -51,8 +75,13 @@ function localValues(state: UIState) {
   >
 }
 
-function makeViewportStore(windowUI: StoreApi<UIState>) {
+function makeViewportStore(windowUI: StoreApi<UIState>, restored?: LocalSlotCamera) {
   const store = createStore<UIState>(() => ({ ...windowUI.getState() }))
+  if (restored && restored.canvas !== 'documents') {
+    const { canvas, ...view } = restored
+    const key = cameraKeys[canvas]
+    store.setState({ [key]: { ...store.getState()[key], ...view } })
+  }
   const localActions: Partial<UIState> = {}
   const setLocal = (patch: Partial<UIState>) => {
     store.setState(patch)
@@ -105,7 +134,13 @@ export function ViewportUIProvider({
   const viewport = useViewport()
   const ownerDocument = viewport?.getOwnerWindow().document ?? document
   const panelIndex = viewport?.panelIndex ?? 0
-  const [{ store, localActions }] = useState(() => makeViewportStore(windowUI))
+  // Seeded while creating the store: canvases frame themselves before this provider's effects run.
+  const [{ store, localActions }] = useState(() =>
+    makeViewportStore(
+      windowUI,
+      !dormant && ownerDocument === document ? restoredSlots.get(panelIndex) : undefined
+    )
+  )
   useEffect(() => {
     if (dormant) {
       dormantStores.add(store)
@@ -118,6 +153,8 @@ export function ViewportUIProvider({
       panelStores.set(ownerDocument, panels)
     }
     panels.set(panelIndex, store)
+    // A pane mounted again later must not return to the camera it opened with.
+    if (ownerDocument === document) restoredSlots.delete(panelIndex)
     return () => {
       if (panels.get(panelIndex) === store) panels.delete(panelIndex)
     }

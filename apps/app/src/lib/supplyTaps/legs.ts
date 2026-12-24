@@ -1,3 +1,7 @@
+import {
+  isConverterGridLegPlacement,
+  orderConverterGridLegDevicesFromConverter,
+} from '@/lib/supplyAssembly/changeoverGridSource'
 import type { TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
 
@@ -34,6 +38,49 @@ export function getSupplyTapLegDevices(
   leg: SupplyTapLeg
 ): TrunkDevice[] {
   return (devices ?? []).filter((device) => getSupplyTapLegOfDevice(device) === leg)
+}
+
+/** Whether a device's stretch is stored from its load end toward the grid source. */
+export function isSupplyTapStretchStoredReversed(
+  device: Pick<TrunkDevice, 'supplyPath' | 'changeoverGridPlacement'>
+): boolean {
+  const leg = getSupplyTapLegOfDevice(device)
+  return (
+    leg === 'converter-input' ||
+    (leg === 'changeover-grid' && device.changeoverGridPlacement !== 'input-leg')
+  )
+}
+
+/**
+ * The devices on the same stretch of wire as `deviceId`, from the grid source toward the load. This
+ * is not always the stored order: a converter's input leg is stored from the inverter down, and the
+ * grid wire after the converter T from the changeover end.
+ */
+export function getSupplyTapStretch(
+  devices: readonly TrunkDevice[] | undefined,
+  deviceId: string
+): TrunkDevice[] {
+  const device = devices?.find((entry) => entry.id === deviceId)
+  const leg = device && getSupplyTapLegOfDevice(device)
+  if (!device || !leg) return []
+  const list = getSupplyTapLegDevices(devices, leg)
+  if (leg === 'converter-input') {
+    const onRiser = isConverterGridLegPlacement(device.converterGridPlacement)
+    const group = list.filter(
+      (entry) => isConverterGridLegPlacement(entry.converterGridPlacement) === onRiser
+    )
+    return onRiser
+      ? orderConverterGridLegDevicesFromConverter(group.map((entry) => ({ device: entry })))
+          .map((entry) => entry.device)
+          .reverse()
+      : group.reverse()
+  }
+  if (leg === 'changeover-grid') {
+    const onRiser = device.changeoverGridPlacement === 'input-leg'
+    const group = list.filter((entry) => (entry.changeoverGridPlacement === 'input-leg') === onRiser)
+    return onRiser ? group : group.reverse()
+  }
+  return list
 }
 
 /**

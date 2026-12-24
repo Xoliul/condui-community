@@ -3,6 +3,7 @@ import { getBranchParentEndpointId, isOneWireRootRow } from '@/lib/eendraad/para
 import { isRiserConverterDevice } from '@/lib/eendraad/oneWireRiserDevices'
 import { getTrunkDeviceStem, isConverterOutputDevice } from '@/lib/eendraad/trunkDeviceStems'
 import { getOneWireSocketExtraWidth } from '@/lib/canvas/symbolGeometry'
+import { getParkedCoilsReach } from './clampParkedCoils'
 import { layoutCircuitForkBranches } from './circuitForkBranches'
 import { getConverterOutputDevices } from '@/lib/eendraad/converterOutputDevices'
 import { getVisibleCertificationLabelParts } from '@/lib/certificationLabels'
@@ -203,7 +204,7 @@ function getEndpointEnvelope(
   const groupCenterX = anchorX + socketExtra / 2
   let envelope: HorizontalEnvelope = {
     left: anchorX - halfSymbol,
-    right: anchorX + halfSymbol + socketExtra,
+    right: anchorX + Math.max(halfSymbol + socketExtra, getParkedCoilsReach(endpoint)),
   }
 
   const multiplier = getEndpointMultiplier(endpoint)
@@ -657,7 +658,7 @@ function getTrunkDeviceEnvelope(
     supportsCircuitConverterDcConnections(device) && connectionCount > 1
       ? (connectionCount - 1) * getCircuitConverterOutputPitch(device) + halfSymbol
       : halfSymbol
-  let envelope: HorizontalEnvelope = { left: -halfSymbol, right: bodyRight }
+  let envelope: HorizontalEnvelope = { left: -halfSymbol, right: Math.max(bodyRight, getParkedCoilsReach(device)) }
   const labelLines =
     device.type === 'protection'
       ? getProtectionOneWireLabelLines(device).map((line) => line.text)

@@ -108,7 +108,9 @@ export function normalizeCommunityModuleIds(
 const hostedTemplateModulePaths = [
   'apps/app/src/components/home/NewProjectDialog.tsx',
   'apps/app/src/components/home/TemplateCard.tsx',
+  'apps/app/src/components/home/TemplatesSection.tsx',
   'apps/app/src/lib/projectManagement.ts',
+  'apps/app/src/lib/projectStorage/cloudTemplateOpen.ts',
   'apps/app/src/lib/projectStorage/adapters/supabaseEditorCloudProjectAdapter.ts',
   'apps/app/src/pages/Home.tsx',
   'apps/app/src/pages/createHomeCloudProjectActions.tsx',

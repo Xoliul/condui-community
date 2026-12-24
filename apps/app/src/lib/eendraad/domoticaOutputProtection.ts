@@ -12,7 +12,7 @@ import type { DropTarget } from '@/lib/layout/findDropTarget'
 import { getDefaultTrunkDeviceProtectionProps, getVoltagePolesConfig } from '@/lib/protectionDefaults'
 import { PROTECTION_SYMBOL_ID_TO_TYPE } from '@/lib/protectionKind'
 import { isClampMeter } from '@/lib/eendraad/clampMeter'
-import { resolveDomoticaConversionDropTarget } from '@/lib/eendraad/domoticaOutputOrdering'
+import { resolveDomoticaConversionDropTarget, restoreDomoticaWireRowTarget } from '@/lib/eendraad/domoticaOutputOrdering'
 import type { ProjectWithOptionalV2Electrical } from '@/lib/projectV2/electrical'
 
 export const DOMOTICA_OUTPUT_PROTECTION_SYMBOL_IDS = ['mcb', 'fuse'] as const
@@ -147,7 +147,8 @@ export function isFreeDomoticaOutputTarget(circuit: Circuit | undefined, target:
  * an occupied output it becomes the new first symbol, on a symbol it goes before it, and after a
  * load it goes just before the first load. Returns the target unchanged when it names no output.
  */
-export function resolveDomoticaOutputProtectionTarget(circuit: Circuit, target: DropTarget): DropTarget {
+export function resolveDomoticaOutputProtectionTarget(circuit: Circuit, dropTarget: DropTarget): DropTarget {
+  const target = restoreDomoticaWireRowTarget(dropTarget)
   if (!isDomoticaOutputDropTarget(circuit, target)) return target
   if (target.domoticaOutput) return resolveDomoticaConversionDropTarget(circuit, target)
   const anchor = circuit.endpoints.find((entry) => entry.id === target.endpointId)!

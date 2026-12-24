@@ -1,12 +1,12 @@
 import type { UIState } from '@/stores/uiStore'
 import type { CanvasType, LayoutPreset, ViewMode, ViewportLayout } from '@/types/ui'
 import { DEFAULT_LAYOUTS, cloneLayoutForFocusReturn, deriveViewMode } from './viewportLayouts'
-import { getAvailableCanvasTypes } from './availableCanvasTypes'
+import { getAvailableCanvasTypes, withoutSessionHiddenCanvases } from './availableCanvasTypes'
+import { isSessionHiddenCanvasType } from './sessionHiddenCanvasTypes'
 import { getResponsiveEditorMode } from '@/hooks/useResponsiveEditorMode'
 import { VIEWPORT_RATIO_MIN, VIEWPORT_RATIO_MAX } from '@/constants/layoutConstants'
 import { trackGoogleAnalyticsEvent } from '@/lib/analytics/googleAnalytics'
 
-const CANVAS_TYPES: CanvasType[] = getAvailableCanvasTypes()
 type LayoutActions = Pick<
   UIState,
   | 'setViewportLayout'
@@ -30,26 +30,27 @@ export function createViewportLayoutActions(
   return {
     setViewportLayout: (layout) =>
       set((state) => {
-        state.viewportLayout = layout
-        state.viewMode = deriveViewMode(layout)
+        state.viewportLayout = withoutSessionHiddenCanvases(layout)
+        state.viewMode = deriveViewMode(state.viewportLayout)
       }),
 
     setLayoutGrid: (rows, columns) =>
       set((state) => {
         if (![rows, columns].every((n) => Number.isInteger(n) && n >= 1 && n <= 4)) return
         const old = state.viewportLayout.focusReturnLayout ?? state.viewportLayout
-        state.viewportLayout = {
+        const canvasTypes = getAvailableCanvasTypes()
+        state.viewportLayout = withoutSessionHiddenCanvases({
           preset: 'grid',
           rows,
           columns,
           panels: Array.from(
             { length: rows * columns },
-            (_, i) => old.panels[i] ?? { canvas: CANVAS_TYPES[i % CANVAS_TYPES.length]! }
+            (_, i) => old.panels[i] ?? { canvas: canvasTypes[i % canvasTypes.length]! }
           ),
           primaryRatio: 0.5,
           secondaryRatio: 0.5,
           focusReturnLayout: null,
-        }
+        })
         state.viewMode = deriveViewMode(state.viewportLayout)
       }),
 
@@ -60,7 +61,7 @@ export function createViewportLayoutActions(
         const oldCanvasSet = new Set(oldLayout.panels.map((p) => p.canvas))
         const oldCanvases = oldLayout.panels.map((p) => p.canvas)
         const sourcePanelIndex = options?.sourcePanelIndex
-        const newLayout = DEFAULT_LAYOUTS[preset]()
+        let newLayout = DEFAULT_LAYOUTS[preset]()
         const savedReturnLayout = oldLayout.focusReturnLayout
         const canRestoreReturnLayout =
           oldLayout.preset === 'single' &&
@@ -100,6 +101,7 @@ export function createViewportLayoutActions(
             newLayout.focusReturnLayout = oldLayout.focusReturnLayout
           }
         }
+        newLayout = withoutSessionHiddenCanvases(newLayout)
         // Fit-to-view any canvases that weren't previously visible
         const newlyVisible: CanvasType[] = []
         for (const p of newLayout.panels) {
@@ -112,10 +114,10 @@ export function createViewportLayoutActions(
         for (const c of newlyVisible) {
           state.fitToViewTrigger[c] = (state.fitToViewTrigger[c] ?? 0) + 1
         }
-        if (previousPreset !== preset) {
+        if (previousPreset !== newLayout.preset) {
           trackGoogleAnalyticsEvent('layout_preset_change', {
             from_preset: previousPreset,
-            to_preset: preset,
+            to_preset: newLayout.preset,
             panel_count: newLayout.panels.length,
           })
         }
@@ -125,7 +127,7 @@ export function createViewportLayoutActions(
       set((state) => {
         const panels = state.viewportLayout.panels
         const target = panels[panelIndex]
-        if (!target) return
+        if (!target || isSessionHiddenCanvasType(canvas)) return
         const previousCanvas = target.canvas
         const canvasesToFit: CanvasType[] = [canvas]
         target.canvas = canvas
@@ -185,8 +187,9 @@ export function createViewportLayoutActions(
 
     unfocusPanel: () =>
       set((state) => {
-        const returnLayout = state.viewportLayout.focusReturnLayout
-        if (!returnLayout) return
+        const savedLayout = state.viewportLayout.focusReturnLayout
+        if (!savedLayout) return
+        const returnLayout = withoutSessionHiddenCanvases(savedLayout)
         const focusedCanvas = state.viewportLayout.panels[0]?.canvas
         state.viewportLayout = returnLayout
         state.viewMode = deriveViewMode(returnLayout)

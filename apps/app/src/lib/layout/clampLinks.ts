@@ -9,6 +9,7 @@ import { CLAMP_COIL_RADIUS, resolveClampTarget, type CoilPlacement } from '@/lib
 import { isWireLabelVisibleForSegment } from '@/lib/wireLabelVisibility'
 import { formatWireLabel, getWireLabelOrientationForSegment } from '@/lib/wireTextLabel'
 import { getWireInsets } from './wireInsets'
+import { PARKED_BRANCH, PARKED_PITCH, PARKED_STEM } from './clampParkedCoils'
 import { symbolTextRects } from './clampSceneText'
 import { verticalLabelInterval, verticalRouteIconInterval } from './enclosureSeparatorGeometry'
 import type { LayoutNode } from './layoutTree'
@@ -17,11 +18,6 @@ import { routeFreeLink, type FreeRoute, type RouteLine, type RoutePort, type Rou
 export { CLAMP_COIL_RADIUS }
 export const DEFAULT_CLAMP_CABLE: ClampCable = { kind: 'SVV', conductors: 2, sectionMm2: 0.5 }
 
-/** Coils on no cable hang on branches off a stem beside the meter: stem offset, branch length, pitch. */
-const PARKED_STEM = 10
-const PARKED_BRANCH = 28
-/** At least the coil handle's diameter, so each coil can be picked. */
-const PARKED_PITCH = 16
 /** How far a lead runs straight out of a coil before it may turn, with the router's obstacle padding. */
 const PORT_EXIT = 13
 /** Half the width of that straight run, including the router's obstacle padding. */

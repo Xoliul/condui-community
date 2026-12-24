@@ -1,4 +1,5 @@
-import { DEFAULT_LAYOUTS } from '@/lib/viewport/viewportLayouts'
+import { DEFAULT_LAYOUTS, deriveViewMode } from '@/lib/viewport/viewportLayouts'
+import { withoutSessionHiddenCanvases } from '@/lib/viewport/availableCanvasTypes'
 import { createViewportLayoutActions } from '@/lib/viewport/viewportLayoutActions'
 export { DEFAULT_LAYOUTS, isLayoutPresetAvailable } from '@/lib/viewport/viewportLayouts'
 import { create } from 'zustand'
@@ -46,7 +47,7 @@ export interface ChangeoverGridSourcePreviewRequest {
   panelId: string
   source: ChangeoverGridSource
 }
-export type ProjectVersionsWindowTab = 'timeline' | 'qr' | 'sharing'
+export type ProjectVersionsWindowTab = 'timeline' | 'public' | 'qr' | 'sharing'
 export interface FloatingPanelDragSeed {
   panel: LeftDockPanel
   pointerId: number
@@ -429,6 +430,11 @@ export const useUIStore = create<UIState>()(
               ...DEFAULT_LAYOUTS.sideBySide(),
               panels: [{ canvas: 'panel' }, { canvas: 'plan' }],
             }
+          }
+          const allowed = withoutSessionHiddenCanvases(state.viewportLayout)
+          if (allowed !== state.viewportLayout) {
+            state.viewportLayout = allowed
+            state.viewMode = deriveViewMode(allowed)
           }
         }),
 
@@ -868,7 +874,11 @@ export const useUIStore = create<UIState>()(
           state.planDropLastCircuitIdByDropKind[dropKind] = circuitId
         }),
 
-      reset: () => set(initialState),
+      reset: () =>
+        set({
+          ...initialState,
+          viewportLayout: withoutSessionHiddenCanvases(initialState.viewportLayout),
+        }),
     })),
     {
       name: 'eendra-ui-storage',

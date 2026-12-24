@@ -434,6 +434,10 @@ exists only while it holds at least one item.
 Each top-level item of the virtual board (a `ProtectionDevice` in `protections`, or an
 unprotected `Circuit` in `circuits`) carries an optional `supplyTap` anchor:
 `{ leg: "grid-run" | "changeover-grid" | "converter-input" | "converter-backup", afterTrunkDeviceId?: string, order?: number }`.
+A `converter-input` anchor without `afterTrunkDeviceId` may carry `onLeg: true`: the tap leaves
+the inverter's vertical grid-input leg, before any device on it, and is drawn there instead of on
+the grid wire. It is electrically the same place, so readers that do not know the field may draw it
+on the grid wire; they must preserve it, and it needs no newer schema version.
 `leg` names the leg of the owner's supply the tap leaves from (the serial
 run, the changeover grid-input riser or the converter grid-input leg, matching
 `TrunkDevice.supplyPath` `serial`/omitted, `changeover-grid` and `converter-grid`). The
@@ -567,7 +571,9 @@ their previous first-button addressing.
   still loaded, but the editor only offers to remove it),
   `deviceAddress` (free text, e.g. the KNX physical address `1.1.12`), `line` (free text,
   e.g. a DALI line) and `channelCount` (positive integer physical output capacity,
-  independent of the drawn `endpointCount`). Wired switches, pushbuttons and detectors
+  independent of the drawn `endpointCount`). The optional `mainDeviceType`
+  (`none`, `switch`, `socket` or `symbol`) and, for `symbol`, `mainSymbol` (a symbol id such
+  as `transformer`) only choose what is drawn inside a vertical module. Wired switches, pushbuttons and detectors
   are the module's inputs and linked endpoints and other wired children its outputs;
   inputs and outputs are numbered independently and inputs never count against
   `channelCount`.
@@ -1179,6 +1185,11 @@ line phases and contain no duplicates. Missing
 `busSections` retains the historical single main bus and does not add persisted
 placeholder data.
 
+A panel with `busSections` may also contain `defaultBusSectionId`: the section an empty
+board is drawn on and its first circuit joins. It is optional; without it, or when it
+names no section of the panel, the primary section is used and an empty split board is
+drawn with all its sections. It does not change `primaryBusSectionId`.
+
 A root feed may optionally target one explicit bus section through `busSectionId`.
 A supply-assembly attachment or load handoff may use `panel-bus-input` with `panelId`
 and `busSectionId`. The existing `panel-input` attachment remains accepted and means
@@ -1274,8 +1285,19 @@ rebuilding an editor-managed supply path. Generated root-panel fan-outs follow t
 common load-path tail, including serial devices after the changeover. Older files
 with a recognizable generated root-panel handoff stranded by the historical writer
 are repaired on load; unknown disconnected handoffs are preserved for diagnosis.
+A changeover's generated normal handoff feeds the normal rail; one stored on the backup
+rail (which leaves that rail with two incoming supplies) is moved back on load.
 Physical `panelMounting` changes do not change electrical adjacency, connection
 order, or handoff ownership. No schema-version change is required for this repair.
+
+A stored circuit without a `cable` object (seen in inventory imports) receives the
+project's default AC cable on load, without a fire class. Export of a project with an
+empty name writes the localised untitled name into the archive.
+
+On load, a supply device mounting that names a deleted board or enclosure is cleared, so
+the device returns to its default place. A board mounting recorded only on a legacy
+assembly node is moved onto the device. The label of a `panel_distribution` symbol is
+derived from its board and is set to the board's name.
 
 Phase choices are filtered by the installation's nominal voltage system: `3~` exposes
 only `L1`, `L2`, and `L3` combinations and never `N`. The phase assignment controls are

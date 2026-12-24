@@ -42,7 +42,7 @@ import { withSearchPresetCallbacks } from '@/lib/library/searchPresetDrop'
 import { isModularSocketLibraryId } from '@/lib/socket/modularSocket'
 import { generateId, getEndpointTypeFromSymbol, getSymbolKeyFromSymbol } from '@/utils'
 import { getNextAvailableCircuitCode } from '@/utils/project'
-import { applyLibraryPresetToEndpoint } from '@/utils/symbolMapping'
+import { applyEnergyEndpointDefaults, applyLibraryPresetToEndpoint } from '@/utils/symbolMapping'
 import { hideInlineConverterMetadataByDefault } from '@/lib/conversionLabels'
 import { initializeBranchesIfNeeded } from '@/lib/layout/endpointChains'
 import {
@@ -810,16 +810,7 @@ const endpointBehavior: DropBehavior = {
     }
 
     // DC generation/storage presets (plugIn synced from branch layout in projectStore)
-    if (symbol.id === 'solar_panel') {
-      endpoint.solarPanelProps = {
-        wattageW: 1000,
-      }
-    } else if (symbol.id === 'battery') {
-      endpoint.batteryProps = {
-        voltageV: 48,
-        capacityKWh: 5,
-      }
-    }
+    applyEnergyEndpointDefaults(endpoint)
 
     applyLibraryPresetToEndpoint(symbol, endpoint)
 
@@ -897,12 +888,6 @@ const endpointBehavior: DropBehavior = {
 
     // Branch point labels are synced after addEndpoint / updateCircuit (sequential A1…n in branch order).
     callbacks.addEndpoint(circuitId, endpoint, insertAfterEndpointId)
-
-    // A leg is a numbered line of its own, so the output's other lines move up or down a number.
-    if (legStart) {
-      const afterAdd = callbacks.getCircuitById(circuitId)
-      if (afterAdd) callbacks.updateCircuit(circuitId, { endpoints: relabelDomoticaChildRows(afterAdd) })
-    }
 
     if (target.domoticaChildDropIntent === 'insertBefore') {
       const afterAdd = callbacks.getCircuitById(circuitId)
@@ -1076,6 +1061,10 @@ const endpointBehavior: DropBehavior = {
         }
       }
     }
+
+    // Last: a symbol on an output carries its row's number, and a new leg renumbers the other lines.
+    const placed = endpoint.domoticaChildProps ? callbacks.getCircuitById(circuitId) : null
+    if (placed) callbacks.updateCircuit(circuitId, { endpoints: relabelDomoticaChildRows(placed) })
 
     if (circuit.supplySource?.kind === 'converter-backup') {
       const circuitAfterAdd = callbacks.getCircuitById(circuitId)

@@ -154,7 +154,7 @@ export function buildMainBusSegmentNodes(
         ) => {
           if (width <= 0) return
           segments.push({
-            id: `main-bus-segment-${panelLayout.panel.id}-${index}-${suffix}`,
+            id: `main-bus-segment-${getPanelDiagramId(panelLayout)}-${index}-${suffix}`,
             type: 'wire',
             bounds: { x, y: busYTop, width, height: busThickness },
             visual: { type: 'busBar', thickness: LAYOUT_CONSTANTS.BUS_THICKNESS },
@@ -185,7 +185,7 @@ export function buildMainBusSegmentNodes(
         if (endX <= startX) continue
 
         segments.push({
-          id: `main-bus-segment-${panelLayout.panel.id}-${i}`,
+          id: `main-bus-segment-${getPanelDiagramId(panelLayout)}-${i}`,
           type: 'wire',
           bounds: { x: startX, y: busYTop, width: endX - startX, height: busThickness },
           visual: { type: 'busBar', thickness: LAYOUT_CONSTANTS.BUS_THICKNESS },

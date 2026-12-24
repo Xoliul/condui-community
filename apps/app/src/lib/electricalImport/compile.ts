@@ -2,9 +2,13 @@ import { buildElectricalStructureSnapshot } from '@/lib/electricalStructure'
 import { createDefaultSupplyCable } from '@/lib/electrical/supplyCable'
 import {
   applyElectricalImportInstallation,
+  applyElectricalImportBoardFeed,
   getElectricalImportInstallation,
+  moveElectricalImportSupplyToBoard,
 } from '@/lib/import/electricalImportTarget'
+import { addPanelInProject } from '@/lib/projectMutations/storeActions'
 import { buildAutoSitplanPlacement } from '@/lib/plan/autoSitplanPlacement'
+import { ensureAllPanelPlacementsInProject } from '@/lib/plan/ensurePanelPlacements'
 import { addBuildingFloorView, mutateBuildingFloorView } from '@/lib/projectV2/buildingFloors'
 import { endpointSupportsMultiplier } from '@/utils/endpointMultipliers'
 import {
@@ -16,6 +20,7 @@ import type {
   Circuit,
   CircuitKind,
   Endpoint,
+  Panel,
   PolesConfig,
   ProtectionDevice,
   SymbolKey,
@@ -24,8 +29,20 @@ import type {
 import type { ProjectV2 } from '@/types/projectV2'
 import { createEmptyProjectV2, generateId, validateProjectStructure } from '@/utils/project'
 import { getElectricalImportPlans } from './types'
+import { splitImportPanelByBoard, type ElectricalImportBoard } from './boards'
+import { resolveImportEndpointSymbols, type ElectricalImportEndpointSymbol } from './endpointSymbols'
+import { getDerivedCircuitKind } from '@/lib/circuitKind'
+import { hideInlineConverterMetadataByDefault } from '@/lib/conversionLabels'
+import { syncDerivedEndpointFlags } from '@/lib/eendraad/endpointInsertAfter'
+import { getSymbolById } from '@/lib/symbols'
+import {
+  applyEnergyEndpointDefaults,
+  getEndpointTypeFromSymbol,
+  getSymbolKeyFromSymbol,
+} from '@/utils/symbolMapping'
 import { isVirtualOneWireOnlySymbol } from '@/lib/plan/situationPlanSymbolEligibility'
 import { compileElectricalImportSupply } from './compileSupply'
+import { addMissingDcConverters, expandImportBranches } from './dcConverters'
 import { validateElectricalImport } from './validate'
 import type {
   ElectricalImportCircuit,
@@ -35,7 +52,12 @@ import type {
   ElectricalImportProtection,
 } from './types'
 
-const DEFAULT_CABLE: CableSpec = { kind: 'XVB', conductors: 3, sectionMm2: 2.5, hasPE: true }
+export const DEFAULT_CABLE: CableSpec = { kind: 'XVB', conductors: 3, sectionMm2: 2.5, hasPE: true }
+
+/** Group refs the Vision Service generates (`p1-group-bus`, `group-d2`, `group-d2~2`). They are
+ * bookkeeping, never a code the user should see; other group refs (such as "D1") are.
+ */
+const GENERATED_GROUP_REF = /^(?:p\d+-group-.+|group-[a-z]{1,2}\d{1,2}(?:[-~]\d+)*)$/
 
 /** Compile only NEW semantic branches through the same native compiler used by scans.
  * Existing circuit data is deliberately never serialized into an import document.
@@ -96,11 +118,28 @@ function defaultSymbol(type: ElectricalImportEndpoint['type']): SymbolKey {
   return 'fixed_appliance_generic'
 }
 
-function compileEndpoint(
+type EndpointSymbolOverrides = ReturnType<typeof resolveImportEndpointSymbols>
+
+/** The endpoint as Condui creates it when the user places this symbol on a circuit. */
+function compileExactEndpoint(
   source: ElectricalImportEndpoint,
   circuitCode: string,
-  _index: number
+  symbolId: ElectricalImportEndpointSymbol['symbol']
 ): Endpoint {
+  const symbol = getSymbolById(symbolId)!
+  const endpoint: Endpoint = {
+    id: generateId(),
+    type: getEndpointTypeFromSymbol(symbol)!,
+    symbol: getSymbolKeyFromSymbol(symbol),
+    label: circuitCode,
+    notes: source.notes ?? undefined,
+    placements: [],
+  }
+  applyEnergyEndpointDefaults(endpoint)
+  return endpoint
+}
+
+function compileEndpoint(source: ElectricalImportEndpoint, circuitCode: string): Endpoint {
   return {
     id: generateId(),
     type: source.type,
@@ -137,24 +176,19 @@ function inferCircuitKind(source: ElectricalImportCircuit): CircuitKind {
 function compileCircuit(
   source: ElectricalImportCircuit,
   fallbackCode: string,
-  quantityByEndpointId: Map<string, number>
+  quantityByEndpointId: Map<string, number>,
+  endpointSymbols?: EndpointSymbolOverrides
 ): Circuit {
   const code = source.code ?? fallbackCode
   const endpoints: Endpoint[] = []
   const endpointIdByRef = new Map<string, string>()
   const compiledBySource: Array<{ source: ElectricalImportEndpoint; endpoint: Endpoint }> = []
-  const sourceBranches: Array<{
-    repeat?: number
-    endpoints: ElectricalImportEndpoint[]
-  }> = source.branches.length
-    ? source.branches
-    : source.endpoints.map((endpoint) => ({ endpoints: [endpoint] }))
-  const expandedSourceBranches = sourceBranches.flatMap((sourceBranch) =>
-    Array.from({ length: sourceBranch.repeat ?? 1 }, () => sourceBranch)
-  )
-  const branches: NonNullable<Circuit['branches']> = expandedSourceBranches.map((sourceBranch) => {
+  const branches: NonNullable<Circuit['branches']> = expandImportBranches(source).map((sourceBranch) => {
     const endpointIds = sourceBranch.endpoints.map((sourceEndpoint) => {
-      const endpoint = compileEndpoint(sourceEndpoint, code, endpoints.length)
+      const symbol = endpointSymbols?.get(sourceEndpoint)
+      const endpoint = symbol
+        ? compileExactEndpoint(sourceEndpoint, code, symbol)
+        : compileEndpoint(sourceEndpoint, code)
       if (sourceEndpoint.quantity != null && endpointSupportsMultiplier(endpoint)) {
         quantityByEndpointId.set(endpoint.id, sourceEndpoint.quantity)
       }
@@ -190,7 +224,7 @@ function compileCircuit(
         customKind: source.cable.customKind ?? undefined,
       }
     : { ...DEFAULT_CABLE }
-  return {
+  const circuit: Circuit = {
     id: generateId(),
     code,
     kind: inferCircuitKind(source),
@@ -201,11 +235,25 @@ function compileCircuit(
     endpoints,
     branches: branches.length ? branches : undefined,
   }
+  if (compiledBySource.some((item) => endpointSymbols?.has(item.source))) {
+    syncDerivedEndpointFlags(circuit)
+    // A converter with something behind it hides its listing text, as after a drop.
+    const lastIds = new Set(branches.map((branch) => branch.endpointIds.at(-1)))
+    for (const endpoint of endpoints) {
+      if (!lastIds.has(endpoint.id)) hideInlineConverterMetadataByDefault(endpoint)
+    }
+    // Circuits made in the editor store 'other' where nothing gives them a kind.
+    if (!source.kind) {
+      const derived = getDerivedCircuitKind(circuit)
+      circuit.kind = derived === 'empty' ? 'other' : derived
+    }
+  }
+  return circuit
 }
 
 const circuitCodeCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
-function compareImportCircuits(a: ElectricalImportCircuit, b: ElectricalImportCircuit): number {
+export function compareImportCircuits(a: ElectricalImportCircuit, b: ElectricalImportCircuit): number {
   if (a.order != null || b.order != null) {
     if (a.order == null) return 1
     if (b.order == null) return -1
@@ -414,6 +462,141 @@ function compileRecognizedPlan(
   }
 }
 
+type CompiledImportRefs = {
+  circuits: Circuit[]
+  protectionIdByRef: Map<string, string>
+  quantityByEndpointId: Map<string, number>
+  endpointSymbols: EndpointSymbolOverrides
+}
+
+/** Fills one board with its groups and direct circuits. */
+function compileImportPanel(
+  panel: Panel,
+  groups: ElectricalImportDocument['panel']['groups'],
+  circuits: ElectricalImportCircuit[],
+  {
+    circuits: compiledCircuits,
+    protectionIdByRef,
+    quantityByEndpointId,
+    endpointSymbols,
+  }: CompiledImportRefs
+): void {
+  let circuitNumber = 0
+  const orderedUnits: Array<
+    | { kind: 'group'; group: ElectricalImportDocument['panel']['groups'][number] }
+    | { kind: 'circuit'; circuit: ElectricalImportCircuit }
+  > = [
+    ...groups.map((group) => ({ kind: 'group' as const, group })),
+    ...circuits.map((circuit) => ({ kind: 'circuit' as const, circuit })),
+  ].sort((a, b) => {
+    const aCircuit =
+      a.kind === 'group' ? [...a.group.circuits].sort(compareImportCircuits)[0] : a.circuit
+    const bCircuit =
+      b.kind === 'group' ? [...b.group.circuits].sort(compareImportCircuits)[0] : b.circuit
+    if (!aCircuit) return 1
+    if (!bCircuit) return -1
+    return compareImportCircuits(aCircuit, bCircuit)
+  })
+
+  const compileStandaloneCircuit = (sourceCircuit: ElectricalImportCircuit) => {
+    circuitNumber += 1
+    const circuit = compileCircuit(
+      sourceCircuit,
+      String.fromCharCode(64 + circuitNumber),
+      quantityByEndpointId,
+      endpointSymbols
+    )
+    compiledCircuits.push(circuit)
+    if (sourceCircuit.protection) {
+      const protection = compileProtection(sourceCircuit.protection, circuit.code)
+      protection.circuits = [circuit]
+      panel.protections.push(protection)
+      protectionIdByRef.set(sourceCircuit.ref, protection.id)
+    } else {
+      panel.circuits.push(circuit)
+    }
+  }
+
+  for (const unit of orderedUnits) {
+    if (unit.kind === 'circuit') {
+      compileStandaloneCircuit(unit.circuit)
+      continue
+    }
+    const group = unit.group
+    // Series devices above the group protection form a chain of single-child feeders:
+    // bus -> upstream[0] -> ... -> upstream[n-1] -> group protection -> circuits.
+    // A generated ref leaves label and code empty, like a feeder protection added by hand.
+    const generated = GENERATED_GROUP_REF.test(group.ref)
+    const feeders = [
+      ...(group.upstreamProtections ?? []).map((source, index) => ({
+        source,
+        ref: `${group.ref}-up${index + 1}`,
+      })),
+      { source: group.protection, ref: group.ref },
+    ]
+    let previousCarrier: Circuit | undefined
+    let groupCircuit!: Circuit
+    for (const feeder of feeders) {
+      const code = generated ? '' : feeder.ref
+      const feederProtection = compileProtection(feeder.source, code)
+      const carrier = compileCircuit(
+        {
+          ref: `${feeder.ref}-carrier`,
+          code,
+          kind: 'other',
+          branches: [],
+          endpoints: [],
+        },
+        code,
+        quantityByEndpointId
+      )
+      feederProtection.circuits = [carrier]
+      panel.protections.push(feederProtection)
+      protectionIdByRef.set(feeder.ref, feederProtection.id)
+      if (previousCarrier) previousCarrier.subCircuitIds = [carrier.id]
+      previousCarrier = carrier
+      groupCircuit = carrier
+    }
+
+    const childCircuitIds: string[] = []
+    for (const sourceCircuit of [...group.circuits].sort(compareImportCircuits)) {
+      circuitNumber += 1
+      const circuit = compileCircuit(
+        sourceCircuit,
+        String.fromCharCode(64 + circuitNumber),
+        quantityByEndpointId,
+        endpointSymbols
+      )
+      compiledCircuits.push(circuit)
+      childCircuitIds.push(circuit.id)
+      if (sourceCircuit.protection) {
+        const protection = compileProtection(sourceCircuit.protection, circuit.code)
+        protection.circuits = [circuit]
+        panel.protections.push(protection)
+        protectionIdByRef.set(sourceCircuit.ref, protection.id)
+      } else {
+        panel.circuits.push(circuit)
+      }
+    }
+    groupCircuit.subCircuitIds = childCircuitIds
+  }
+}
+
+function compileSupplyCable(
+  source: NonNullable<ElectricalImportDocument['installation']['supply']>['cable'],
+  defaultCable: CableSpec
+): CableSpec | undefined {
+  if (!source) return undefined
+  return {
+    kind: source.kind ?? defaultCable.kind,
+    conductors: source.conductors ?? defaultCable.conductors + (source.hasPE === true ? 1 : 0),
+    sectionMm2: source.sectionMm2 ?? defaultCable.sectionMm2,
+    hasPE: source.hasPE ?? defaultCable.hasPE,
+    fireClass: source.fireClass ?? undefined,
+    customKind: source.customKind ?? undefined,
+  }
+}
+
 export type ElectricalImportCompilation = {
   project: ProjectV2
   warnings: string[]
@@ -422,7 +605,11 @@ export type ElectricalImportCompilation = {
 }
 
 export function compileElectricalImport(
-  document: ElectricalImportDocument
+  document: ElectricalImportDocument,
+  options?: {
+    boards?: readonly ElectricalImportBoard[]
+    endpointSymbols?: readonly ElectricalImportEndpointSymbol[]
+  }
 ): ElectricalImportCompilation {
   // Supply is an observed/requested topology, never a best-effort reconstruction.
   // Enforce cross-field constraints even for typed callers bypassing the import UI.
@@ -467,17 +654,7 @@ export function compileElectricalImport(
   }
   const importedSupply = importedInstallation.supply
   const defaultSupplyCable = createDefaultSupplyCable(importedInstallation.voltageSystem ?? installation.nominalVoltage.system)
-  const importedSupplyCable: CableSpec | undefined = importedSupply?.cable
-    ? {
-        kind: importedSupply.cable.kind ?? defaultSupplyCable.kind,
-        conductors: importedSupply.cable.conductors ??
-          defaultSupplyCable.conductors + (importedSupply.cable.hasPE === true ? 1 : 0),
-        sectionMm2: importedSupply.cable.sectionMm2 ?? defaultSupplyCable.sectionMm2,
-        hasPE: importedSupply.cable.hasPE ?? defaultSupplyCable.hasPE,
-        fireClass: importedSupply.cable.fireClass ?? undefined,
-        customKind: importedSupply.cable.customKind ?? undefined,
-      }
-    : undefined
+  const importedSupplyCable = compileSupplyCable(importedSupply?.cable, defaultSupplyCable)
   applyElectricalImportInstallation({
     installation,
     panel,
@@ -487,102 +664,54 @@ export function compileElectricalImport(
     supplyDevices: (importedSupply?.devices ?? []).map(compileSupplyDevice),
   })
 
-  let circuitNumber = 0
-  const compiledCircuits: Circuit[] = []
-  const protectionIdByRef = new Map<string, string>()
-  const quantityByEndpointId = new Map<string, number>()
-  const orderedUnits: Array<
-    | { kind: 'group'; group: ElectricalImportDocument['panel']['groups'][number] }
-    | { kind: 'circuit'; circuit: ElectricalImportCircuit }
-  > = [
-    ...document.panel.groups.map((group) => ({ kind: 'group' as const, group })),
-    ...document.panel.circuits.map((circuit) => ({ kind: 'circuit' as const, circuit })),
-  ].sort((a, b) => {
-    const aCircuit =
-      a.kind === 'group' ? [...a.group.circuits].sort(compareImportCircuits)[0] : a.circuit
-    const bCircuit =
-      b.kind === 'group' ? [...b.group.circuits].sort(compareImportCircuits)[0] : b.circuit
-    if (!aCircuit) return 1
-    if (!bCircuit) return -1
-    return compareImportCircuits(aCircuit, bCircuit)
-  })
-
-  const compileStandaloneCircuit = (sourceCircuit: ElectricalImportCircuit) => {
-    circuitNumber += 1
-    const circuit = compileCircuit(
-      sourceCircuit,
-      String.fromCharCode(64 + circuitNumber),
-      quantityByEndpointId
-    )
-    compiledCircuits.push(circuit)
-    if (sourceCircuit.protection) {
-      const protection = compileProtection(sourceCircuit.protection, circuit.code)
-      protection.circuits = [circuit]
-      panel.protections.push(protection)
-      protectionIdByRef.set(sourceCircuit.ref, protection.id)
-    } else {
-      panel.circuits.push(circuit)
-    }
+  const boardPanels = splitImportPanelByBoard(document, options?.boards)
+  const split = boardPanels.length > 1
+  if (split) panel.name = boardPanels[0]!.board!.name
+  const refs: CompiledImportRefs = {
+    circuits: [],
+    protectionIdByRef: new Map(),
+    quantityByEndpointId: new Map(),
+    // Resolved on the document that is compiled: validation above may have replaced it.
+    endpointSymbols: resolveImportEndpointSymbols(document, options?.endpointSymbols),
   }
+  const { circuits: compiledCircuits, protectionIdByRef, quantityByEndpointId } = refs
+  compileImportPanel(panel, boardPanels[0]!.groups, boardPanels[0]!.circuits, refs)
 
-  for (const unit of orderedUnits) {
-    if (unit.kind === 'circuit') {
-      compileStandaloneCircuit(unit.circuit)
-      continue
-    }
-    const group = unit.group
-    // Series devices above the group protection form a chain of single-child feeders:
-    // bus -> upstream[0] -> ... -> upstream[n-1] -> group protection -> circuits.
-    const feeders = [
-      ...(group.upstreamProtections ?? []).map((source, index) => ({
-        source,
-        code: `${group.ref}-up${index + 1}`,
-      })),
-      { source: group.protection, code: group.ref },
-    ]
-    let previousCarrier: Circuit | undefined
-    let groupCircuit!: Circuit
-    for (const feeder of feeders) {
-      const feederProtection = compileProtection(feeder.source, feeder.code)
-      const carrier = compileCircuit(
-        {
-          ref: `${feeder.code}-carrier`,
-          code: feeder.code,
-          kind: 'other',
-          branches: [],
-          endpoints: [],
-        },
-        feeder.code,
-        quantityByEndpointId
-      )
-      feederProtection.circuits = [carrier]
-      panel.protections.push(feederProtection)
-      protectionIdByRef.set(feeder.code, feederProtection.id)
-      if (previousCarrier) previousCarrier.subCircuitIds = [carrier.id]
-      previousCarrier = carrier
-      groupCircuit = carrier
-    }
-
-    const childCircuitIds: string[] = []
-    for (const sourceCircuit of [...group.circuits].sort(compareImportCircuits)) {
-      circuitNumber += 1
-      const circuit = compileCircuit(
-        sourceCircuit,
-        String.fromCharCode(64 + circuitNumber),
-        quantityByEndpointId
-      )
-      compiledCircuits.push(circuit)
-      childCircuitIds.push(circuit.id)
-      if (sourceCircuit.protection) {
-        const protection = compileProtection(sourceCircuit.protection, circuit.code)
-        protection.circuits = [circuit]
-        panel.protections.push(protection)
-        protectionIdByRef.set(sourceCircuit.ref, protection.id)
-      } else {
-        panel.circuits.push(circuit)
+  const compileSupplySystem = () => {
+    if (!importedSupply?.system) return
+    const supply = compileElectricalImportSupply(project, panel.id, importedSupply.system)
+    importWarnings.push(...supply.warnings)
+  }
+  if (split) {
+    moveElectricalImportSupplyToBoard(installation, panel)
+    // The supply builders require a single main panel; further boards attach to the result.
+    compileSupplySystem()
+    for (const { board, groups, circuits } of boardPanels.slice(1)) {
+      const boardPanel: Panel = {
+        id: generateId(),
+        name: board!.name,
+        symbol: 'panel_distribution',
+        isMain: true,
+        protections: [],
+        circuits: [],
+        subPanels: [],
       }
+      // A board the scan gives its own feed must not end up behind the first board's backup.
+      const owner = board!.supply ? null : undefined
+      addPanelInProject(project, boardPanel, undefined, undefined, undefined, owner)
+      applyElectricalImportBoardFeed({
+        installation,
+        panels: getProjectElectricalPanels(project),
+        panelId: boardPanel.id,
+        cable:
+          compileSupplyCable(board!.supply?.cable, defaultSupplyCable) ??
+          createDefaultSupplyCable(installation.nominalVoltage.system),
+        devices: (board!.supply?.devices ?? []).map(compileSupplyDevice),
+      })
+      compileImportPanel(boardPanel, groups, circuits, refs)
     }
-    groupCircuit.subCircuitIds = childCircuitIds
+    // The scaffold panel has no plan symbol yet; give every board one, not only the added ones.
+    ensureAllPanelPlacementsInProject(project, generateId)
   }
 
   const defaultFloorId = project.building.floors[0]?.id
@@ -618,10 +747,10 @@ export function compileElectricalImport(
     compileRecognizedPlan(project, plan, floorId, compiledCircuits, importWarnings)
   }
 
-  if (importedSupply?.system) {
-    const supply = compileElectricalImportSupply(project, panel.id, importedSupply.system)
-    importWarnings.push(...supply.warnings)
-  }
+  // Never DC wired straight to AC; `collectUnreadImportValues` reports what this adds.
+  for (const circuit of compiledCircuits) addMissingDcConverters(project, circuit)
+
+  if (!split) compileSupplySystem()
 
   const structural = validateProjectStructure(project)
   if (!structural.valid) throw new Error(structural.errors.join('\n'))

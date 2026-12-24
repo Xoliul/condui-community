@@ -3,9 +3,8 @@ import type { Endpoint, PanelGridModuleRef } from '@/types/schema'
 import type { ModuleDisplayInfo } from '@/lib/panel/getModuleDisplayInfo'
 import {
   DOMOTICA_CONTROL_OVERLAY_PATHS,
-  getSwitchDisplaySvgPath,
-  getSymbolById,
 } from '@/lib/symbols'
+import { getDomoticaMainDeviceSvgPath } from '@/lib/eendraad/domoticaMainDevice'
 import { CONVERTER_ARTWORK_PATHS } from '@/lib/converterArtwork'
 import { loadProcessedSymbol } from '@/lib/symbolImage'
 import { useArtworkValue } from '../shared/useArtworkValue'
@@ -35,13 +34,7 @@ export function useModuleArtwork({
   rotatingSwitchSymbolMeta: SymbolPath
   spdSymbolPath: string | null
 }) {
-  const domoticaMainType = domoticaProps?.mainDeviceType
-  const mainPath =
-    domoticaMainType === 'switch' && domoticaProps?.mainSwitchSymbol
-      ? getSwitchDisplaySvgPath(domoticaProps.mainSwitchSymbol, domoticaProps.mainSwitchProps)
-      : domoticaMainType === 'socket' && domoticaProps?.mainSocketSymbol
-        ? getSymbolById(domoticaProps.mainSocketSymbol)?.svgPath
-        : null
+  const mainPath = getDomoticaMainDeviceSvgPath(domoticaProps)
   const [acSymbolImage, setAcSymbolImage] = useArtworkValue<HTMLImageElement | null>(
     [isEnergyConversionModule, themeMode],
     null,
@@ -85,15 +78,7 @@ export function useModuleArtwork({
   const [relayControlOverlayImage, setRelayControlOverlayImage] =
     useArtworkValue<HTMLImageElement | null>([info.relay, themeMode], null, !info.relay)
   const [domoticaMainImage, setDomoticaMainImage] = useArtworkValue<HTMLImageElement | null>(
-    [
-      moduleKind,
-      domoticaMainType,
-      domoticaProps,
-      domoticaProps?.mainSwitchSymbol,
-      domoticaProps?.mainSwitchProps,
-      domoticaProps?.mainSocketSymbol,
-      themeMode,
-    ],
+    [moduleKind, mainPath, themeMode],
     null,
     moduleKind !== 'domotica' || !mainPath
   )
@@ -176,33 +161,14 @@ export function useModuleArtwork({
 
   // Load domotica main symbol image for panel modules
   useEffect(() => {
-    if (moduleKind !== 'domotica' || !domoticaProps) {
-      return
-    }
-    let path: string | null = null
-    if (domoticaMainType === 'switch' && domoticaProps.mainSwitchSymbol) {
-      path = getSwitchDisplaySvgPath(domoticaProps.mainSwitchSymbol, domoticaProps.mainSwitchProps)
-    } else if (domoticaMainType === 'socket' && domoticaProps.mainSocketSymbol) {
-      const sym = getSymbolById(domoticaProps.mainSocketSymbol)
-      path = sym?.svgPath ?? null
-    }
-    if (!path) {
+    if (moduleKind !== 'domotica' || !mainPath) {
       return
     }
     const isDark = themeMode === 'dark'
-    loadProcessedSymbol(path, isDark)
+    loadProcessedSymbol(mainPath, isDark)
       .then(setDomoticaMainImage)
       .catch(() => setDomoticaMainImage(null))
-  }, [
-    moduleKind,
-    domoticaMainType,
-    domoticaProps,
-    domoticaProps?.mainSwitchSymbol,
-    domoticaProps?.mainSwitchProps,
-    domoticaProps?.mainSocketSymbol,
-    themeMode,
-    setDomoticaMainImage,
-  ])
+  }, [moduleKind, mainPath, themeMode, setDomoticaMainImage])
 
   // Load domotica control overlay icons (shared SVGs per key) for panel modules
   useEffect(() => {

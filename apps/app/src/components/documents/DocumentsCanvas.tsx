@@ -110,7 +110,13 @@ function hasDraggedFiles(event: React.DragEvent): boolean {
  * use it; external influences tables are a hosted feature and show the access star elsewhere.
  * Unfinished feature behind `VITE_ENABLE_PROJECT_DOCUMENTS`.
  */
-export default function DocumentsCanvas({ canEditProject = true }: { canEditProject?: boolean }) {
+export default function DocumentsCanvas({
+  canEditProject = true,
+  canExportPdf = true,
+}: {
+  canEditProject?: boolean
+  canExportPdf?: boolean
+}) {
   const window = useCanvasWindow()
   const viewport = useViewport()
   const { t, i18n } = useTranslation()
@@ -294,7 +300,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
 
   const handleFiles = useCallback(
     (fileList: FileList | File[] | null) => {
-      if (!fileList || fileList.length === 0) return
+      if (!canEditProject || !fileList || fileList.length === 0) return
       const incomingFiles = Array.from(fileList)
       const trikFiles = trikImporter.available
         ? incomingFiles.filter((file) => file.name.toLowerCase().endsWith('.trik'))
@@ -374,7 +380,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
         setRejectedNotice([t('projectDocuments.uploadFailed')])
       })
     },
-    [dialog, i18n.language, t, trikImporter]
+    [canEditProject, dialog, i18n.language, t, trikImporter]
   )
 
   // Main menu Import > Document: files picked there are added once this canvas is shown.
@@ -396,16 +402,19 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
       }))
     : groups
 
+  const openDocumentMenuItem = (documentId: string): ContextMenuItem => ({
+    label: t('projectDocuments.open'),
+    icon: <Eye className="h-4 w-4" />,
+    onClick: () => showDocument(documentId),
+  })
   const contextMenuItems: ContextMenuItem[] =
     contextMenu?.kind === 'add'
       ? addDocumentMenuItems
-      : contextMenu?.kind === 'document'
+      : contextMenu?.kind === 'document' && !canEditProject
+        ? [openDocumentMenuItem(contextMenu.document.id)]
+        : contextMenu?.kind === 'document'
         ? [
-            {
-              label: t('projectDocuments.open'),
-              icon: <Eye className="h-4 w-4" />,
-              onClick: () => showDocument(contextMenu.document.id),
-            },
+            openDocumentMenuItem(contextMenu.document.id),
             {
               label: t('projectDocuments.replaceFile'),
               icon: <FileUp className="h-4 w-4" />,
@@ -513,7 +522,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
             event.preventDefault()
             suppressNextContextMenuRef.current = false
             setContextMenu(
-              !clickedDocumentCard && !openedDocument
+              canEditProject && !clickedDocumentCard && !openedDocument
                 ? { kind: 'add', position: { x: event.clientX, y: event.clientY } }
                 : null
             )
@@ -521,15 +530,16 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
           }
           if (openedDocument || clickedDocumentCard) return
           event.preventDefault()
+          if (!canEditProject) return
           setContextMenu({ kind: 'add', position: { x: event.clientX, y: event.clientY } })
         }}
         onDragEnter={(event) => {
-          if (hasDraggedFiles(event)) setDragActive(true)
+          if (canEditProject && hasDraggedFiles(event)) setDragActive(true)
         }}
         onDragOver={(event) => {
           if (!hasDraggedFiles(event)) return
           event.preventDefault()
-          event.dataTransfer.dropEffect = 'copy'
+          event.dataTransfer.dropEffect = canEditProject ? 'copy' : 'none'
         }}
         onDragLeave={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -663,7 +673,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
               )}
             </div>
           </div>
-        ) : groups.length === 0 ? (
+        ) : groups.length === 0 ? canEditProject && (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6">
             <button
               type="button"
@@ -706,7 +716,9 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
             {/* Same row as the viewer's back button and title. */}
             <div className="flex h-[72px] shrink-0 items-center px-[72px]">
               <div className="w-full max-w-md">
-                <DocumentsStorageTally documents={documents} onHoverChange={setShowSizes} />
+                {canEditProject && (
+                  <DocumentsStorageTally documents={documents} onHoverChange={setShowSizes} />
+                )}
               </div>
             </div>
             <div
@@ -768,7 +780,8 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
                             document={document}
                             selected={document.id === selectedDocumentId}
                             showSize={showSizes}
-                            movable={canMoveProjectDocument(document)}
+                            movable={canEditProject && canMoveProjectDocument(document)}
+                            exportable={canExportPdf}
                             onOpen={showDocument}
                             onDragStart={setDraggedDocumentId}
                             onDragEnd={() => {
@@ -785,7 +798,7 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
                   )
                 })}
                 {/* Always last, so documents keep the top of the overview. */}
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,180px))] gap-3">
+                {canEditProject && <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,180px))] gap-3">
                   <button
                     type="button"
                     data-testid="project-documents-add-tile"
@@ -800,13 +813,13 @@ export default function DocumentsCanvas({ canEditProject = true }: { canEditProj
                     <span className="text-sm font-medium">{t('projectDocuments.add')}</span>
                     <span className="text-xs">{t(documentsDropHint)}</span>
                   </button>
-                </div>
+                </div>}
               </div>
             </div>
           </div>
         )}
 
-        {!openedDocument && (
+        {canEditProject && !openedDocument && (
           <CanvasFloatingControlRail
             side="left"
             verticalAlign="center"

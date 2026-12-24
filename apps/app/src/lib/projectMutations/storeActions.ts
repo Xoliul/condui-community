@@ -1143,8 +1143,8 @@ export function addPanelInProject(
   parentPanelId?: string,
   /** Plan viewport centre for the panel symbol, when the plan shows the active floor. */
   preferredPlanPos?: Point2,
-  /** Active plan floor supplied by an explicit electrical symbol drop. */
-  preferredPlanFloorId?: string
+  /** Active plan floor of an explicit symbol drop; the board whose supply a new main board joins. */
+  preferredPlanFloorId?: string, supplyOwnerPanelId?: string | null /* null: keeps its own feed */
 ): ProjectMutationResult {
   let __changed = false
   let __circuitId: string | null | undefined
@@ -1184,8 +1184,8 @@ export function addPanelInProject(
     ensureDefaultEarthingSeparators(installation)
   }
   ensureInstallationFeedTopology(installation, getEditableProjectElectricalPanels(project))
-  if (!parentPanelId && panel.isMain !== false) {
-    attachRootPanelToExistingSupplyAssembly(project, panel.id)
+  if (!parentPanelId && panel.isMain !== false && supplyOwnerPanelId !== null) {
+    attachRootPanelToExistingSupplyAssembly(project, panel.id, supplyOwnerPanelId)
   }
 
   __changed = true

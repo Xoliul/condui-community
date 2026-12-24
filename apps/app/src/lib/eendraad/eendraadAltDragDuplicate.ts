@@ -328,9 +328,10 @@ export function runEendraadEndpointAltDragDuplicate(
   // Match the library drop behavior when Alt-dragging a multiplier-capable
   // endpoint back onto its own symbol. A drop elsewhere remains a real copy;
   // a self-drop grows the existing endpoint instead of creating a duplicate.
+  // The output wire past a symbol (`domoticaWireRow`) is not the symbol: a copy is chained there.
   const sameSymbolMultiplierResult = incrementAltDragSameSymbolEndpoint(
     sourceEndpoint,
-    targetEndpoint,
+    dropTarget.domoticaWireRow ? null : targetEndpoint,
     deps,
   )
   if (sameSymbolMultiplierResult !== null) return sameSymbolMultiplierResult

@@ -20,6 +20,7 @@ import { isProjectDocumentsEnabled } from '@/lib/documents/availability'
 /* @project-documents-strip-end */
 import { useLocalizedNavigate } from '@/hooks/useLocalizedNavigate'
 import { useAutoSave } from '@/hooks/useAutoSave'
+import { useEditorPinchZoomGuard } from '@/hooks/useEditorPinchZoomGuard'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useExportDialog } from './useCommunityExportDialog'
 import { useProjectStore } from '@/stores/projectStore'
@@ -82,6 +83,7 @@ export default function CommunityLayout({ demoMode = false }: { demoMode?: boole
   const { t } = useTranslation()
   const navigate = useLocalizedNavigate()
   const dialog = useDialog()
+  useEditorPinchZoomGuard()
   const project = useProjectStore((state) => state.currentProject)
   const undo = useProjectStore((state) => state.undo)
   const redo = useProjectStore((state) => state.redo)

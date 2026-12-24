@@ -1,3 +1,4 @@
+import { isSessionHiddenCanvasType } from '@/lib/viewport/sessionHiddenCanvasTypes'
 import { useUIStore } from '@/stores/uiStore'
 import type { CanvasType, Selection } from '@/types/ui'
 
@@ -63,6 +64,7 @@ export function focusSelectionOnCanvas(
   const currentCanvas = state.viewportLayout.panels[0]?.canvas ?? 'eendraad'
   const targetCanvas =
     options?.preferredCanvas ?? getPreferredCanvasForSelection(selection, currentCanvas)
+  if (isSessionHiddenCanvasType(targetCanvas)) return
   const visiblePanelIndex = state.viewportLayout.panels.findIndex(
     (panel) => panel.canvas === targetCanvas
   )

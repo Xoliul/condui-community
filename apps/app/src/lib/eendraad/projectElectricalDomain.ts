@@ -2,7 +2,7 @@ import { logger } from '@/lib/logger'
 import { getPanelModuleItems } from '@/lib/supplyTaps/virtualPanel'
 import { removeEndpointBranchMembers } from './oneWireForkProject'
 import { isSupplyTransformer } from '@/lib/electrical/supplyTransformer'
-import { symbolCanAppearInPanelGrid } from '@/lib/panel/panelGridSymbolEligibility'
+import { isNeverPanelObject, symbolCanAppearInPanelGrid } from '@/lib/panel/panelGridSymbolEligibility'
 import {
   circuitModuleRef,
   collectPanelIds,
@@ -1084,14 +1084,13 @@ export function panelGridModuleIsAlwaysVisibleInPanel(
 
 /** One-wire trunk devices that have a physical representation in the panel view. */
 export function trunkDeviceCanAppearInPanelGrid(device: TrunkDevice): boolean {
-  if (isSupplyTransformer(device)) return false
+  if (isSupplyTransformer(device) || isNeverPanelObject(device)) return false
   return (
     device.type === 'relay' || device.symbol === 'relay' ||
     device.type === 'protection' ||
     device.type === 'energy_meter' ||
     device.type === 'conversion' ||
     device.type === 'changeover' ||
-    device.type === 'dc_bus' ||
     device.type === 'domotica' ||
     device.type === 'terminal_strip'
   )
@@ -1363,6 +1362,7 @@ export function panelGridModuleIsVisibleByDefault(
       installation?.groundTrunkDevices?.find((d) => d.id === ref.id)
   } else if (ref.scope === 'circuit') {
     const localCircuit = getAllCircuits(panel).find((candidate) => candidate.id === ref.circuitId)
+    let ownerCircuit = localCircuit
     device = localCircuit?.trunkDevices?.find((d) => d.id === ref.id)
     if (!device) {
       for (const candidatePanel of allPanels) {
@@ -1370,9 +1370,15 @@ export function panelGridModuleIsVisibleByDefault(
           (candidate) => candidate.id === ref.circuitId
         )
         device = circuit?.trunkDevices?.find((d) => d.id === ref.id)
-        if (device) break
+        if (device) {
+          ownerCircuit = circuit
+          break
+        }
       }
     }
+    // An unprotected supply tap has no breaker, so its meter is the tap's only physical
+    // module and must show like a tap breaker does. Meters on ordinary circuits stay opt-in.
+    if (ownerCircuit?.supplyTap && device?.type === 'energy_meter') return true
   }
   // Direct supply converters are physical panel modules when created on the
   // converter branch. Other supply inverters remain opt-in.

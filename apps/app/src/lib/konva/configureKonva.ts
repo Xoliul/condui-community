@@ -1,4 +1,5 @@
 import Konva from 'konva'
+import './middleButtonNavigationOnly'
 
 /**
  * Konva defaults `dragButtons` to `[0, 1]`, so middle-click starts node drags.

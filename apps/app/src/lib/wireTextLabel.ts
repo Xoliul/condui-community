@@ -26,6 +26,7 @@ export function getWireLabelOrientationForSegment(
 ): 'vertical' | 'horizontal' {
   // A domotica output runs right from a vertical module (caption above it) and up from a horizontal one.
   if (wireSegment.domoticaOutputGroup !== undefined) return wireSegment.startPoint.y === wireSegment.endPoint.y ? 'horizontal' : 'vertical'
+  if (wireSegment.seatedMeterFeed) return 'horizontal'
   return isHorizontalSupplyTrunkSegment(wireSegment) ? 'horizontal' : 'vertical'
 }
 
@@ -274,6 +275,7 @@ export function truncateTextToWidth(
 
 export function getWireLabelOffsetAlongWire(wireSegment: WireSegment): number {
   if (isMainSupplyVerticalWireSegment(wireSegment) || isHorizontalSupplyTrunkSegment(wireSegment)) return 0
+  if (wireSegment.seatedMeterFeed) return wireSegment.wireLabelOffsetAlongWire ?? 0
   if (wireSegment.domoticaOutputGroup !== undefined) {
     // On a horizontal module the wire runs up past the output's own label: sit the caption above it.
     return (wireSegment.startPoint.x === wireSegment.endPoint.x ? -9 : 0) +

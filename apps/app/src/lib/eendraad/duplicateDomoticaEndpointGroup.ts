@@ -1,6 +1,7 @@
 import {
   clonePlacementsForDuplicate,
   clonePlacementsOptionsForEndpoint,
+  duplicablePlacements,
 } from '@/lib/eendraad/duplicateSitplanHelpers'
 import type { Circuit, DomoticaChildEndpointProps, Endpoint } from '@/types/schema'
 import { generateId } from '@/utils'
@@ -16,7 +17,7 @@ function cloneEndpoint(source: Endpoint, id: string, newId: () => string): Endpo
   const clone: Endpoint = JSON.parse(JSON.stringify(source))
   clone.id = id
   clone.placements = source.placements?.length
-    ? clonePlacementsForDuplicate(source.placements, clonePlacementsOptionsForEndpoint(source), newId)
+    ? clonePlacementsForDuplicate(duplicablePlacements(source), clonePlacementsOptionsForEndpoint(source), newId)
     : []
   return clone
 }

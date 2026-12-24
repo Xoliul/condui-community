@@ -12,7 +12,7 @@ import { getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { countElectricalPanels } from '@/lib/export/exportPlan'
 import { hasDuplicateSitplanEndpointLabels } from '@/lib/export/sitplanExportPlan'
 import { PanelIcon, SitplanIcon } from '@/components/viewport/CanvasIcons'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, EyeOff } from 'lucide-react'
 /* @project-documents-strip-start */
 import { useExportedDocumentPageCount } from '@/components/documents/useExportedDocumentPageCount'
 import { useListedProjectDocuments } from '@/components/documents/useProjectDocuments'
@@ -43,6 +43,7 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
   const [mergePlanPages, setMergePlanPages] = useState(previousOptions?.mergePlanPages ?? false)
   const [splitLargePlans, setSplitLargePlans] = useState(previousOptions?.splitLargePlans !== false)
   const [theme, setTheme] = useState<ExportTheme>(previousOptions?.theme ?? 'light')
+  const [hidePersonalDetails, setHidePersonalDetails] = useState(previousOptions?.hidePersonalDetails ?? false)
   const hasMultiplePanels = Boolean(
     currentProject && countElectricalPanels(getProjectElectricalPanels(currentProject)) > 1
   )
@@ -61,6 +62,7 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
       includeSignature: hasSignature ? includeSignature : false,
       
       theme,
+      hidePersonalDetails,
     }),
     [
       hasSignature,
@@ -73,6 +75,7 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
       splitLargePlans,
       hasMultiplePanels,
       theme,
+      hidePersonalDetails,
     ]
   )
 
@@ -93,7 +96,7 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
   documentsAvailable =
     isProjectDocumentsEnabled() && getExportedProjectDocuments(listedDocuments).length > 0
   documentsSelected = documentsAvailable && includeDocuments
-  documentPageCount = useExportedDocumentPageCount(documentsSelected, false)
+  documentPageCount = useExportedDocumentPageCount(documentsSelected && !hidePersonalDetails, false)
   toggleDocuments = () => setIncludeDocuments((value) => !value)
   /* @project-documents-strip-end */
 
@@ -128,10 +131,13 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
             </span>
           </label>
           {hasSignature ? (
-            <label className="flex cursor-pointer items-center gap-2">
+            <label
+              className={`flex items-center gap-2 ${hidePersonalDetails ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+            >
               <input
                 type="checkbox"
-                checked={includeSignature}
+                checked={includeSignature && !hidePersonalDetails}
+                disabled={hidePersonalDetails}
                 onChange={(event) => setIncludeSignature(event.target.checked)}
               />
               <span className="text-sm text-gray-700 dark:text-gray-300">
@@ -160,11 +166,14 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
             </span>
           </label>
           {documentsAvailable ? (
-            <label className="flex cursor-pointer items-center gap-2">
+            <label
+              className={`flex items-center gap-2 ${hidePersonalDetails ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+            >
               <input
                 type="checkbox"
                 data-testid="export-documents-toggle"
-                checked={documentsSelected}
+                checked={documentsSelected && !hidePersonalDetails}
+                disabled={hidePersonalDetails}
                 onChange={toggleDocuments}
               />
               <span className="text-sm text-gray-700 dark:text-gray-300">
@@ -231,6 +240,21 @@ export function ExportDialog({ onExport, onCancel }: CommunityExportDialogProps)
             </span>
           </button>
         ) : null}
+        <button
+          type="button"
+          aria-pressed={hidePersonalDetails}
+          onClick={() => setHidePersonalDetails((value) => !value)}
+          className={`mb-3 w-full flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+            hidePersonalDetails
+              ? 'border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
+              : 'border-gray-300 bg-white text-gray-700 hover:border-sky-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300'
+          }`}
+        >
+          <EyeOff className="h-6 w-6 shrink-0" aria-hidden />
+          <span className="min-w-0 text-sm font-medium">
+            {t('export.dialog.hidePersonalDetails', 'Hide personal details')}
+          </span>
+        </button>
         <h4 className="mb-2 text-sm font-medium text-gray-900 dark:text-gray-100">
           {t('export.dialog.theme', 'Export theme')}
         </h4>

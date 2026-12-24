@@ -44,7 +44,10 @@ import {
   getProjectElectricalInstallation,
   getProjectElectricalPanels,
 } from '@/lib/projectV2/electrical'
-import { attachRootPanelToExistingSupplyAssembly } from '@/lib/supplyAssembly/panelHandoff'
+import {
+  attachRootPanelToExistingSupplyAssembly,
+  joinExistingSupplyIfNeeded,
+} from '@/lib/supplyAssembly/panelHandoff'
 import { useUIStore } from '@/stores/uiStore'
 import { isLastMainPanel } from '@/utils/eendraad'
 
@@ -106,6 +109,7 @@ export const createPanelSlice: ProjectSliceCreator = (set, get) => ({
     let changed = false
     set((state) => {
       if (!state.currentProject) return
+      if (organization !== 'single') joinExistingSupplyIfNeeded(state.currentProject, panelId)
       changed = setPanelFeedOrganizationInProject(state.currentProject, panelId, organization)
       if (changed) state.isDirty = true
     })
@@ -116,6 +120,7 @@ export const createPanelSlice: ProjectSliceCreator = (set, get) => ({
     let changed = false
     set((state) => {
       if (!state.currentProject) return
+      joinExistingSupplyIfNeeded(state.currentProject, panelId)
       changed = applyPanelBusFeedBoundaryInProject(
         state.currentProject,
         panelId,

@@ -30,6 +30,37 @@ export function isChangeoverNormalHandoffRecord(
 }
 
 /**
+ * A changeover's normal handoff is the grid rail's own input. Moving a board's handoffs to its backup
+ * rail must leave it behind, or that rail has two supplies and the project cannot be exported.
+ * Also repairs a stored handoff that already sits on the backup rail.
+ */
+export function keepChangeoverNormalHandoffsOnNormalRail(
+  assemblies: OffGridSupplyAssembly[],
+  panel: Panel
+): boolean {
+  const normal = panel.busSections?.find((section) => section.role === 'normal')
+  const backup = panel.busSections?.find((section) => section.role === 'backup')
+  if (!normal || !backup) return false
+  let changed = false
+  for (const assembly of assemblies) {
+    assembly.loadHandoffs = assembly.loadHandoffs.map((handoff) => {
+      const { target } = handoff
+      if (
+        !isChangeoverNormalHandoffRecord(assembly, handoff) ||
+        target.kind !== 'panel-bus-input' ||
+        target.panelId !== panel.id ||
+        target.busSectionId !== backup.id
+      ) {
+        return handoff
+      }
+      changed = true
+      return { ...handoff, target: { ...target, busSectionId: normal.id } }
+    })
+  }
+  return changed
+}
+
+/**
  * The switched root-feed graph mirrors its normal-bus feed twice: once as the
  * root-feed carrier for ordered one-wire devices and once as the generated
  * normal handoff in the supply assembly. Those records describe one physical

@@ -40,6 +40,7 @@ import {
   findDropTargetWithDebug,
   type DropTarget,
 } from '@/lib/layout/findDropTarget'
+import { restoreDomoticaWireRowTarget } from '@/lib/eendraad/domoticaOutputOrdering'
 import { circuitTrunkBranchSlotDropTarget, findCircuitTrunkBranchSlot } from '@/lib/layout/circuitTrunkBranchSlots'
 import { getBranchDragGroupEndpointIds } from '@/lib/eendraad/downstreamSelection'
 
@@ -788,7 +789,8 @@ export function useEendraadElementDrag({
         if (!info || info.isGroundDevice || !layoutTree || !currentProject) return false
 
         if (info.isSupplyDevice) {
-          const { target, debug: hitDebug } = findDropTargetWithDebug(layoutTree, position)
+          const { target: hit, debug: hitDebug } = findDropTargetWithDebug(layoutTree, position)
+          const target = restoreDomoticaWireRowTarget(hit)
           const targetFeedScope = target.supplyFeedScope ?? 'shared'
           const targetPanelId = target.panelId
           let moved = false

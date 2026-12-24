@@ -19,7 +19,7 @@ const id = z.string().min(1)
 const index = z.number().int().nonnegative()
 
 /** Canvas hit metadata is an external command input, including all of its optional fields. */
-export const electricalDropTargetSchema = z.strictObject({
+const dropTargetFields = z.strictObject({
   type: z
     .enum([
       'circuit',
@@ -91,12 +91,21 @@ export const electricalDropTargetSchema = z.strictObject({
   domoticaLegOutput: index.optional(),
   converterDcConnection: z.strictObject({ converterId: id, connectionIndex: index }).optional(),
   dcBusId: id.optional(),
-}).superRefine((target, context) => {
+})
+
+function requireAnchors(target: { type: DropTarget['type']; circuitId?: string; endpointId?: string }, context: z.RefinementCtx) {
   if (target.type === 'circuit' && !target.circuitId)
     context.addIssue({ code: 'custom', path: ['circuitId'], message: 'A circuit target needs a circuit id.' })
   if (target.type === 'endpoint' && !target.endpointId)
     context.addIssue({ code: 'custom', path: ['endpointId'], message: 'An endpoint target needs an endpoint id.' })
-}) satisfies z.ZodType<DropTarget>
+}
+
+/** Targets of trunk device moves: those devices go to the output itself, never behind its last symbol. */
+export const electricalTrunkDropTargetSchema = dropTargetFields.superRefine(requireAnchors) satisfies z.ZodType<DropTarget>
+
+export const electricalDropTargetSchema = dropTargetFields.extend({
+  domoticaWireRow: z.strictObject({ moduleId: id, index }).optional(),
+}).superRefine(requireAnchors) satisfies z.ZodType<DropTarget>
 
 function flattenPanels(panels: readonly Panel[]): Panel[] {
   return panels.flatMap((panel) => [panel, ...flattenPanels(panel.subPanels)])

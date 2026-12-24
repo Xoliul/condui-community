@@ -176,6 +176,8 @@ export interface Panel {
   busSections?: PanelBusSection[]
   /** Default destination for legacy/unassigned top-level devices when bus sections exist. */
   primaryBusSectionId?: string
+  /** Rail an empty split board uses and its first circuit joins; absent = the primary section. */
+  defaultBusSectionId?: string
   /** Optional config for panel (kast) grid view; only affects display in that view */
   gridView?: PanelGridConfig
   /** Generic one-wire label rendering options for the panel symbol label. */
@@ -190,11 +192,8 @@ export interface Panel {
   earthingSystem?: EarthingSystemType
   /** Earthing arrangement carried by the panel's backup feed (omit = none). */
   backupEarthingSystem?: EarthingSystemType
-  /**
-   * Local earth-electrode stem on a secondary board. Main-board earthing stays on
-   * {@link Installation.hasGround} / {@link Installation.groundTrunkDevices}.
-   * Missing or false means this board has no local electrode.
-   */
+  /** Local earth-electrode stem on a secondary board (missing or false: none). Main-board earthing
+   *  stays on {@link Installation.hasGround} / {@link Installation.groundTrunkDevices}. */
   hasGround?: boolean
   /** Devices on this panel's local ground wire (typically a linked earthing-separator pair). */
   groundTrunkDevices?: TrunkDevice[]
@@ -797,9 +796,9 @@ export interface DomoticaDeviceProps extends ControlDeviceFields {
   control?: DomoticaControlKey[]
   /**
    * Main device type rendered inside the domotica frame (lower section).
-   * 'none' (or undefined) = no inner symbol; 'switch' or 'socket' = simplified representation.
+   * 'none' (or undefined) = no inner symbol; 'switch'/'socket' = simplified; 'symbol' = mainSymbol drawing.
    */
-  mainDeviceType?: 'none' | 'switch' | 'socket'
+  mainDeviceType?: 'none' | 'switch' | 'socket' | 'symbol'; mainSymbol?: SymbolKey
   /** When mainDeviceType === 'switch': base switch symbol key to render. */
   mainSwitchSymbol?: SymbolKey
   /** When mainDeviceType === 'switch': visual switch options (poles, verklikkerlamp, …). */

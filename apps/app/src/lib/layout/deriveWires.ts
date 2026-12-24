@@ -84,8 +84,8 @@ import {
   type SupplySpanEndpoint,
   type SupplyWireRole,
 } from '@/lib/supplyWireCables'
-import { findPanelById } from '@/lib/panel/panelTree'
 import { hasExplicitPanelBusSections } from '@/lib/panel/panelBusSections'
+import { drawsSeparateSplitRails, findDrawnPanel } from './emptySplitBoardView'
 import { getLeftBiasedBusFeedStubX } from '@/lib/panel/panelBusFeedPreview'
 
 import type {
@@ -121,7 +121,7 @@ export function deriveWires(
   if (installation) ensureInstallationFeedTopology(installation, panels)
 
   for (const panelNode of tree.panels) {
-    const panel = findPanelById(panels, panelNode.domainId)
+    const panel = findDrawnPanel(panels, panelNode)
     if (!panel) continue
 
     const mirrorAxisX = panelNode.horizontalMirrorAxisX
@@ -266,7 +266,7 @@ function derivePanelWires(
   const usesInlineEmptySplitAssembly =
     !isSupplyDiagram &&
     panel.isMain === true &&
-    hasExplicitPanelBusSections(panel) &&
+    drawsSeparateSplitRails(panel) &&
     !hasMainBusConnections
   const detachedGridGroundY =
     (isSupplyDiagram || usesInlineEmptySplitAssembly) && hasExplicitPanelBusSections(panel)
@@ -2375,7 +2375,7 @@ function derivePanelWires(
       const mcbSegments = deriveMcbWires(child, panel, childBusY, null, converterSource)
       segments.push(...mcbSegments)
     }
-    finishBusChildWires(child, segments, tapStart)
+    finishBusChildWires(child, segments, tapStart, panel)
   }
 
   return finalizePanelWires({

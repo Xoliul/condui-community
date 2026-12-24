@@ -53,7 +53,7 @@ import {
   PANEL_DIAGRAM_HEADER_LINE_HEIGHT,
   PANEL_FRAME_HEADER_TOP_INSET,
 } from '@/lib/panel/panelDiagramLabels'
-import type { BottomUpPanelLayout } from '@/lib/layout/bottomUpLayout'
+import { LAYOUT_CONSTANTS, type BottomUpPanelLayout } from '@/lib/layout/bottomUpLayout'
 import { getProjectElectricalInstallation, getProjectElectricalPanels } from '@/lib/projectV2/electrical'
 import { panelHasBackupOutput } from '@/lib/panel/panelFeedOrganization'
 import { findPanelById } from '@/lib/panel/panelTree'
@@ -138,6 +138,8 @@ export function PanelFrame({ panelLayout, children, overview = false, coarseHit 
 
   const { x: fx, y: fy, width: fw, height: fh } = panelLayout.frame
   const borderHitCanvas = getFrameBorderHitThicknessCanvas(canvasZoom)
+  // An empty board's bus lies right under the title: the frame's own click areas stop above it.
+  const topHitLimit = Math.max(8, panelLayout.mainBus.y - LAYOUT_CONSTANTS.BUS_THICKNESS - 2 - fy)
   const selectionPad = screenPxToCanvasUnits(canvasZoom, 2, 1, 4)
   const selectionOutlineW = canvasSizeWithScreenMinimum(canvasZoom, fw + selectionPad * 2)
   const selectionOutlineH = canvasSizeWithScreenMinimum(canvasZoom, fh + selectionPad * 2)
@@ -202,6 +204,7 @@ export function PanelFrame({ panelLayout, children, overview = false, coarseHit 
           type: 'supply',
           ids: ['supply'],
           supplyPanelId: panelLayout.panel.id,
+          supplySurface: 'supply',
         })
         return
       }
@@ -252,7 +255,7 @@ export function PanelFrame({ panelLayout, children, overview = false, coarseHit 
           x={fx}
           y={fy}
           width={fw}
-          height={borderHitCanvas}
+          height={Math.min(borderHitCanvas, topHitLimit)}
           fill="transparent"
           listening={true}
         />
@@ -331,7 +334,7 @@ export function PanelFrame({ panelLayout, children, overview = false, coarseHit 
         x={titleX - 5}
         y={titleY - 5}
         width={titleWidth}
-        height={titleHeight}
+        height={Math.min(titleHeight, topHitLimit - (titleY - 5 - fy))}
         fill="transparent"
         stroke="transparent"
         onClick={handleTitleClick}

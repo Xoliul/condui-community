@@ -17,6 +17,7 @@ const inputSchema = z.strictObject({
     .strictObject({
       leg: z.enum(['grid-run', 'changeover-grid', 'converter-input', 'converter-backup']),
       afterTrunkDeviceId: z.string().min(1).optional(),
+      onLeg: z.boolean().optional(),
       order: z.number().finite().optional(),
     })
     .describe('New place on the supply, as for supply_create_tap.'),
@@ -51,6 +52,7 @@ export const supplyMoveTap = defineProjectCommand({
     if (
       current.leg === next.leg &&
       current.afterTrunkDeviceId === next.afterTrunkDeviceId &&
+      !current.onLeg === !next.onLeg &&
       current.order === next.order
     ) {
       return { created: [], changed: [], removed: [] }

@@ -25,6 +25,7 @@ import { duplicateSelection } from './duplicateSelection'
 import { fitView } from './fitView'
 import { toggleViewportPanelFocus, zoomVisibleCanvases } from './viewport'
 import { createProjectPaletteCommands } from './projectPaletteCommands'
+import { isSessionHiddenCanvasType } from '@/lib/viewport/sessionHiddenCanvasTypes'
 import { openFindPanel } from './findPanel'
 import { openHelp } from '@/handlers/help/helpActions'
 import { openMaterialListExport } from './exportMaterialList'
@@ -374,6 +375,7 @@ export function createEditorCommands(registry: CommandRegistry): CommandDefiniti
       labelKey: 'shortcuts.entries.switchToPlanCanvas.description',
       keyLabels: ['f2'],
       keybindings: [{ key: 'F2', whileTyping: true }],
+      isEnabled: () => !isSessionHiddenCanvasType('plan'),
       run: (ctx) => switchCanvas(ctx, 'plan'),
     },
     {
@@ -381,12 +383,13 @@ export function createEditorCommands(registry: CommandRegistry): CommandDefiniti
       labelKey: 'shortcuts.entries.switchToPanelCanvas.description',
       keyLabels: ['f3'],
       keybindings: [{ key: 'F3', whileTyping: true }],
+      isEnabled: () => !isSessionHiddenCanvasType('panel'),
       run: (ctx) => switchCanvas(ctx, 'panel'),
     },
     {
       id: 'ui.viewport.showStructure',
       keybindings: [{ key: 'F4', whileTyping: true }],
-      isEnabled: () => isStructuralCanvasEnabled(),
+      isEnabled: () => isStructuralCanvasEnabled() && !isSessionHiddenCanvasType('structure'),
       run: (ctx) => switchCanvas(ctx, 'structure'),
     },
     {

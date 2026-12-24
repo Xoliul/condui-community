@@ -217,9 +217,9 @@ export function placeElectricalSymbolInProject(
         created.push({ kind: 'circuit', id: circuit.id })
         base.addCircuit(panelId, circuit, protectionId)
       },
-      addPanel: (panel, parentPanelId) => {
+      addPanel: (panel, parentPanelId, options) => {
         created.push({ kind: 'panel', id: panel.id })
-        base.addPanel(panel, parentPanelId)
+        base.addPanel(panel, parentPanelId, options)
       },
       addTrunkDevice: (circuitId, device) => {
         created.push({ kind: 'trunkDevice', id: device.id })

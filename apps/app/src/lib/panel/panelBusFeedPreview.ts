@@ -18,6 +18,7 @@ export interface PanelBusFeedPreview {
   resultRuns: PanelBusFeedPreviewRun[]
   resultCutXs: number[]
   affectedStartX: number
+  affectedEndX: number
   action: 'split' | 'merge' | 'move' | 'unchanged'
   introducedKind?: PanelBusFeedKind
 }
@@ -53,6 +54,7 @@ export function calculatePanelBusFeedPreview(
   busStartX: number,
   busEndX: number,
   initializeSplit = false,
+  endIndex = items.length,
 ): PanelBusFeedPreview {
   const ordered = [...items].sort((left, right) => left.x - right.x)
   const currentRuns = buildRuns(ordered, busStartX, busEndX)
@@ -64,9 +66,14 @@ export function calculatePanelBusFeedPreview(
   const normalizedIndex = Math.max(0, Math.min(ordered.length, insertIndex))
   const resultItems = ordered.map((item, index) => ({
     ...item,
-    kind: index >= normalizedIndex ? droppedKind : initializeSplit ? baseKind : item.kind,
+    kind: index >= normalizedIndex && index < endIndex
+      ? droppedKind
+      : initializeSplit ? baseKind : item.kind,
   }))
-  const resultRuns = buildRuns(resultItems, busStartX, busEndX)
+  // An empty board switches as a whole.
+  const resultRuns = ordered.length
+    ? buildRuns(resultItems, busStartX, busEndX)
+    : [{ kind: droppedKind, startX: busStartX, endX: busEndX }]
   const currentCuts = currentRuns.slice(0, -1).map((run) => run.endX)
   const resultCutXs = resultRuns.slice(0, -1).map((run) => run.endX)
   const sameCuts =
@@ -85,6 +92,10 @@ export function calculatePanelBusFeedPreview(
       : normalizedIndex >= ordered.length
         ? busEndX
         : (ordered[normalizedIndex - 1]!.x + ordered[normalizedIndex]!.x) / 2
+  const affectedEndX =
+    endIndex >= ordered.length || endIndex <= 0
+      ? busEndX
+      : (ordered[endIndex - 1]!.x + ordered[endIndex]!.x) / 2
   const currentKinds = new Set(ordered.map((item) => item.kind))
 
   return {
@@ -92,6 +103,7 @@ export function calculatePanelBusFeedPreview(
     resultRuns,
     resultCutXs,
     affectedStartX,
+    affectedEndX,
     action,
     introducedKind: currentKinds.has(droppedKind) ? undefined : droppedKind,
   }

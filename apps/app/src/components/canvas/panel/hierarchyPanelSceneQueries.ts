@@ -120,7 +120,8 @@ export function getLibraryDropWidthCols(symbol: SymbolMetadata, project: Project
   if (isModularSocketLibraryId(symbol.id)) return MODULAR_SOCKET_SINGLE_MODULE_WIDTH
   if (symbol.id === 'energy_meter')
     return Math.max(1, polesFromConfig(getVoltagePolesConfig(project)))
-  if (symbol.id === ROTATING_SWITCH_SYMBOL_ID) return 1
+  // As wide as `getModuleWidthInCols` draws them once placed.
+  if (symbol.id === ROTATING_SWITCH_SYMBOL_ID || symbol.id === 'transformer' || symbol.id === 'relay') return 1
   const protectionType = protectionTypeFromSymbolId(symbol.id)
   const defaults = getProtectionCreationProps(project, protectionType)
   const poles =

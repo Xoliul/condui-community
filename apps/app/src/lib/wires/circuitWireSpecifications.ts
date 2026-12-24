@@ -46,7 +46,7 @@ export function circuitWireSpecifications(
       ...(circuit.branches ?? []).flatMap((branch) => branch.branchDevices ?? []),
       ...circuit.endpoints]
     for (const device of devices) defaults.set(anchor(device.id), {
-      fireClass: circuit.cable.fireClass, route: toWireRunRoute(circuit.wireRoute, circuit.inWall), inTube: circuit.inTube,
+      fireClass: circuit.cable?.fireClass, route: toWireRunRoute(circuit.wireRoute, circuit.inWall), inTube: circuit.inTube,
     })
     const connect = (from: string | undefined, to: string) => {
       if (!from) return

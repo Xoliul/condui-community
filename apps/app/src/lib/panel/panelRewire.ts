@@ -6,7 +6,11 @@ import {
   type ProjectWithOptionalV2Electrical,
 } from '@/lib/projectV2/electrical'
 import { panelGridModuleRefKey } from '@/lib/panel/panelGridLayout'
-import { getCircuitIdFromModuleRef } from '@/lib/panel/panelModuleCircuit'
+import {
+  canNestCircuitBehind,
+  getCircuitIdFromModuleRef,
+  isBareCarrierCircuit,
+} from '@/lib/panel/panelModuleCircuit'
 import {
   findTerminalStripEntity,
   resolveTerminalStripModule,
@@ -456,6 +460,15 @@ export function getPanelRewireOperation(
       if (!targetProtection?.circuits?.length) return null
       const circuit = targetProtection.circuits[0]
       if (!circuit || (circuit.subCircuitIds?.length ?? 0) > 1) return null
+      // The protection moves into the supply, so its own circuit disappears: it must hold nothing.
+      if (targetProtection.subPanelId || !isBareCarrierCircuit(circuit)) return null
+      const fedBySupply = selectProjectSupplyAssemblies(currentProject).some((assembly) =>
+        assembly.loadHandoffs.some(
+          (handoff) =>
+            handoff.target.kind === 'circuit-input' && handoff.target.circuitId === circuit.id
+        )
+      )
+      if (fedBySupply) return null
       const isPanelInput = panel.isMain === true && incomingRef != null &&
         panelGridModuleRefKey(incomingRef) === panelGridModuleRefKey(otherRef)
       if (isPanelInput) {
@@ -513,6 +526,7 @@ export function getPanelRewireOperation(
   const targetCircuitId = getCircuitIdFromModuleRef(target, panel, currentProject)
   if (!originCircuitId || !targetCircuitId || originCircuitId === targetCircuitId) return null
   if (canReachCircuit(panels, targetCircuitId, originCircuitId)) return null
+  if (!canNestCircuitBehind(panels, originCircuitId, targetCircuitId)) return null
 
   return { kind: 'rewireCircuit', originCircuitId, targetCircuitId }
 }

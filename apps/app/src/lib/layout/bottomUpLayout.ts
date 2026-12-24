@@ -82,6 +82,7 @@ import {
   splitSupplyTapCircuitLayouts,
   splitSupplyTapTrunks,
   splitSupplyTapLayouts,
+  seatLoneLegMeters,
   splitSupplyTapPartsByLane,
   translateSupplyTapGeometry,
   type SupplyTapPlacement,
@@ -108,10 +109,12 @@ import { getDomoticaEndpointOutputLabel } from '@/lib/eendraad/domoticaRowLabel'
 import { buildControlLinkNoteMap } from '@/lib/controlLink/controlLink'
 import { addSocketPhaseMarks } from '@/lib/socket/socketMarks'
 import { runWithControlLinkNotes } from '@/lib/controlLink/controlLinkNoteContext'
+import { registerCoilsWithoutCable } from './clampParkedCoils'
 
 import type { SupplyMetadataCalloutRect } from '@/lib/supplyMetadataCallout'
 
 import { hasExplicitPanelBusSections } from '@/lib/panel/panelBusSections'
+import { getDrawnSplitBoard } from './emptySplitBoardView'
 
 import {
   getProjectElectricalInstallation,
@@ -585,7 +588,7 @@ function calculateBottomUpPanelLayout(
 ): BottomUpPanelLayout {
   // Subtrees fed from a module output are laid out apart and placed at that output (fedSubtreeLayout.ts).
   const fed = planFedSubtrees({ project, panel: fullPanel, manualOverrides, installation, rootPanels, options })
-  const panel = fed.panel
+  const panel = getDrawnSplitBoard(fed.panel, options.drawsSupplyAssembly)
   const circuitLayout = calculatePanelCircuitLayout({
     project,
     panel,
@@ -782,9 +785,12 @@ function calculateBottomUpPanelLayout(
   )
   const renderedMainBusWidth = usesInlineEmptySplitRails
     ? inlineSplitBusWidth
-    : options.feedOutput || usesCompactPanelMainBus || usesInlineSupplyOnlyCompactRail
-      ? compactSupplyRailWidth
-      : mainBusWidthWithSupply
+    : usesCompactPanelMainBus
+      // The supply is mirrored afterwards: it then meets the bus where its source end is now.
+      ? Math.max(compactSupplyRailWidth, supplyX - mainBusX + 15)
+      : options.feedOutput || usesInlineSupplyOnlyCompactRail
+        ? compactSupplyRailWidth
+        : mainBusWidthWithSupply
   elements.push({
     id: `mainBus-${panel.id}`,
     type: 'mainBus',
@@ -898,10 +904,10 @@ function calculateBottomUpPanelLayout(
       circuitNotesLocal: tapNotes.circuitNotesLocal,
     })
     circuitNotes.circuitNotesLocal.push(...tapNotes.circuitNotesLocal)
-    tapMinY = Math.min(tapMinY, tapElements.minY)
+    tapMinY = Math.min(tapMinY, seatLoneLegMeters(tapPlacements, lane.circuitLayouts, elements) ?? tapElements.minY)
   }
   const layoutWithFrame = buildPanelLayoutFrame({
-    panel: fullPanel,
+    panel: getDrawnSplitBoard(fullPanel, options.drawsSupplyAssembly),
     frameOffset,
     parentMcbInfo,
     installation,
@@ -990,6 +996,7 @@ function runInLayoutScope(
   // Linked endpoints replace their notes with the resolved link text; measurement,
   // envelopes and layout elements all read it through this one scope.
   const controlLinkNotes = buildControlLinkNoteMap(panels)
+  registerCoilsWithoutCable(panels)
   // Wires showing conductor marks widen their branch spacing through the same scope.
   addConductorWireSpacing(controlLinkNotes, panels, selectProjectWireRuns(project), getProjectElectricalInstallation(project))
   addSocketPhaseMarks(controlLinkNotes, panels, getProjectElectricalInstallation(project), drawnPanels)

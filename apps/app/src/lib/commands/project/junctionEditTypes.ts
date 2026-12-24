@@ -47,11 +47,20 @@ export const junctionEditActionSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('addConnector') }),
   z.strictObject({ kind: z.literal('removeConnector'), connectorId: id }),
+  z.strictObject({
+    kind: z.literal('resizeConnector'),
+    connectorId: id,
+    ports: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+      .describe('Ports of a box connector. The phase, neutral and earth connectors of the same cables resize together; conductors that no longer fit move to a linked connector, and come back when it grows.'),
+  }),
   z.strictObject({ kind: z.literal('addBlock'), shapeId: id, position: index.optional() }),
   z.strictObject({ kind: z.literal('removeBlocks'), blockIds: smallIdList }),
   z.strictObject({ kind: z.literal('moveBlocks'), blockIds: smallIdList, beforeId: id.nullable() }),
   z.strictObject({ kind: z.literal('addJumper'), blockIds: z.array(id).min(2).max(128), level }),
   z.strictObject({ kind: z.literal('addWireJumper'), from: clamp, to: clamp }),
+  z.strictObject({ kind: z.literal('moveJumper'), commoningId: id, blockIds: z.array(id).min(2).max(128), level })
+    .describe('Puts an existing jumper bar on other terminals of one type.'),
+  z.strictObject({ kind: z.literal('moveWireJumper'), commoningId: id, from: clamp, to: clamp }),
   z.strictObject({ kind: z.literal('removeCommoning'), commoningId: id }),
   z.strictObject({ kind: z.literal('setGroupBreak'), blockId: id, enabled: z.boolean() }),
   z.strictObject({ kind: z.literal('setBlockShape'), blockIds: smallIdList, shapeId: id }),

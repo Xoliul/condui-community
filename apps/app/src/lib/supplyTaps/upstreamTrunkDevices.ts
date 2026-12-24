@@ -1,6 +1,9 @@
 import type { Circuit, Panel, ProtectionDevice, TrunkDevice } from '@/types/schema'
 import type { SupplyTapAnchor } from '@/types/supplySources'
-import { isConverterGridLegPlacement } from '@/lib/supplyAssembly/changeoverGridSource'
+import {
+  isConverterGridLegPlacement,
+  orderConverterGridLegDevicesFromConverter,
+} from '@/lib/supplyAssembly/changeoverGridSource'
 import { getSupplyTapLegOfDevice } from './legs'
 import { getSupplyTapsPanel } from './virtualPanel'
 
@@ -16,7 +19,7 @@ import { getSupplyTapsPanel } from './virtualPanel'
  * - `converter-input`: the serial devices before the changeover, then, for an inline device on
  *   the grid wire after the converter T, the inline devices from the T up to the anchor (stored
  *   nearest the changeover first, so in reverse); for a device on the converter's input riser, the
- *   riser devices up to the anchor.
+ *   riser devices from the grid lane up to the anchor (stored from the inverter down).
  * - `changeover-grid` inline on the grid wire (not on the port-1 riser): the serial devices, the
  *   inline converter-grid devices between the T and the changeover riser, then the grid-wire
  *   devices from the riser up to the anchor (stored nearest the grid bus first, so in reverse).
@@ -57,7 +60,19 @@ export function getSupplyTapUpstreamDevices(
     if (changeoverIndex < 0) return [...serialRun, ...upToAnchor(leg)]
     if (anchor.leg === 'converter-input') {
       return anchorDevice && isConverterGridLegPlacement(anchorDevice.converterGridPlacement)
-        ? [...serialRun, ...upToAnchor(leg.filter((device) => isConverterGridLegPlacement(device.converterGridPlacement)))]
+        ? // The riser is stored from the inverter down, so supply order runs back up it.
+          [
+            ...serialRun,
+            ...upToAnchor(
+              orderConverterGridLegDevicesFromConverter(
+                leg
+                  .filter((device) => isConverterGridLegPlacement(device.converterGridPlacement))
+                  .map((device) => ({ device }))
+              )
+                .map((entry) => entry.device)
+                .reverse()
+            ),
+          ]
         : [...serialRun, ...upToAnchor([...inlineConverterGrid].reverse())]
     }
     if (anchorDevice?.changeoverGridPlacement === 'input-leg')

@@ -496,6 +496,14 @@ export function getDefaultLabel(symbol: SymbolMetadata, locale: string = 'nl-BE'
   return getLocalizedSymbolName(symbol, locale)
 }
 
+export function applyEnergyEndpointDefaults(endpoint: Endpoint): void {
+  if (endpoint.symbol === 'solar_panel') {
+    endpoint.solarPanelProps = { wattageW: 1000 }
+  } else if (endpoint.symbol === 'battery') {
+    endpoint.batteryProps = { voltageV: 48, capacityKWh: 5 }
+  }
+}
+
 /** Apply library-only preset defaults (e.g. double socket count) after symbol key is resolved. */
 export function applyLibraryPresetToEndpoint(symbol: SymbolMetadata, endpoint: Endpoint): void {
   if (symbol.id === 'double_socket_child' || symbol.id === 'double_socket_gnd_child') {
